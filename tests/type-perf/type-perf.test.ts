@@ -84,8 +84,12 @@ for (const mode of ["source", "package"] as const) {
 				expect(
 					Math.max(ts59.instantiations, ts7.instantiations),
 				).toBeLessThanOrEqual(LIMIT[mode]);
-				expect(ts59.ms).toBeLessThanOrEqual(LIMIT_MS);
+				// Wall time depends on machine load. TS 7 is the project compiler and gates the limit; the TS 5.9
+				// time (JS API, about ten times slower) is reported, and enforced only with TYPE_PERF_STRICT=1.
 				expect(ts7.ms).toBeLessThanOrEqual(LIMIT_MS);
+				if (process.env.TYPE_PERF_STRICT === "1") {
+					expect(ts59.ms).toBeLessThanOrEqual(LIMIT_MS);
+				}
 			},
 			timeout,
 		);

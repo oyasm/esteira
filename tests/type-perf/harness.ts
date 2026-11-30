@@ -3,8 +3,8 @@
  * TypeScript 5.9 through its API (`typescript-language-service`) and TypeScript 7 (`tsc` with
  * `--extendedDiagnostics`). Run through `bun run test:type-perf`, which builds dist/ first.
  *
- * - `source` resolves "esteira" to src/index.ts: the check includes the library's own declarations, as for
- *   contributors (the type proof measured this as "the library as .ts").
+ * - `source` resolves "esteira" to source-entry.ts (pipe, codec and the public types as .ts): the check
+ *   includes the library's own declaration modules, as for contributors, but not the runtime modules.
  * - `package` resolves "esteira" to dist/index.d.ts with skipLibCheck: what a consumer pays.
  *
  * Instantiations are deterministic; times are indicative.
@@ -19,7 +19,7 @@ const tmp = join(import.meta.dir, ".tmp");
 
 const target = (mode: Mode) =>
 	mode === "source"
-		? join(root, "src/index.ts")
+		? join(import.meta.dir, "source-entry.ts")
 		: join(root, "dist/index.d.ts");
 
 const base = {

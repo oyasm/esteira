@@ -20,7 +20,7 @@ const files = [...new Bun.Glob("**/*.ts").scanSync(src)]
 
 const transpiler = new Bun.Transpiler({ loader: "ts", target: "node" });
 const specifier =
-	/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{1,2}(?:\/[^"']*)?)\2/g;
+	/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)(["'])(\.{1,2}(?:\/[^"']*)?)\2/g;
 
 function withExtension(from: string, target: string, ext: string): string {
 	if (/\.[cm]?js$/.test(target)) return target;

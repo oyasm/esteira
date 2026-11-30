@@ -1,8 +1,17 @@
+export { systemClock } from "./clock";
 export {
 	type DeclarationCode,
 	DeclarationError,
 	type Description,
 } from "./compile";
+export {
+	type FailureInfo,
+	type FailurePhase,
+	failureOf,
+	StepTimeout,
+	SyncViolation,
+	UnmatchedCase,
+} from "./errors";
 export { codec } from "./nodes";
 export { pipe } from "./pipe";
 export type {
@@ -50,9 +59,10 @@ export type {
 	ValueSpec,
 	WhenSpec,
 } from "./types";
+
 // Installers, added by the coordinator as each part lands (each module installs itself on import):
-// import "./run";       // Part 2
-// import "./run-sync";  // Part 2
+import "./run";
+import "./run-sync";
 // import "./events";    // Part 3
 // import "./snapshot";  // Part 4
 // import "./resume";    // Part 4

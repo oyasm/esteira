@@ -27,3 +27,15 @@
   anything. Paths by name: `user`, `(profile+orders)`, `profile/raw`, `payment:card/auth`.
 - `DeclarationError` (`code`, `pipe`, `path`), thrown where a malformed pipe is declared.
 - `run`, `runFrom`, `resume`, `toJSON` and `pipe.fromJSON` delegate to implementations installed by the other parts.
+
+### Execution (part 2)
+
+- Async and sync executors over the compiled tree: accumulated state, nested pipes with `ctx.parent`, strategy,
+  `when`, parallel branches with sibling cancellation and a concurrency limit (I/O concurrency on one thread).
+- Retry (`times` counts the extra attempts) and timeout, both over an injectable clock; `systemClock` is the default.
+- Sync mode runs without Promises: retry is immediate, branches run in declaration order, the signal is checked
+  between nodes, and a Promise returned at runtime throws `SyncViolation`.
+- Errors rise unwrapped. `failureOf(error)` reports the pipe, path, attempt and phase; `StepTimeout` and
+  `UnmatchedCase` are the errors the executors throw themselves.
+- Internal hooks for the other parts: event sink, `runFrom`, node replacement by path, gate, restored outputs,
+  preserved strategy choices and the checkpoint.
