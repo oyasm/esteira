@@ -1,0 +1,31 @@
+{
+	"name": "esteira-editor",
+	"version": "0.0.0",
+	"private": true,
+	"description": "React block editor of esteira JSON specs, built on esteira-ui-model: one block per node, an Expr builder, live validation by pointer; its only output is the JSON spec.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "bun test",
+		"typecheck": "bun check",
+		"dev": "bun ./app/index.html"
+	},
+	"dependencies": {
+		"esteira-ui-model": "workspace:*"
+	},
+	"peerDependencies": {
+		"esteira": "*",
+		"react": "^19",
+		"react-dom": "^19"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.4",
+		"@types/react": "^19.3.3",
+		"@types/react-dom": "^19.3.0",
+		"happy-dom": "^21.0.4",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1"
+	}
+}

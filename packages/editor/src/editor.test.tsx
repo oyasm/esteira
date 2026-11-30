@@ -1,0 +1,289 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { PipeSpec } from "esteira/spec";
+import { blocksOf } from "esteira-ui-model";
+import { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { manifest, spec } from "./fixtures";
+import { SpecEditor } from "./SpecEditor";
+
+interface Mounted {
+	readonly container: HTMLElement;
+	readonly current: () => PipeSpec;
+	readonly changes: () => number;
+}
+
+let root: Root | undefined;
+afterEach(() => {
+	act(() => root?.unmount());
+	root = undefined;
+	document.body.innerHTML = "";
+});
+
+/** What the harness saw: the last spec it rendered and how many times onChange ran. */
+interface Seen {
+	latest: PipeSpec;
+	count: number;
+}
+
+function Harness(props: { readonly initial: PipeSpec; readonly seen: Seen }) {
+	const [value, setValue] = useState(props.initial);
+	props.seen.latest = value;
+	return (
+		<SpecEditor
+			spec={value}
+			manifest={manifest}
+			onChange={(next) => {
+				props.seen.count++;
+				setValue(next);
+			}}
+		/>
+	);
+}
+
+function mount(initial: PipeSpec): Mounted {
+	const container = document.createElement("div");
+	document.body.append(container);
+	const seen: Seen = { latest: initial, count: 0 };
+	const created = createRoot(container);
+	root = created;
+	act(() => created.render(<Harness initial={initial} seen={seen} />));
+	return {
+		container,
+		current: () => seen.latest,
+		changes: () => seen.count,
+	};
+}
+
+function find<T extends Element>(scope: ParentNode, selector: string): T {
+	const element = scope.querySelector<T>(selector);
+	if (element === null) throw new Error(`no ${selector}`);
+	return element;
+}
+
+const block = (mounted: Mounted, pointer: string) =>
+	find<HTMLElement>(mounted.container, `section[data-pointer="${pointer}"]`);
+
+function fire(
+	element: Element,
+	type: string,
+	init: Record<string, unknown> = {},
+) {
+	act(() => {
+		element.dispatchEvent(new window.Event(type, { bubbles: true, ...init }));
+	});
+}
+
+function type(input: HTMLInputElement, text: string) {
+	const setter = Object.getOwnPropertyDescriptor(
+		window.HTMLInputElement.prototype,
+		"value",
+	)?.set;
+	act(() => {
+		setter?.call(input, text);
+		input.dispatchEvent(new window.Event("input", { bubbles: true }));
+	});
+}
+
+function choose(select: HTMLSelectElement, value: string) {
+	act(() => {
+		select.value = value;
+		select.dispatchEvent(new window.Event("change", { bubbles: true }));
+	});
+}
+
+function press(element: Element, key: string) {
+	act(() => {
+		element.dispatchEvent(
+			new window.KeyboardEvent("keydown", { key, bubbles: true }),
+		);
+	});
+}
+
+const click = (element: Element) => fire(element, "click");
+const stageNames = (value: PipeSpec) =>
+	value.stages.map((stage) =>
+		Object.keys("parallel" in stage ? stage.parallel : stage).join("+"),
+	);
+
+describe("SpecEditor", () => {
+	test("draws one block per node of the spec, every kind included, with no issues", () => {
+		const mounted = mount(spec);
+		const pointers = [
+			...mounted.container.querySelectorAll("section[data-pointer]"),
+		].map((element) => element.getAttribute("data-pointer"));
+		expect(pointers.toSorted()).toEqual(
+			blocksOf(spec)
+				.map((entry) => entry.pointer)
+				.toSorted(),
+		);
+		const kinds = new Set(
+			[...mounted.container.querySelectorAll(".block-head .kind")].map(
+				(element) => element.textContent,
+			),
+		);
+		expect([...kinds].toSorted()).toEqual([
+			"map",
+			"parallel",
+			"pipe",
+			"strategy",
+			"use",
+			"value",
+			"wait",
+			"when",
+		]);
+		expect(mounted.container.querySelector(".spec-issues")).toBeNull();
+		expect(
+			find<HTMLSelectElement>(block(mounted, "/stages/0/user"), "select").value,
+		).toBe("findUser");
+	});
+
+	test("inserts, moves (buttons and drag and drop) and removes stages", () => {
+		const mounted = mount(spec);
+		choose(
+			find(mounted.container, 'select[aria-label="kind to insert at 1"]'),
+			"value",
+		);
+		click(find(mounted.container, 'button[aria-label="insert at 1"]'));
+		expect(stageNames(mounted.current()).slice(0, 3)).toEqual([
+			"user",
+			"value",
+			"profile+orders",
+		]);
+		click(find(mounted.container, 'button[aria-label="move 1 down"]'));
+		expect(stageNames(mounted.current()).slice(0, 3)).toEqual([
+			"user",
+			"profile+orders",
+			"value",
+		]);
+		fire(find(mounted.container, 'li[data-stage="2"]'), "dragstart");
+		fire(find(mounted.container, 'li[data-stage="0"]'), "drop");
+		expect(stageNames(mounted.current()).slice(0, 3)).toEqual([
+			"value",
+			"user",
+			"profile+orders",
+		]);
+		click(find(mounted.container, 'button[aria-label="remove 0"]'));
+		expect(stageNames(mounted.current())).toEqual(stageNames(spec));
+	});
+
+	test("a refused operation shows its issue and leaves the spec as it was", () => {
+		const one: PipeSpec = { name: "one", stages: [{ only: { value: 1 } }] };
+		const mounted = mount(one);
+		click(find(mounted.container, 'button[aria-label="remove 0"]'));
+		expect(mounted.current()).toBe(one);
+		expect(find(mounted.container, ".refused").textContent).toContain(
+			"at least one stage",
+		);
+	});
+
+	test("an expression that does not parse shows where; a valid one is written to the spec", () => {
+		const mounted = mount(spec);
+		const input = find<HTMLInputElement>(
+			block(mounted, "/stages/2/reviewed"),
+			'input[aria-label="expression"]',
+		);
+		expect(input.value).toBe("$profile.score > 1");
+		type(input, "$profile.score > ");
+		const error = find(block(mounted, "/stages/2/reviewed"), ".expr-error");
+		expect(error.textContent).toContain("position 17");
+		expect(error.textContent).toContain("^");
+		expect(mounted.current()).toBe(spec);
+		type(input, "$profile.score >= 2 && $user.id");
+		expect(mounted.current().stages[2]).toEqual({
+			reviewed: {
+				when: { and: [{ gte: ["$profile.score", 2] }, "$user.id"] },
+				run: { use: "review" },
+			},
+		});
+		expect(
+			block(mounted, "/stages/2/reviewed").querySelector(".expr-error"),
+		).toBeNull();
+	});
+
+	test("the builder changes an operator and keeps its operands", () => {
+		const mounted = mount(spec);
+		const reviewed = block(mounted, "/stages/2/reviewed");
+		choose(find(reviewed, '.expr-node select[aria-label="operator"]'), "lte");
+		expect(mounted.current().stages[2]).toEqual({
+			reviewed: {
+				when: { lte: ["$profile.score", 1] },
+				run: { use: "review" },
+			},
+		});
+	});
+
+	test("renaming a step renames what reads it", () => {
+		const mounted = mount(spec);
+		const name = find<HTMLInputElement>(
+			block(mounted, "/stages/0/user"),
+			'input[aria-label="step name"]',
+		);
+		type(name, "customer");
+		expect(mounted.changes()).toBe(0);
+		press(name, "Enter");
+		const next = mounted.current();
+		expect(Object.keys(next.stages[0] ?? {})).toEqual(["customer"]);
+		expect(next.stages.at(-1)).toEqual({
+			result: { value: { id: "$customer.id", paid: "$payment" } },
+		});
+		expect(next.stages[1]).toMatchObject({
+			parallel: { orders: { from: { userId: "$customer.id" } } },
+		});
+	});
+
+	test("issues show on the block they point at, and the spec stays editable", () => {
+		const mounted = mount(spec);
+		const from = find<HTMLInputElement>(
+			block(mounted, "/stages/0/user"),
+			"label.template input",
+		);
+		type(from, "$later");
+		const user = block(mounted, "/stages/0/user");
+		expect(user.getAttribute("data-issues")).not.toBe("0");
+		expect(user.classList.contains("invalid")).toBe(true);
+		expect(find(user, ".block-issues").textContent).toContain("later");
+		type(from, "$input.id");
+		expect(block(mounted, "/stages/0/user").getAttribute("data-issues")).toBe(
+			"0",
+		);
+	});
+
+	test("the policy panel writes retry through setPolicy, only with the keys the block takes", () => {
+		const mounted = mount(spec);
+		click(find(block(mounted, "/stages/5/approval"), "button"));
+		expect(find(mounted.container, "aside.policy").textContent).toContain(
+			"takes no policy",
+		);
+		click(find(block(mounted, "/stages/0/user"), ".block-head button"));
+		const times = find<HTMLInputElement>(
+			mounted.container,
+			"aside.policy fieldset input",
+		);
+		type(times, "3");
+		expect(mounted.current().stages[0]).toMatchObject({
+			user: { retry: { times: 3 } },
+		});
+	});
+
+	test("wraps two stages in parallel and converts a step to a map", () => {
+		const mounted = mount(spec);
+		click(
+			find(
+				mounted.container,
+				'li[data-stage="6"] .stage-actions button:nth-of-type(4)',
+			),
+		);
+		expect(mounted.current().stages[6]).toHaveProperty("parallel");
+		click(
+			[
+				...mounted.container.querySelectorAll(
+					'li[data-stage="0"] .stage-actions button',
+				),
+			].find((button) => button.textContent === "convert to map") ??
+				document.body,
+		);
+		expect(mounted.current().stages[0]).toMatchObject({
+			user: { map: "$input", run: { use: "findUser" } },
+		});
+	});
+});

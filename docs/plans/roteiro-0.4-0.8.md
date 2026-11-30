@@ -128,7 +128,7 @@ packages/        adaptadores externos: otel, http, ui-model, dashboard, editor, 
 ## 3. Portão comum (todo commit)
 ```
 bun test && bun check && bun run lint && bun run test:type-perf && bun run smoke \
-  && bun run test:otel && bun run test:http && bun run test:ui-model && bun run test:codegen && bun run test:dashboard && bun run test:vitest && bun run example -- all --plain --fast \
+  && bun run test:otel && bun run test:http && bun run test:ui-model && bun run test:codegen && bun run test:dashboard && bun run test:editor && bun run test:vitest && bun run example -- all --plain --fast \
   && bun run example:workflows && bun run example:errors && bun run test:golden && bun run test:api \
   && bun scripts/bench.ts --compare --threshold=35
 ```

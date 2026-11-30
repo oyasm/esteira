@@ -38,6 +38,26 @@
         "react-dom": "^19",
       },
     },
+    "packages/editor": {
+      "name": "esteira-editor",
+      "version": "0.0.0",
+      "dependencies": {
+        "esteira-ui-model": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "happy-dom": "^21.0.4",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+      },
+      "peerDependencies": {
+        "esteira": "*",
+        "react": "^19",
+        "react-dom": "^19",
+      },
+    },
     "packages/http": {
       "name": "esteira-http",
       "version": "0.0.0",
@@ -178,6 +198,8 @@
     "esteira-codegen": ["esteira-codegen@workspace:packages/codegen"],
 
     "esteira-dashboard": ["esteira-dashboard@workspace:packages/dashboard"],
+
+    "esteira-editor": ["esteira-editor@workspace:packages/editor"],
 
     "esteira-http": ["esteira-http@workspace:packages/http"],
 
