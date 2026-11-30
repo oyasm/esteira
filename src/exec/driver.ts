@@ -31,10 +31,11 @@ export type TimeoutRunner = (
 export interface Driver {
 	readonly mode: Mode;
 	/**
-	 * The work of a node outside the fast path, before its node:end. Async makes it settle on a later
-	 * microtask inside a parallel branch, so that concurrent branches interleave node by node.
+	 * The work of a node outside the inline fast path, before its node:end. Async makes it settle on a
+	 * later microtask, as the promise-based walk did: an abort right after run() stops before the next
+	 * node, and concurrent runs and parallel branches interleave node by node.
 	 */
-	pace<T>(value: Maybe<T>, scope: Scope): Maybe<T>;
+	pace<T>(value: Maybe<T>): Maybe<T>;
 	/** Whether the fast path of the sequence loop may call this function step inline. */
 	inline(node: CompiledNode): boolean;
 	/** Throws (marked) when node cannot run in this mode. */

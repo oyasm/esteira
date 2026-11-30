@@ -2,6 +2,8 @@
 
 ## Unreleased (0.4)
 
+- `fromJSON` and `validateSpec` accept the policy of a node on the `when` itself (`{ "when": "$p", "run": node, "retry": ... }`), like the TypeScript form. The policy inside `run` is still accepted and is what `toJSON` writes. Policy on both, or next to the deprecated `then`, is an `invalid_policy` issue.
+
 - **BREAKING:** the errors of the library are one class, `EsteiraError`, discriminated by `code` with `details` typed
   by code. It replaces `StepTimeout` (`"timeout"`: `path`, `timeout`), `UnmatchedCase` (`"unmatched-case"`: `path`,
   `key`), `SyncViolation` (`"sync-violation"`: `path`, `reason`; no longer a `TypeError`), `DeclarationError`

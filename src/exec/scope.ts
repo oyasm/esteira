@@ -10,8 +10,6 @@ export interface Scope {
 	closed: boolean;
 	/** Inside attempt 2 or later of a node: restored values and preset choices are ignored. */
 	readonly noRestore: boolean;
-	/** Inside a branch of an async parallel group, where siblings run at the same time. */
-	readonly concurrent: boolean;
 }
 
 export function childScope(
@@ -19,18 +17,7 @@ export function childScope(
 	signal: AbortSignal,
 	noRestore = parent.noRestore,
 ): Scope {
-	return {
-		signal,
-		parent,
-		closed: false,
-		noRestore,
-		concurrent: parent.concurrent,
-	};
-}
-
-/** The scope of a branch of an async parallel group. */
-export function branchScope(parent: Scope, signal: AbortSignal): Scope {
-	return { ...childScope(parent, signal), concurrent: true };
+	return { signal, parent, closed: false, noRestore };
 }
 
 /** True when the scope or one of its ancestors was closed. */
