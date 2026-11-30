@@ -5,7 +5,6 @@
  * A stage is a record with one key, or { parallel: { ...branches }, concurrency? }.
  * Layer: declare.
  */
-
 import type { DeclarationCode } from "../domain/errors";
 import type { Codec, Mode } from "../types";
 
@@ -37,6 +36,15 @@ export type NodeShape =
 	| "when"
 	| "strategy";
 
+/** The keys that tell a literal node apart, and the shape each one stands for. */
+const SHAPE_OF_KEY = {
+	run: "run",
+	when: "when",
+	strategy: "strategy",
+	pipe: "mount",
+} as const;
+const SHAPE_KEYS = ["run", "when", "strategy", "pipe"] as const;
+
 const RUN_KEYS = [
 	"run",
 	"retry",
@@ -60,10 +68,10 @@ export const NODE_KEYS: {
 const WHEN_THEN_KEYS: readonly string[] = ["when", "then"];
 
 /** The keys that tell a literal node apart; in a when, run is the target, not a shape of its own. */
-function shapeKeys(value: Record<string, unknown>): string[] {
-	const found = ["run", "when", "strategy", "pipe"].filter((key) =>
-		Object.hasOwn(value, key),
-	);
+function shapeKeys(
+	value: Record<string, unknown>,
+): (keyof typeof SHAPE_OF_KEY)[] {
+	const found = SHAPE_KEYS.filter((key) => Object.hasOwn(value, key));
 	return found.includes("when") ? found.filter((key) => key !== "run") : found;
 }
 
@@ -88,19 +96,21 @@ export function isPlainObject(
 
 /** @internal The definition of a pipe object, or undefined. */
 export function pipeDefOf(value: unknown): PipeDef | undefined {
-	if (
-		(typeof value !== "object" && typeof value !== "function") ||
-		value === null
-	)
-		return undefined;
-	const def = (value as { readonly [DEF]?: unknown })[DEF];
-	if (
-		typeof def === "object" &&
-		def !== null &&
-		(def as { kind?: unknown }).kind === "pipe"
-	)
-		return def as PipeDef;
-	return undefined;
+	if (!isObjectOrFunction(value) || !(DEF in value)) return undefined;
+	const def: unknown = Reflect.get(value, DEF);
+	return isPipeDef(def) ? def : undefined;
+}
+
+function isObjectOrFunction(value: unknown): value is object {
+	return (
+		(typeof value === "object" && value !== null) || typeof value === "function"
+	);
+}
+
+function isPipeDef(value: unknown): value is PipeDef {
+	return (
+		isPlainObject(value) && value.kind === "pipe" && Array.isArray(value.stages)
+	);
 }
 
 /** @internal The shape of a node value, or a reason why it is not a node. */
@@ -116,7 +126,8 @@ export function shapeOf(
 		};
 	}
 	const found = shapeKeys(value);
-	if (found.length !== 1) {
+	const [only] = found;
+	if (found.length !== 1 || only === undefined) {
 		return {
 			code: "invalid-node",
 			message:
@@ -125,8 +136,7 @@ export function shapeOf(
 					: `an object node has only one of the keys run, when, strategy and pipe (found ${found.join(", ")})`,
 		};
 	}
-	const shape: Exclude<NodeShape, "function" | "pipe"> =
-		found[0] === "pipe" ? "mount" : (found[0] as "run" | "when" | "strategy");
+	const shape = SHAPE_OF_KEY[only];
 	if (
 		shape === "when" &&
 		Object.hasOwn(value, "then") &&
