@@ -7,6 +7,4 @@ export const whenKind: KindDef<WhenNode> = {
 	functions: (node) => [node.predicate],
 	describe: () => ({}),
 	structure: () => ({}),
-	render: { tag: "when" },
-	mermaid: { shape: "gate" },
 };

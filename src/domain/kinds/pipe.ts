@@ -8,6 +8,4 @@ export const pipeKind: KindDef<PipeNode> = {
 	describe: (node) =>
 		node.path !== "" && node.pipe !== undefined ? { pipe: node.pipe } : {},
 	structure: () => ({}),
-	render: { tag: "pipe", showsMode: true },
-	mermaid: { shape: "subgraph" },
 };

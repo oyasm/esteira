@@ -14,6 +14,4 @@ export const strategyKind: KindDef<StrategyNode> = {
 	functions: (node) => [node.selector],
 	describe: (node) => ({ cases: casesOf(node).map((c) => c.name) }),
 	structure: () => ({}),
-	render: { tag: "strategy" },
-	mermaid: { shape: "choice" },
 };

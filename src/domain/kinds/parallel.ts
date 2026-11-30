@@ -10,6 +10,4 @@ export const parallelKind: KindDef<ParallelNode> = {
 			? { policy: { concurrency: node.concurrency } }
 			: {},
 	structure: () => ({}),
-	render: { label: "parallel" },
-	mermaid: { shape: "branches" },
 };

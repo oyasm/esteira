@@ -3,9 +3,10 @@
  * Layer: observe.
  */
 import type { NodeStatus } from "../domain/context";
-import { KINDS } from "../domain/kinds";
 import type { Description, NodeKind } from "../domain/node";
-import type { MonitorNode, RunView } from "./monitor";
+import { duration, index, NO_DURATION } from "./format";
+import { OBSERVE_KINDS } from "./kinds";
+import type { MonitorNode, RunView } from "./monitor-types";
 import { kindChain, mergedChildren, mergedPolicy } from "./tree";
 
 const SYMBOLS: Record<NodeStatus, string> = {
@@ -19,11 +20,20 @@ const SYMBOLS: Record<NodeStatus, string> = {
 	restored: "↺",
 };
 
-const NO_DURATION: readonly NodeStatus[] = ["pending", "running", "skipped"];
 const MAX_ERROR = 80;
 
-function duration(ms: number): string {
-	return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(1)}s`;
+interface Shown {
+	status: NodeStatus;
+	duration?: number;
+	attempts?: number;
+	choice?: string;
+	error?: unknown;
+}
+
+/** What the lines of one rendering share: the mode of the root pipe and the run's nodes by path. */
+interface Scope {
+	readonly mode: Description["mode"];
+	readonly nodes?: ReadonlyMap<string, MonitorNode>;
 }
 
 function errorLabel(error: unknown): string {
@@ -37,16 +47,6 @@ function errorLabel(error: unknown): string {
 	return text.length > MAX_ERROR ? `${text.slice(0, MAX_ERROR - 1)}…` : text;
 }
 
-function index(root: MonitorNode, into = new Map<string, MonitorNode>()) {
-	if (!into.has(root.path)) into.set(root.path, root);
-	for (const child of root.children) index(child, into);
-	return into;
-}
-
-function rootTags(d: Description): string[] {
-	return d.mode === "sync" ? ["sync"] : [];
-}
-
 /** The tags of a fused chain, outer first, then the mode when it differs from the root's and a kind shows it. */
 function chainTags(
 	kinds: readonly NodeKind[],
@@ -54,24 +54,93 @@ function chainTags(
 ): string[] {
 	const tags: string[] = [];
 	for (const kind of kinds) {
-		const tag = KINDS[kind].render.tag;
+		const tag = OBSERVE_KINDS[kind].render.tag;
 		if (tag !== undefined) tags.push(tag);
 	}
-	if (
-		otherMode !== undefined &&
-		kinds.some((kind) => KINDS[kind].render.showsMode)
-	) {
-		tags.push(otherMode);
-	}
+	const showsMode = kinds.some((kind) => OBSERVE_KINDS[kind].render.showsMode);
+	if (otherMode !== undefined && showsMode) tags.push(otherMode);
 	return tags;
 }
 
-interface Shown {
-	status: NodeStatus;
-	duration?: number;
-	attempts?: number;
-	choice?: string;
-	error?: unknown;
+function withTags(head: string, tags: readonly string[]): string {
+	return tags.length > 0 ? `${head} [${tags.join(" ")}]` : head;
+}
+
+function policyText(d: Description): string {
+	const policy = mergedPolicy(d);
+	if (!policy) return "";
+	const parts: string[] = [];
+	if (policy.retry !== undefined) parts.push(`retry=${policy.retry}`);
+	if (policy.timeout !== undefined) parts.push(`timeout=${policy.timeout}ms`);
+	if (policy.concurrency !== undefined) {
+		parts.push(`concurrency=${policy.concurrency}`);
+	}
+	return parts.length > 0 ? `  ${parts.join(" ")}` : "";
+}
+
+function stateText(state: Shown): string {
+	const extras: string[] = [];
+	if (state.duration !== undefined && !NO_DURATION.includes(state.status)) {
+		extras.push(duration(state.duration));
+	}
+	if (state.attempts !== undefined && state.attempts > 1) {
+		extras.push(`attempts=${state.attempts}`);
+	}
+	if (state.choice !== undefined) extras.push(`→ ${state.choice}`);
+	const failed = state.status === "error" || state.status === "timeout";
+	if (failed && state.error !== undefined) {
+		extras.push(errorLabel(state.error));
+	}
+	const head = `  ${SYMBOLS[state.status]} ${state.status}`;
+	return extras.length > 0 ? `${head} ${extras.join(" ")}` : head;
+}
+
+function rootShown(run: RunView): Shown {
+	const out: Shown = { status: run.status };
+	if (run.duration !== undefined) out.duration = run.duration;
+	if (run.error !== undefined) out.error = run.error;
+	return out;
+}
+
+function nodeShown(found: MonitorNode | undefined): Shown {
+	if (!found) return { status: "pending" };
+	const out: Shown = { status: found.status, attempts: found.attempts };
+	if (found.duration !== undefined) out.duration = found.duration;
+	if (found.choice !== undefined) out.choice = found.choice;
+	if (found.error !== undefined) out.error = found.error;
+	return out;
+}
+
+function renderRoot(description: Description, run?: RunView): string {
+	const label =
+		OBSERVE_KINDS[description.kind].render.label ?? description.name;
+	const tags = description.mode === "sync" ? ["sync"] : [];
+	const head = withTags(label, tags) + policyText(description);
+	return run ? head + stateText(rootShown(run)) : head;
+}
+
+function renderNode(d: Description, scope: Scope): string {
+	const label = OBSERVE_KINDS[d.kind].render.label ?? d.name;
+	const otherMode = d.mode !== scope.mode ? d.mode : undefined;
+	const head = withTags(label, chainTags(kindChain(d), otherMode));
+	const text = head + policyText(d);
+	return scope.nodes
+		? text + stateText(nodeShown(scope.nodes.get(d.path)))
+		: text;
+}
+
+function walk(
+	d: Description,
+	below: string,
+	scope: Scope,
+	lines: string[],
+): void {
+	const children = mergedChildren(d);
+	children.forEach((child, i) => {
+		const last = i === children.length - 1;
+		lines.push(below + (last ? "└─ " : "├─ ") + renderNode(child, scope));
+		walk(child, below + (last ? "   " : "│  "), scope, lines);
+	});
 }
 
 /**
@@ -79,82 +148,13 @@ interface Shown {
  * chosen case and error. A step that runs a pipe, or a `when` with its target, is one line.
  */
 export function renderTree(description: Description, run?: RunView): string {
-	const nodes = run ? index(run.root) : undefined;
-	const lines: string[] = [];
-
-	function shown(d: Description, root: boolean): Shown | undefined {
-		if (!run || !nodes) return undefined;
-		if (root) {
-			const out: Shown = { status: run.status };
-			if (run.duration !== undefined) out.duration = run.duration;
-			if (run.error !== undefined) out.error = run.error;
-			return out;
-		}
-		const found = nodes.get(d.path);
-		if (!found) return { status: "pending" };
-		const out: Shown = { status: found.status, attempts: found.attempts };
-		if (found.duration !== undefined) out.duration = found.duration;
-		if (found.choice !== undefined) out.choice = found.choice;
-		if (found.error !== undefined) out.error = found.error;
-		return out;
-	}
-
-	function text(d: Description, root: boolean): string {
-		let out = KINDS[d.kind].render.label ?? d.name;
-		const tags = root
-			? rootTags(d)
-			: chainTags(
-					kindChain(d),
-					d.mode !== description.mode ? d.mode : undefined,
-				);
-		if (tags.length > 0) out += ` [${tags.join(" ")}]`;
-		const policy = mergedPolicy(d);
-		if (policy) {
-			const parts: string[] = [];
-			if (policy.retry !== undefined) parts.push(`retry=${policy.retry}`);
-			if (policy.timeout !== undefined)
-				parts.push(`timeout=${policy.timeout}ms`);
-			if (policy.concurrency !== undefined) {
-				parts.push(`concurrency=${policy.concurrency}`);
-			}
-			if (parts.length > 0) out += `  ${parts.join(" ")}`;
-		}
-		const state = shown(d, root);
-		if (state) {
-			const extras: string[] = [];
-			if (state.duration !== undefined && !NO_DURATION.includes(state.status)) {
-				extras.push(duration(state.duration));
-			}
-			if (state.attempts !== undefined && state.attempts > 1) {
-				extras.push(`attempts=${state.attempts}`);
-			}
-			if (state.choice !== undefined) extras.push(`→ ${state.choice}`);
-			if (
-				(state.status === "error" || state.status === "timeout") &&
-				state.error !== undefined
-			) {
-				extras.push(errorLabel(state.error));
-			}
-			out += `  ${SYMBOLS[state.status]} ${state.status}`;
-			if (extras.length > 0) out += ` ${extras.join(" ")}`;
-		}
-		return out;
-	}
-
-	function walk(d: Description, line: string, below: string, root: boolean) {
-		lines.push(line + text(d, root));
-		const children = mergedChildren(d);
-		children.forEach((child, i) => {
-			const last = i === children.length - 1;
-			walk(
-				child,
-				below + (last ? "└─ " : "├─ "),
-				below + (last ? "   " : "│  "),
-				false,
-			);
-		});
-	}
-
-	walk(description, "", "", true);
+	const scope: Scope = { mode: description.mode };
+	const lines = [renderRoot(description, run)];
+	walk(
+		description,
+		"",
+		run ? { ...scope, nodes: index(run.root) } : scope,
+		lines,
+	);
 	return lines.join("\n");
 }

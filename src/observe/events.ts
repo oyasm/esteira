@@ -2,7 +2,7 @@
  * Events of a run: the sink the executors emit into. The executor always passes raw values; the sink
  * decides what an event carries (capture and redact), adds the pipe description to run:start, and
  * dispatches each event to every observer so that an observer that throws (or rejects) never breaks the
- * run nor the other observers.
+ * run nor the other observers. Layer: observe.
  */
 import {
 	type CompiledNode,
@@ -12,6 +12,7 @@ import {
 } from "../domain/node";
 import { ancestorPaths } from "../domain/path";
 import type { AnyRunOptions, Sink } from "../exec/hooks";
+import { isThenable } from "../exec/util";
 import type { Observer, PipeEvent, Redact } from "../types";
 
 /** The run:start event as observers receive it: with the description of the pipe when the sink knows it. */
@@ -64,13 +65,7 @@ function dispatch(observers: readonly Observer[], event: PipeEvent): void {
 	for (const observer of observers) {
 		try {
 			const result: unknown = observer(event);
-			if (
-				typeof result === "object" &&
-				result !== null &&
-				typeof (result as { then?: unknown }).then === "function"
-			) {
-				(result as PromiseLike<unknown>).then(undefined, noop);
-			}
+			if (isThenable(result)) result.then(undefined, noop);
 		} catch {
 			// An observer never breaks the run nor the other observers.
 		}
