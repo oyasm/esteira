@@ -173,6 +173,36 @@ describe("expressions in a spec", () => {
 		).toBe("invalid_expr");
 	});
 
+	test.each([
+		[{ in: ["$a.method", 3] }, "/stages/1/b/when/in/1"],
+		[{ in: ["$a.method", "text"] }, "/stages/1/b/when/in/1"],
+		[{ in: ["$a.method", { eq: [1, 1] }] }, "/stages/1/b/when/in/1"],
+		[{ and: [] }, "/stages/1/b/when/and"],
+		[{ not: { or: [] } }, "/stages/1/b/when/not/or"],
+	])("%j is refused as invalid_expr", (when, pointer) => {
+		const issues = validateSpec(spec({ when, run: { use: "f" } }), registry);
+		expect(issues.map((i) => [i.code, i.pointer])).toEqual([
+			["invalid_expr", pointer],
+		]);
+	});
+
+	test("in accepts a path or a literal array or object on the right", () => {
+		for (const when of [
+			{ in: ["$a.method", "$a.list"] },
+			{ in: ["$a.method", { $literal: [1, 2] }] },
+			{ in: ["$a.method", { $literal: { k: 1 } }] },
+		])
+			expect(validateSpec(spec({ when, run: { use: "f" } }), registry)).toEqual(
+				[],
+			);
+	});
+
+	test("a syntax error does not say it is a pipe spec", () => {
+		expect(() => parseExpr("$a &&")).toThrow(
+			/^esteira: invalid expression at position \d+: /,
+		);
+	});
+
 	test("the paths of an expression are checked like any other path", () => {
 		const codes = validateSpec(
 			spec({

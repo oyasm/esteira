@@ -47,7 +47,8 @@ export type SpecShape = (typeof SPEC_SHAPES)[number];
 /** The shape keys plus opaque, which toJSON writes and validation rejects. */
 export const KINDS = [...SPEC_SHAPES, "opaque"] as const;
 export type Kind = (typeof KINDS)[number];
-export const POLICY = [
+/** The policy keys of a node: the one list validation and the build share. */
+export const POLICY: readonly string[] = [
 	"retry",
 	"timeout",
 	"capture",

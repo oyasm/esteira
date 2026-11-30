@@ -194,7 +194,7 @@ function checkWhenPolicy(w: Walker, node: Shape, site: Site): void {
 			`${key} on a when needs a use, pipe or value in run, not a ${inner}`,
 			site.path,
 		);
-	else if (POLICY.some((name) => Object.hasOwn(target, name)))
+	else if (givenBoth(node, target))
 		w.issue(
 			"invalid_policy",
 			where,
@@ -211,6 +211,18 @@ function checkWhenPolicy(w: Walker, node: Shape, site: Site): void {
 			`${key} is not accepted on a when that runs a value`,
 			site.path,
 		);
+}
+
+/**
+ * Whether the policy is on both the when and its run. undo is the exception: a run may carry its own undo
+ * next to a retry or a timeout on the when (as the TypeScript literal allows); only an undo on both clashes.
+ */
+function givenBoth(node: Shape, target: Record<string, unknown>): boolean {
+	return POLICY.some(
+		(name) =>
+			Object.hasOwn(target, name) &&
+			(name !== "undo" || Object.hasOwn(node, "undo")),
+	);
 }
 
 function checkWhenNode(w: Walker, node: Shape, site: Site): void {

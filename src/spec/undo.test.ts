@@ -60,6 +60,29 @@ const spec: PipeSpec = {
 	],
 };
 
+describe("undo with a policy on the when", () => {
+	test("a run with its own undo accepts retry on the when, like the TypeScript literal", () => {
+		const spec = (extra: object): PipeSpec =>
+			({
+				name: "p",
+				stages: [
+					{
+						a: {
+							when: "$input.x",
+							run: { use: "reserve", undo: { use: "release" } },
+							...extra,
+						},
+					},
+				],
+			}) as PipeSpec;
+		const reg = registry([]);
+		expect(validateSpec(spec({ retry: { times: 2 } }), reg)).toEqual([]);
+		expect(
+			validateSpec(spec({ undo: { use: "release" } }), reg).map((i) => i.code),
+		).toEqual(["invalid_policy"]);
+	});
+});
+
 describe("undo in JSON", () => {
 	test("undo is { use }: the registered function gets the output and the ctx; toJSON writes it back", async () => {
 		const calls: string[] = [];
