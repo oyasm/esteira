@@ -27,16 +27,9 @@ const RANK: Record<Layer, number> = {
 
 /** Target layer of each file that still lives at the root of src/ (key: path without extension). */
 const ROOT_LAYER: Record<string, Layer> = {
-	clock: "exec",
 	errors: "domain",
 	events: "observe",
-	frame: "exec",
-	json: "spec",
-	parallel: "exec",
-	policy: "exec",
 	resume: "persist",
-	run: "exec",
-	"run-sync": "exec",
 	runtime: "exec",
 	snapshot: "persist",
 	types: "declare",
@@ -61,7 +54,8 @@ function isUnrestricted(key: string): boolean {
 
 function layerOf(key: string): Layer | undefined {
 	const first = key.split("/")[0] as string;
-	if (first in RANK && key.includes("/")) return first as Layer;
+	// "spec/index" resolves to "spec": a folder index belongs to its folder layer.
+	if (first in RANK) return first as Layer;
 	return ROOT_LAYER[key];
 }
 

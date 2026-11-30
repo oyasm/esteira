@@ -11,7 +11,6 @@ export {
 	UnmatchedCase,
 } from "./errors";
 export { systemClock } from "./exec/clock";
-export { InvalidSpec } from "./json";
 export { toMermaid } from "./observe/mermaid";
 export {
 	type Monitor,
@@ -24,6 +23,7 @@ export {
 } from "./observe/monitor";
 export { renderTree } from "./observe/render";
 export { SnapshotMismatch, type SnapshotMismatchReason } from "./resume";
+export { InvalidSpec } from "./spec";
 export type {
 	AnyPipe,
 	Clock,
@@ -75,4 +75,4 @@ import "./exec/install";
 import "./events";
 import "./snapshot";
 import "./resume";
-import "./json";
+import "./spec";

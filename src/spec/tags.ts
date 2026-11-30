@@ -1,0 +1,28 @@
+import type { Context, InlinePipeSpec, SpecPath, Template } from "../types";
+
+/** What a function generated from a spec stands for (for toJSON). */
+export type Tag =
+	| { kind: "use"; name: string; from?: Template }
+	| { kind: "value"; value: Template }
+	| { kind: "select"; pipe: string | InlinePipeSpec; from?: Template }
+	| { kind: "selector"; path: SpecPath }
+	| { kind: "predicate"; path: SpecPath }
+	| { kind: "codec"; name: string }
+	| { kind: "retryWhen"; name: string };
+
+// biome-ignore lint/complexity/noBannedTypes: tags are keyed by function identity
+export const tags = new WeakMap<Function, Tag>();
+
+export function tagged<F extends (...args: never[]) => unknown>(
+	fn: F,
+	tag: Tag,
+): F {
+	tags.set(fn, tag);
+	return fn;
+}
+
+/**
+ * The ctx of generated functions is optional (a default value), so their length is 1 and they do not make
+ * the executor record a trail; the executor passes a ctx anyway, which $parent reads.
+ */
+export const NO_CTX: Context<unknown> | undefined = undefined;

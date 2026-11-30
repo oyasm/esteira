@@ -166,7 +166,10 @@ describe("version", () => {
 			"./version.ts",
 			"../snapshot.ts",
 			"../resume.ts",
-			"../json.ts",
+			"../spec/index.ts",
+			"../spec/build.ts",
+			"../spec/serialize.ts",
+			"../spec/validate.ts",
 		]) {
 			const text = await Bun.file(new URL(path, import.meta.url)).text();
 			expect(text).not.toMatch(/from\s+["']node:/);

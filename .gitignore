@@ -6,3 +6,4 @@ dist/
 coverage/
 *.tsbuildinfo
 tests/type-perf/.tmp/
+.claude/worktrees/
