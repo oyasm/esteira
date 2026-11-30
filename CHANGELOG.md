@@ -2,6 +2,8 @@
 
 ## Unreleased (0.9)
 
+- Fix (`@esteira/core/durable`): `engine.signal`, `engine.retry` and `engine.cancel` check the snapshot of the run against the pipe (as `pipe.resume` does) before they claim it. A run suspended or failed by a pipe of another structure is refused with `EsteiraError` `"snapshot-mismatch"` (`failureOf` phase `"snapshot"`) and nothing is written: same revision, same status, waits and snapshot, no event. Before, the claim was written first and the mismatch ended the run `"error"` with `waits: []`, losing the suspended state, and a signal ran the `validate` of the new pipe's wait against the old snapshot.
+
 ## 0.8.0 (2026-11-30)
 
 The first published version. The sections below it (0.7 and earlier) record the development before publishing: none of them was released.

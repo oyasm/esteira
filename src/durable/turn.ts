@@ -203,8 +203,8 @@ export async function runTurn(
 
 /**
  * Compensates a claimed run from its last snapshot (pipe.cancel) and writes it "cancelled", with the first
- * undo that failed as its error. When pipe.cancel throws (a snapshot the pipe cannot resume), the run goes
- * back to the status it had and the error rises.
+ * undo that failed as its error. When pipe.cancel throws, the run goes back to the status it had and the error
+ * rises: a safety net, since the engine checks the snapshot against the pipe before it claims the run.
  */
 export async function cancelTurn(
 	deps: Deps,

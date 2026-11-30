@@ -10,9 +10,9 @@ import { compiledOf } from "../declare/pipe";
 import { EsteiraError } from "../domain/errors";
 import { versionOf } from "../domain/version";
 import { systemClock } from "../exec/clock";
-import type { AnyPipe, Clock, RunOptions } from "../types";
+import { validateMarked } from "../persist/resume";
+import type { AnyPipe, Clock, RunOptions, SnapshotData } from "../types";
 import { handleCommand, pipeNamed } from "./handle";
-import { admitSignal } from "./signal";
 import type {
 	EventFilter,
 	EventStore,
@@ -27,6 +27,7 @@ import type {
 	Trigger,
 } from "./ports";
 import type { Command, Reply, SignalTarget } from "./protocol";
+import { admitSignal } from "./signal";
 import {
 	cancelTurn,
 	claim,
@@ -71,21 +72,28 @@ export interface Engine {
 	 * through the validate of the wait before the run is claimed: when validate throws (or rejects), signal
 	 * rejects with that same error (failureOf phase "signal", path of the wait) and nothing is written, so the
 	 * run stays "suspended" at the same revision and can be signaled again (handle() replies an error with
-	 * details { phase: "signal", path }).
+	 * details { phase: "signal", path }). The snapshot of the run is checked against the pipe first, so a run
+	 * suspended by a pipe of another structure is refused the same way: nothing is written and it stays
+	 * "suspended".
 	 * @throws EsteiraError "conflict" (no such run or token, the run is not suspended, or another worker took
-	 * it first), "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token), or
-	 * what validate threw.
+	 * it first), "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token) or with
+	 * another reason (the pipe cannot resume the snapshot of the run; failureOf phase "snapshot"), or what
+	 * validate threw.
 	 */
 	signal(target: SignalTarget, payload: unknown): Promise<RunRecord>;
 	/**
 	 * Resumes a failed run from its last snapshot (or starts it again from its input), as the same run. Also
 	 * takes a "running" run whose worker died: if that worker is alive after all, its next checkpoint loses.
-	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it.
+	 * The snapshot is checked against the pipe before the run is claimed.
+	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it;
+	 * "snapshot-mismatch" when the pipe cannot resume the snapshot of the run (nothing is written).
 	 */
 	retry(runId: string): Promise<RunRecord>;
 	/**
-	 * Compensates a suspended or failed run (pipe.cancel of its last snapshot) and marks it "cancelled".
-	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it.
+	 * Compensates a suspended or failed run (pipe.cancel of its last snapshot) and marks it "cancelled". The
+	 * snapshot is checked against the pipe before the run is claimed.
+	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it;
+	 * "snapshot-mismatch" when the pipe cannot resume the snapshot of the run (nothing is written).
 	 */
 	cancel(runId: string): Promise<RunRecord>;
 	/**
@@ -167,6 +175,9 @@ export function createEngine(options: EngineOptions): Engine {
 	};
 
 	const pipeOf = (name: string): DurablePipe => pipeNamed(pipes, name);
+	/** The snapshot checked against the pipe, as resume checks it. @throws EsteiraError "snapshot-mismatch". */
+	const validated = (name: string, snapshot: SnapshotData): SnapshotData =>
+		validateMarked(compiledOf(pipeNamed(pipes, name)), snapshot);
 
 	const load = async (runId: string, accepts: readonly RunStatus[]) => {
 		const record = await store.get(runId);
@@ -200,13 +211,12 @@ export function createEngine(options: EngineOptions): Engine {
 
 		async signal(target, payload) {
 			// Admitted before the claim: a refused payload rejects here and the record is not written.
-			const { record, snapshot, signals } = await admitSignal(
+			const { record, pipe, snapshot, signals } = await admitSignal(
 				store,
 				pipes,
 				target,
 				payload,
 			);
-			const pipe = pipeOf(record.pipe);
 			// The claimed record keeps its waits, so that the turn schedules deadlines only for new ones.
 			const claimed = await claim(deps, record, { status: "running" });
 			return runTurn(deps, claimed, pipe, (o) =>
@@ -217,11 +227,14 @@ export function createEngine(options: EngineOptions): Engine {
 		async retry(runId) {
 			const record = await load(runId, ["error", "running"]);
 			const pipe = pipeOf(record.pipe);
+			// Validated before the claim: a snapshot the pipe cannot resume leaves the record as it is.
+			const snapshot =
+				record.snapshot && validated(record.pipe, record.snapshot);
 			const claimed = await claim(deps, record, {
 				status: "running",
 				error: undefined,
 			});
-			const { snapshot, input } = record;
+			const { input } = record;
 			return runTurn(deps, claimed, pipe, (o) =>
 				snapshot ? pipe.resume(snapshot, o) : pipe.run(input, o),
 			);
@@ -230,6 +243,7 @@ export function createEngine(options: EngineOptions): Engine {
 		async cancel(runId) {
 			const record = await load(runId, ["suspended", "error"]);
 			const pipe = pipeOf(record.pipe);
+			if (record.snapshot) validated(record.pipe, record.snapshot);
 			const claimed = await claim(deps, record, { status: "running" });
 			return cancelTurn(deps, claimed, record.status, pipe);
 		},
