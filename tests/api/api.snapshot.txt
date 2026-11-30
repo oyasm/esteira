@@ -20,6 +20,8 @@ value pipe
 type Description
 type MonitorNode
 type RunView
+value applyEvent
+value createRunView
 value monitor
 value renderTree
 value toMermaid
@@ -30,6 +32,7 @@ type PipeSpec
 type Registry
 type SpecIssue
 value parseExpr
+value specSchema
 value validateSpec
 
 # esteira/durable

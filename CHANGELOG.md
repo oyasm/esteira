@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased (0.7)
+
+- `esteira/observe` gains `applyEvent(view, event)` and `createRunView(description, runId?)`: the pure reducer of the monitor, for a host that keeps a `RunView` of its own from a stream of events (a UI). `applyEvent` gives a new view and never changes the one it gets; events of another run are ignored. `monitor()` folds with the same code, so both show the same run.
+- `esteira/spec` gains `specSchema`: the JSON Schema (draft 2020-12) of `PipeSpec`, to check the shape of a spec outside the library. It does not know registries: names, paths and expressions are still checked by `validateSpec`.
+- New private package `esteira-ui-model` (`packages/ui-model`, script `test:ui-model`; peer `esteira`, no framework): `RegistryManifest`, `validateSpecWith(spec, manifest)` (`validateSpec` against a ghost registry), `scopeAt(spec, pointer, manifest)` (the `$paths` in scope, with JSON Schemas), immutable and total block operations (`insertStage`, `moveStage`, `removeStage`, `renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`; an invalid one gives `{ spec, issues }` and does not throw), `selectBlock(spec, pointer)`, `liveTree(description, events)` and `blocksOf(spec)` (the flat column, with lanes for parallel branches and strategy cases).
+
 ## Unreleased (0.6)
 
 - New private package `esteira-http` (`packages/http`, script `test:http`): `fetchHandler(engine, { basePath?, maxBodyBytes?, heartbeatMs? })` serves an engine with Web APIs only (`POST /commands` answers the `Reply` of `engine.handle`, with the status mapped from the error: 404 missing, 409 revision or status, 422 snapshot-mismatch, 400 invalid input, 413 body too large, 500 otherwise; `GET /events?runId=&pipe=` is an SSE stream with a 15 s heartbeat), and `httpTransport(baseUrl, { fetch?, headers?, backoff? })` is a `Transport` over it (SSE read with `fetch`, reconnecting with backoff). No built-in authentication: the host puts it in front.

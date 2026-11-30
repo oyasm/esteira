@@ -9,4 +9,5 @@
 export type { Expr } from "../domain/expr";
 export type { PipeSpec, Registry, SpecIssue } from "../types";
 export { parseExpr } from "./expr-parse";
+export { specSchema } from "./schema";
 export { validateSpec } from "./validate";

@@ -17,11 +17,15 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
  * plan counted six values (walker, manualClock, deferred, recordEvents, memoryStore, runStoreContract); the
  * other three follow from the ports having three implementable shapes. Types: ManualScheduler (its due and
  * fireDue are the point) and ContractApi (the { describe, test, expect } a suite takes).
+ * 0.7: esteira/observe grows from 3 to 5 values: applyEvent, the pure reducer of the monitor, and
+ * createRunView, which builds the pending view it folds into; a UI keeps a RunView of its own from the events
+ * (a live stream) and neither fits as an option of monitor(), which owns its state. esteira/spec grows from 2
+ * to 3 values: specSchema, the JSON Schema of PipeSpec, for editors that check a spec without the library.
  */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },
-	"esteira/observe": { values: 3, types: 3 },
-	"esteira/spec": { values: 2, types: 4 },
+	"esteira/observe": { values: 5, types: 3 },
+	"esteira/spec": { values: 3, types: 4 },
 	"esteira/durable": { values: 1, types: 5 },
 	"esteira/testing": { values: 9, types: 9 },
 };

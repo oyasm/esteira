@@ -1,5 +1,5 @@
 /**
- * applyEvent: folds one run event (anything but run:start) into the state of its run. It only mutates the
+ * foldEvent: folds one run event (anything but run:start) into the state of its run. It only mutates the
  * state it is given. Layer: observe.
  * @internal
  */
@@ -120,7 +120,7 @@ function onRunEnd(run: RunState, event: Of<"run:end">): void {
 	});
 }
 
-export function applyEvent(
+export function foldEvent(
 	run: RunState,
 	event: Exclude<PipeEvent, { type: "run:start" }>,
 ): void {

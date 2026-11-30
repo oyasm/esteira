@@ -5,7 +5,7 @@
  * Layer: observe.
  */
 import type { PipeEvent } from "../types";
-import { applyEvent } from "./apply-event";
+import { foldEvent } from "./apply-event";
 import {
 	currentOf,
 	newRun,
@@ -79,7 +79,7 @@ export function monitor(options: MonitorOptions = {}): Monitor {
 	const apply = (event: PipeEvent) => {
 		if (event.type === "run:start") return start(event);
 		const run = runs.get(event.runId);
-		if (run) applyEvent(run, event);
+		if (run) foldEvent(run, event);
 	};
 
 	const observer = (event: PipeEvent): void => {

@@ -1,0 +1,12 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"esteira": ["../../src/index.ts"],
+			"esteira/observe": ["../../src/observe/index.ts"],
+			"esteira/spec": ["../../src/spec/index.ts"]
+		}
+	},
+	"include": ["src"],
+	"exclude": ["node_modules", "dist"]
+}
