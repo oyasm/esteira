@@ -174,7 +174,7 @@ A run that is suspended or failed keeps the snapshot of the pipe that ran it. Wh
 
 Whichever pipe goes on with the run is written to `RunRecord.version` when the run is claimed. A run that no version can resume is refused before it is claimed: `signal`, `retry` and `cancel` reject with `EsteiraError` `"snapshot-mismatch"` (`failureOf` phase `"snapshot"`) and nothing is written, so the run stays as it was until you deploy a version or a migration that takes it.
 
-Signal by token when you can. A migration may rename or move a wait: the token stays in the migrated snapshot, but the old path does not, so `signal({ runId, path })` with the old path is refused (`"snapshot-mismatch"` with reason `"signal"`) while `signal({ token })` reaches the wait wherever it is now.
+A migration may rename or move a wait. `signal` looks the wait up in the migrated snapshot, so `signal({ runId, path })` with the new path and `signal({ token })` reach it; the old path (the one in `RunRecord.waits`) reaches it too while the migrated snapshot keeps its token. A path or token the migrated snapshot does not wait on is refused (`"snapshot-mismatch"` with reason `"signal"`) and nothing is written. Signal by token when you can: it is the one key a migration usually leaves alone.
 
 ## What to expect
 

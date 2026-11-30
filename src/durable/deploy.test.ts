@@ -307,7 +307,7 @@ describe("several versions of a pipe in one engine", () => {
 		expect(ran).toEqual(["v2m"]);
 	});
 
-	test("a signal by token works after a migration that renames the wait; by the old path it is refused", async () => {
+	test("a migration that renames the wait: signal by the new path, by token and by the old path", async () => {
 		const { store, ran, v1, from } = versions();
 		const renamed = pipe<string, string>("flow", {
 			version: "2",
@@ -324,13 +324,60 @@ describe("several versions of a pipe in one engine", () => {
 		);
 		const old = createEngine({ pipes: { flow: v1 }, store });
 		const next = createEngine({ pipes: { flow: renamed }, store });
+		const a = await old.start("flow", "a", { runId: "a" });
+		const b = await old.start("flow", "b", { runId: "b" });
+		const c = await old.start("flow", "c", { runId: "c" });
+
+		// The new path is in the migrated snapshot only, not in the waits of the stored record.
+		expect(
+			await next.signal({ runId: "a", path: "review" }, "ok"),
+		).toMatchObject({ status: "ok", output: "a:ok", version: "2" });
+		expect(
+			await next.signal({ token: b.waits[0]?.token ?? "" }, "ok"),
+		).toMatchObject({ status: "ok", output: "b:ok", version: "2" });
+		// The old path is in the stored record only: its token still waits in the migrated snapshot.
+		expect(
+			await next.signal({ runId: "c", path: "approval" }, "ok"),
+		).toMatchObject({ status: "ok", output: "c:ok", version: "2" });
+		expect(ran).toEqual(["renamed", "renamed", "renamed"]);
+		expect(a.waits[0]?.path).toBe("approval");
+		expect(c.status).toBe("suspended");
+	});
+
+	test("a signal at a path or token the migrated snapshot does not wait on is refused, writing nothing", async () => {
+		const { store, v1, from } = versions();
+		// The migration gives the wait a new token: the old path and the old token reach nothing.
+		const retoken = (s: SnapshotData): SnapshotData => {
+			const renamed = renameWait(s);
+			const review = renamed.suspended?.review;
+			return review
+				? { ...renamed, suspended: { review: { ...review, token: "new" } } }
+				: renamed;
+		};
+		const renamed = pipe<string, string>("flow", {
+			version: "2",
+			migrate: { [from]: retoken },
+		})(
+			{ hold: (s) => s.input },
+			{ review: { wait: { validate: (raw: unknown) => String(raw) } } },
+			{ finish: (s) => `${s.hold}:${s.review}` },
+		);
+		const old = createEngine({ pipes: { flow: v1 }, store });
+		const next = createEngine({ pipes: { flow: renamed }, store });
 		const run = await old.start("flow", "x", { runId: "r" });
 		expect(
 			await reasonOf(next.signal({ runId: "r", path: "approval" }, "ok")),
 		).toBe("snapshot-mismatch:signal");
+		expect(
+			await reasonOf(next.signal({ token: run.waits[0]?.token ?? "" }, "ok")),
+		).toBe("snapshot-mismatch:signal");
+		expect(
+			await reasonOf(next.signal({ runId: "r", path: "other" }, "ok")),
+		).toBe("snapshot-mismatch:signal");
 		expect(await store.get("r")).toEqual(run);
-		const done = await next.signal({ token: run.waits[0]?.token ?? "" }, "ok");
-		expect(done).toMatchObject({ status: "ok", output: "x:ok", version: "2" });
+		expect(
+			await next.signal({ runId: "r", path: "review" }, "ok"),
+		).toMatchObject({ status: "ok", output: "x:ok", version: "2" });
 	});
 
 	test("the exact version wins over a migration of the current one", async () => {

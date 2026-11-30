@@ -75,9 +75,11 @@ export interface Engine {
 	 * run stays "suspended" at the same revision and can be signaled again (handle() replies an error with
 	 * details { phase: "signal", path }). The snapshot of the run is checked against the pipe first, so a run
 	 * suspended by a pipe of another structure is refused the same way: nothing is written and it stays
-	 * "suspended".
+	 * "suspended". The wait is looked up in the snapshot as checked (migrated, when a migration runs), so a
+	 * renamed wait answers to its new path and to its token, and to its old path (the one in record.waits)
+	 * while the migrated snapshot keeps that token.
 	 * @throws EsteiraError "conflict" (no such run or token, the run is not suspended, or another worker took
-	 * it first), "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token) or with
+	 * it first), "snapshot-mismatch" with reason "signal" (the checked snapshot does not wait at that path or token) or with
 	 * another reason (the pipe cannot resume the snapshot of the run; failureOf phase "snapshot"), or what
 	 * validate threw.
 	 */

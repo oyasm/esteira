@@ -1,15 +1,17 @@
 /**
- * What engine.signal does before it claims a run: finds the run and the wait a signal targets, picks the
- * version of the pipe that goes on with it (versions.ts), checks its snapshot against that pipe (as resume
- * would, migrating it) and admits the payload through the validate of that wait, so
+ * What engine.signal does before it claims a run: finds the run a signal targets, picks the version of the
+ * pipe that goes on with it (versions.ts), checks its snapshot against that pipe (as resume would, migrating
+ * it), finds the wait in that checked snapshot and admits the payload through the validate of that wait, so
  * that a snapshot the pipe cannot resume, or a refused signal, rejects and writes nothing (the run stays
- * suspended, at the same revision). Layer: durable.
+ * suspended, at the same revision). The wait is looked up in the migrated snapshot, since a migration may
+ * rename or move it; an old path (one the stored record waits at) still reaches its wait through its token
+ * while the migrated snapshot keeps that token. Layer: durable.
  */
 import { compiledOf } from "../declare/pipe";
 import { EsteiraError } from "../domain/errors";
 import type { SnapshotData } from "../domain/snapshot";
 import { validateMarked } from "../persist/resume";
-import { admitAhead, signalsOf } from "../persist/signals";
+import { admitAhead } from "../persist/signals";
 import type { RunRecord, RunStore } from "./ports";
 import type { SignalTarget } from "./protocol";
 import type { DurablePipe } from "./turn";
@@ -24,7 +26,7 @@ export interface SignalTurn {
 	readonly version: string;
 	/** The snapshot the run is suspended with, validated against pipe. */
 	readonly snapshot: SnapshotData;
-	/** options.signals of the resume, already admitted: resume does not validate it again. */
+	/** options.signals of the resume, by the path of the wait in snapshot, already admitted: resume does not validate it again. */
 	readonly signals: Readonly<Record<string, unknown>>;
 }
 
@@ -51,11 +53,37 @@ async function targetOf(
 }
 
 /**
- * Reads the run a signal targets, checks it waits there, validates its snapshot against the pipe and admits
- * the payload, writing nothing.
+ * The path of the wait a signal key names in the snapshot the run goes on with: the key itself, or the path
+ * with that token; failing both, the token the stored record waits with at that (old) path, when the
+ * snapshot still waits on it. A migration may rename a wait: its new path, its token and its old path all
+ * reach it. @throws EsteiraError "snapshot-mismatch" (reason "signal") when nothing waits there.
+ */
+function waitPathOf(
+	record: RunRecord,
+	snapshot: SnapshotData,
+	key: string,
+): string {
+	const suspended = snapshot.suspended ?? {};
+	const byToken = (token: string) =>
+		Object.keys(suspended).find((path) => suspended[path]?.token === token);
+	if (Object.hasOwn(suspended, key)) return key;
+	const old = record.waits.find((w) => w.path === key)?.token;
+	const path = byToken(key) ?? (old === undefined ? undefined : byToken(old));
+	if (path !== undefined) return path;
+	throw new EsteiraError(
+		"snapshot-mismatch",
+		{ reason: "signal", path: key },
+		`esteira: run "${record.runId}" does not wait at the path or token "${key}"`,
+	);
+}
+
+/**
+ * Reads the run a signal targets, validates its snapshot against the pipe (migrating it), finds the wait and
+ * admits the payload, writing nothing.
  * @throws EsteiraError "conflict" (no such run or token, or the run is not suspended), "snapshot-mismatch"
- * (reason "signal": the run does not wait at that path or token; any other reason: the pipe cannot resume
- * its snapshot, failureOf phase "snapshot"), or what the validate of the wait threw (failureOf phase "signal").
+ * (the pipe cannot resume its snapshot, failureOf phase "snapshot", checked first; reason "signal": the
+ * checked snapshot does not wait at that path or token), what a migration threw (failureOf phase
+ * "snapshot"), or what the validate of the wait threw (failureOf phase "signal").
  */
 export async function admitSignal(
 	store: RunStore,
@@ -70,20 +98,14 @@ export async function admitSignal(
 			runId: record.runId,
 			status: record.status,
 		});
-	const key = "token" in target ? target.token : target.path;
-	const wait = record.waits.find((w) => w.token === key || w.path === key);
-	if (!wait)
-		throw new EsteiraError("snapshot-mismatch", {
-			reason: "signal",
-			path: key,
-		});
 	const { pipe, version } = pipeFor(pipes, record);
 	const compiled = compiledOf(pipe);
-	// Validated before the payload: the validate of a wait must not run against a snapshot of another structure.
+	// Validated (and migrated) before the wait is looked up: a migration may rename it, and the validate of
+	// a wait must not run against a snapshot of another structure.
 	const snapshot = validateMarked(compiled, record.snapshot);
-	const signals = { [key]: payload };
-	const byPath =
-		signalsOf(snapshot, signals) ?? new Map([[wait.path, payload]]);
-	await admitAhead(compiled, signals, byPath);
+	const key = "token" in target ? target.token : target.path;
+	const path = waitPathOf(record, snapshot, key);
+	const signals = { [path]: payload };
+	await admitAhead(compiled, signals, new Map([[path, payload]]));
 	return { record, pipe, version, snapshot, signals };
 }
