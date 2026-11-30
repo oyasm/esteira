@@ -136,6 +136,14 @@ function typeCases() {
 	pipe<number>("e1")({ a: (s) => 1 }, { a: (s) => 2 });
 	// @ts-expect-error duplicate key inside parallel
 	pipe<number>("e2")({ a: (s) => 1 }, { parallel: { a: (s) => 2, b: (s) => 3 } });
+	// @ts-expect-error a key written as a number, then as a string
+	pipe<number>("e2b")({ 1: (s) => 1 }, { "1": (s) => 2 });
+	// @ts-expect-error a key written as a string, then as a number
+	pipe<number>("e2c")({ "1": (s) => 1 }, { 1: (s) => 2 });
+	// @ts-expect-error a parallel branch written as a number, then a key as a string
+	pipe<number>("e2d")({ parallel: { 1: (s) => 1 } }, { "1": (s) => 2 });
+	// @ts-expect-error a key written as a string, then a parallel branch as a number
+	pipe<number>("e2e")({ "1": (s) => 1 }, { parallel: { 1: (s) => 2 } });
 	// @ts-expect-error reserved name input
 	pipe<number>("e3")({ input: (s) => 1 });
 	// @ts-expect-error name with /
@@ -178,6 +186,22 @@ function typeCases() {
 	pipe<number>("e12e", { version: 2 });
 	// @ts-expect-error unknown pipe option
 	pipe.sync<number>("e12f", { versio: "1" });
+	const migrated = pipe<number, number>("migrated", {
+		version: "2",
+		migrate: {
+			"1": (s) => {
+				const ok: Equal<typeof s, SnapshotData> = true;
+				return { ...s, version: "2" };
+			},
+		},
+	})({ a: (s) => s.input });
+	const migratedOut: Promise<number> = migrated.run(1);
+	// @ts-expect-error a migration is a function
+	pipe<number>("e12g", { migrate: { "1": "2" } });
+	// @ts-expect-error a migration returns a snapshot
+	pipe.sync<number>("e12h", { migrate: { "1": (s) => s.version } });
+	// @ts-expect-error a migration is synchronous
+	pipe<number>("e12i", { migrate: { "1": async (s) => s } });
 	const settled = pipe<number, number>("settled", { version: "2026-11" })({
 		a: { run: async (s) => s.input, timeout: { ms: 50, settle: true }, retry: { times: 1 } },
 	});

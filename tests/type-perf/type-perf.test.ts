@@ -3,6 +3,7 @@
  *
  * Limits of the approved declaration form (plano-mestre, "Reconciliação"), for twelve mixed stages:
  * at most 60,000 instantiations checking the source, 35,000 as a consumer of the .d.ts, and 0.5 s of check.
+ * For twenty-four mixed stages in two calls (`.pipe(...)`, docs/plans/prova-encadeamento): at most 70,000 and 0.5 s.
  * `CEILING` keeps each case at today's cost (measured plus 10%, with the date): lower it when a change
  * makes the types cheaper; raising it is a reviewed decision.
  */
@@ -18,24 +19,34 @@ if (!existsSync(join(import.meta.dir, "../../dist/index.d.ts"))) {
 
 /** Instantiations, the most of TS 5.9 and TS 7: measured plus 10%. */
 const CEILING: Record<Mode, Record<string, number>> = {
-	// Measured on 2026-11-29 (TS 7 is the larger): 29,719 / 49,846 / 55,692 / 47,023. The source mode checks
-	// the library's own modules too. "twelve stages mixed" is capped at the 60,000 limit (55,692 + 10% is over).
+	// 2026-11-30, the chained form (docs/plans/prova-encadeamento): the guard of repeated keys moved from the constraint
+	// of each stage (Guard<S>, a mapped type over the whole state) to Check, which made every case cheaper; the output
+	// is now inferred. Measured (TS 7 is the larger): 8,803 / 20,293 / 28,611 / 23,702, and 57,322 / 69,660 / 29,359
+	// for the chained cases. Before: 27,946 / 47,675 / 54,710 / 45,745 (TS 7, the same day).
 	source: {
-		"one stage": 32_700,
-		"twelve stages plain": 54_800,
-		"twelve stages mixed": 60_000,
-		checkout: 51_700,
+		"one stage": 9_700,
+		"twelve stages plain": 22_400,
+		"twelve stages mixed": 31_500,
+		checkout: 26_100,
+		"twenty-four chained mixed": 63_100,
+		"thirty-six chained plain": 76_700,
+		"chained checkout types": 32_300,
 	},
-	// Measured on 2026-11-29 (TS 7): 592 / 20,719 / 26,565 / 17,901.
+	// Measured on 2026-11-30 (the larger of TS 5.9 and TS 7): 670 / 12,160 / 20,645 / 15,803, and 49,357 / 61,528 /
+	// 21,768. Before: 605 / 20,336 / 27,533 / 18,635; "one stage" rose by the inferred output (65 instantiations).
 	package: {
-		"one stage": 700,
-		"twelve stages plain": 22_800,
-		"twelve stages mixed": 29_200,
-		checkout: 19_700,
+		"one stage": 800,
+		"twelve stages plain": 13_400,
+		"twelve stages mixed": 22_800,
+		checkout: 17_400,
+		"twenty-four chained mixed": 54_300,
+		"thirty-six chained plain": 67_700,
+		"chained checkout types": 24_000,
 	},
 };
 
 const LIMIT: Record<Mode, number> = { source: 60_000, package: 35_000 };
+const LIMIT_CHAINED = 70_000;
 const LIMIT_MS = 500;
 const timeout = 120_000;
 
@@ -51,7 +62,7 @@ function cost(name: string, code: string, mode: Mode) {
 		};
 		costs.set(key, found);
 		rows.push(
-			`${key.padEnd(30)} TS5.9 ${String(found.ts59.instantiations).padStart(7)} inst ${found.ts59.ms.toFixed(0).padStart(5)} ms | TS7 ${String(found.ts7.instantiations).padStart(7)} inst ${found.ts7.ms.toFixed(0).padStart(5)} ms`,
+			`${key.padEnd(36)} TS5.9 ${String(found.ts59.instantiations).padStart(7)} inst ${found.ts59.ms.toFixed(0).padStart(5)} ms | TS7 ${String(found.ts7.instantiations).padStart(7)} inst ${found.ts7.ms.toFixed(0).padStart(5)} ms`,
 		);
 	}
 	return found;
@@ -65,6 +76,7 @@ for (const mode of ["source", "package"] as const) {
 				() => {
 					const { ts59, ts7 } = cost(name, code, mode);
 					expect(ts59.errors).toEqual([]);
+					expect(ts59.resolved).toBe(true);
 					expect(ts7.errors).toEqual([]);
 					const ceiling = CEILING[mode][name];
 					if (ceiling === undefined) throw new Error(`no ceiling for ${name}`);
@@ -90,6 +102,21 @@ for (const mode of ["source", "package"] as const) {
 				if (process.env.TYPE_PERF_STRICT === "1") {
 					expect(ts59.ms).toBeLessThanOrEqual(LIMIT_MS);
 				}
+			},
+			timeout,
+		);
+		test(
+			"twenty-four chained mixed meets the limits of the chained form",
+			() => {
+				const chained = cases.find(
+					(c) => c.name === "twenty-four chained mixed",
+				);
+				if (!chained) throw new Error("missing case");
+				const { ts59, ts7 } = cost(chained.name, chained.code, mode);
+				expect(
+					Math.max(ts59.instantiations, ts7.instantiations),
+				).toBeLessThanOrEqual(LIMIT_CHAINED);
+				expect(ts7.ms).toBeLessThanOrEqual(LIMIT_MS);
 			},
 			timeout,
 		);

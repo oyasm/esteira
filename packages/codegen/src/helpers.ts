@@ -115,17 +115,6 @@ function caseKey<K extends string = string>(value: unknown, source: string, path
 }`,
 };
 
-const UNSPLIT: Helper = {
-	name: "unsplit",
-	needs: [],
-	source: `/** The state of a part of a split pipe as one level: what earlier parts carried, then what this part added. */
-function unsplit(state: any): any {
-	const { input: before, ...added } = state;
-	const { "~parent": _parent, ...earlier } = before;
-	return { ...earlier, ...added };
-}`,
-};
-
 const HELPERS: readonly Helper[] = [
 	AT,
 	CALL,
@@ -134,7 +123,6 @@ const HELPERS: readonly Helper[] = [
 	COMPARE,
 	CONTAINS,
 	CASE_KEY,
-	UNSPLIT,
 ];
 
 /** The names of every helper: no import or const may take them. */

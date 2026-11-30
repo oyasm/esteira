@@ -18,14 +18,23 @@ export function errorInfo(error: unknown): ErrorInfo {
 
 /**
  * The details of an EsteiraError, which are plain data, for a reply; for any other error that refused a signal
- * (failureOf phase "signal"), { phase: "signal", path } with the path of the wait; else undefined.
+ * (failureOf phase "signal"), { phase: "signal", path } with the path of the wait; for any other error that
+ * refused a snapshot (failureOf phase "snapshot", such as what a migration threw), { phase: "snapshot", path? }
+ * with the path when it has one; else undefined.
  */
 export function detailsOf(error: unknown): unknown {
 	if (error instanceof EsteiraError) return error.details;
 	const failure = failureOf(error);
-	return failure?.phase === "signal"
-		? { phase: "signal", path: failure.path }
-		: undefined;
+	switch (failure?.phase) {
+		case "signal":
+			return { phase: "signal", path: failure.path };
+		case "snapshot":
+			return failure.path === ""
+				? { phase: "snapshot" }
+				: { phase: "snapshot", path: failure.path };
+		default:
+			return undefined;
+	}
 }
 
 /** A PipeEvent as the EventStore keeps it: its error as ErrorInfo, without the description of run:start. */
@@ -48,7 +57,10 @@ export function toRunEvent(event: PipeEvent): RunEvent {
 
 /** Fields of a record that a write may set or clear (undefined clears). */
 export type RecordChange = Partial<
-	Pick<RunRecord, "status" | "snapshot" | "waits" | "error" | "output">
+	Pick<
+		RunRecord,
+		"status" | "version" | "snapshot" | "waits" | "error" | "output"
+	>
 >;
 
 /** The next revision of record: change applied, keys set to undefined removed, revision and updatedAt moved. */

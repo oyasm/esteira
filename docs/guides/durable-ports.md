@@ -96,7 +96,7 @@ class MapStore implements RunStore {
 
 ## Check it with the contract
 
-`@esteira/core/testing` has the cases a store must pass: create and get, the idempotency key, compare-and-set under two concurrent updates (exactly one wins), `findWait`, pagination and defensive copies.
+`@esteira/core/testing` has the cases a store must pass (`runStoreContract`; `eventStoreContract` and `schedulerContract` do the same for the other ports): create and get, the idempotency key, compare-and-set under two concurrent updates (exactly one wins), `findWait`, pagination and defensive copies.
 
 ```ts
 import { describe, expect, test } from "bun:test";
@@ -107,16 +107,78 @@ runStoreContract(() => new MapStore(), { describe, test, expect }); // one fresh
 
 With vitest (globals) or jest the second argument can be omitted. For a real database, `make` must return an empty store each time (a fresh schema or a truncated table).
 
+## Encrypting what a store keeps
+
+A record holds the snapshot, the input and the output in clear text. To encrypt them, wrap your store: seal those three fields on the way in and open them on the way out, and leave in clear what the store itself reads (`runId`, `pipe`, `version`, `status`, `waits`, `revision`, `idempotencyKey`): `findWait`, `list` and compare-and-set need them. A sketch, with `seal` and `open` over whatever you use (AES-GCM, a KMS):
+
+```ts
+import type { RunRecord, RunStore } from "@esteira/core/durable";
+
+interface Sealer {
+	seal(value: unknown): unknown; // JSON data in, JSON data out (for example { iv, data })
+	open(sealed: unknown): unknown;
+}
+
+function sealedStore(inner: RunStore, { seal, open }: Sealer): RunStore {
+	const lock = (r: RunRecord): RunRecord => ({
+		...r,
+		input: seal(r.input),
+		snapshot: r.snapshot === undefined ? undefined : (seal(r.snapshot) as never),
+		output: r.output === undefined ? undefined : seal(r.output),
+	});
+	const unlock = (r: RunRecord): RunRecord => ({
+		...r,
+		input: open(r.input),
+		snapshot: r.snapshot === undefined ? undefined : (open(r.snapshot) as never),
+		output: r.output === undefined ? undefined : open(r.output),
+	});
+	return {
+		async create(record) {
+			const made = await inner.create(lock(record));
+			return { ...made, record: unlock(made.record) };
+		},
+		async get(runId) {
+			const r = await inner.get(runId);
+			return r && unlock(r);
+		},
+		update: (record, expected) => inner.update(lock(record), expected),
+		async findWait(token) {
+			const r = await inner.findWait(token);
+			return r && unlock(r);
+		},
+		async list(query) {
+			const page = await inner.list(query);
+			return { ...page, runs: page.runs.map(unlock) };
+		},
+	};
+}
+```
+
+Run `runStoreContract(() => sealedStore(new MapStore(), sealer), api)` over it: the wrapper must pass the same cases. `error.message` and `waits[].data` stay in clear: keep secrets out of them.
+
+The EventStore holds what the engine captured. Keep `capture` off, or set `redact` so nothing sensitive reaches it: what is stored is what an observer sees.
+
 ## The other ports
 
-- **EventStore:** `append(runId, events)` adds to the end of a run's history and `read(runId, after?)` skips the first `after`. Order per run is all it needs. Events are plain data; inputs and outputs are in them only when the engine has `capture`, after its `redact`.
+- **EventStore:** `append(runId, events)` adds to the end of a run's history and `read(runId, after?)` skips the first `after`. Order per run is all it needs. `eventStoreContract(() => new MyEvents(), api)` checks it: order, `after`, isolation between runs, copies, and concurrent appends that lose nothing and keep each batch contiguous. Events are plain data; inputs and outputs are in them only when the engine has `capture`, after its `redact`.
 - **Scheduler:** `schedule(job)` keeps a job until it is due and resolves its id, `cancel(id)` drops it (an unknown id is not an error). When a job is due, your code calls `engine.fire(job)`; delivery may be late or twice, and a job that no longer applies is a no-op. `schedulerContract(() => manualScheduler(), api)` checks the due and cancel rules for a scheduler that can say what is due.
 - **Trigger:** `engine.connect(trigger)` wires a source of runs (a queue, a webhook, a cron) to `engine.start`; pass the idempotency key of the message so a redelivery gives the same run.
 - **Transport:** `engine.handle(command)` and `engine.subscribe(filter, onEvent)` are the server side; `@esteira/http` serves them over HTTP and SSE (`fetchHandler`) and gives the client side (`httpTransport`). It has no authentication: put yours in front.
 
+## Deploying a new version
+
+A run that is suspended or failed keeps the snapshot of the pipe that ran it. When a deploy changes the structure of that pipe (or its manual `version`), the new code cannot resume the old snapshot as it is. There are two ways to carry such runs across a deploy, and they combine.
+
+- **Draining:** give the engine the old version next to the new one, current first: `createEngine({ pipes: { checkout: [checkoutV2, checkoutV1] }, store })`. New runs start in v2; a stored run goes on with the version of its snapshot while that version is in the list, so old runs end on the old code. Drop v1 from the list once `list({ pipe: "checkout", status })` shows no run left with its `version`. Every version in a list must be of the same pipe name, with distinct versions.
+- **Migration:** give the new version `migrate` (TypeScript only), keyed by the version old snapshots have (a manual `version`, or the hash `"1:…"` that `RunRecord.version` shows): `pipe("checkout", { version: "2", migrate: { "1": (s) => ({ ...s, version: "2", state: rename(s.state) }) } })`. When the engine has no exact version for a run, the current one migrates its snapshot and resumes it. The exact version always wins, so a list may hold both.
+
+Whichever pipe goes on with the run is written to `RunRecord.version` when the run is claimed. A run that no version can resume is refused before it is claimed: `signal`, `retry` and `cancel` reject with `EsteiraError` `"snapshot-mismatch"` (`failureOf` phase `"snapshot"`) and nothing is written, so the run stays as it was until you deploy a version or a migration that takes it. `engine.fire` resolves such a run as it is instead of rejecting, so a scheduler goes on to its other due jobs.
+
+A migration may rename or move a wait. `signal` looks the wait up in the migrated snapshot, so `signal({ runId, path })` with the new path and `signal({ token })` reach it; the old path (the one in `RunRecord.waits`) reaches it too while the migrated snapshot keeps its token. A path or token the migrated snapshot does not wait on is refused (`"snapshot-mismatch"` with reason `"signal"`) and nothing is written. Signal by token when you can: it is the one key a migration usually leaves alone.
+
 ## What to expect
 
 - A step runs at least once. If the process dies after the effect and before the checkpoint, a retry runs it again: use `${ctx.runId}:${ctx.path}` as the idempotency key towards the outside.
-- There is no deterministic replay: a resumed run does not re-execute the finished steps to rebuild state; it restores their outputs from the snapshot. Changing the structure of a pipe while runs are in flight is a `"snapshot-mismatch"` unless you pin `version`.
+- There is no deterministic replay: a resumed run does not re-execute the finished steps to rebuild state; it restores their outputs from the snapshot. Changing the structure of a pipe while runs are in flight is a `"snapshot-mismatch"` unless you pin `version`, keep the old version in the engine or migrate (see [Deploying a new version](#deploying-a-new-version)).
 - Snapshots (and so records) hold step outputs in clear text. Use `encode` or `snapshot: false` on sensitive steps; see [SECURITY.md](../../SECURITY.md).
 - The engine has no server of its own; run it in as many processes as you like over the same store.

@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { runStoreContract, schedulerContract } from "./contract";
+import {
+	eventStoreContract,
+	runStoreContract,
+	schedulerContract,
+} from "./contract";
 import { manualScheduler } from "./manual-scheduler";
 import { memoryEvents, memoryStore } from "./memory-store";
 
+eventStoreContract(memoryEvents, { describe, test, expect });
 runStoreContract(memoryStore, { describe, test, expect });
 schedulerContract(manualScheduler, { describe, test, expect });
 

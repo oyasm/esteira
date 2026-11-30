@@ -6,7 +6,9 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { EsteiraError, failureOf, pipe } from "@esteira/core";
+import type { PipeSpec } from "@esteira/core/spec";
 import { recordEvents } from "@esteira/core/testing";
+import { toTypeScript } from "./index";
 import { CASES, type Run, registryOf, sourceOf } from "./fixtures/cases";
 import * as examples from "./fixtures/examples";
 
@@ -61,11 +63,6 @@ const clock = {
 		new Promise<void>((resolve) => setTimeout(resolve, ms)),
 };
 
-/** Paths of a split pipe as the spec has them: no part nodes, no "partN/" prefix. */
-const unpart = (text: string): string => text.replace(/\bpart\d+\//g, "");
-const isPartNode = (path: string): boolean =>
-	/^part\d+(\/carry_*)?$/.test(path);
-
 function eventsOf(recorder: ReturnType<typeof recordEvents>): string[] {
 	return recorder.events
 		.map((event) => ({
@@ -73,8 +70,7 @@ function eventsOf(recorder: ReturnType<typeof recordEvents>): string[] {
 			path: "path" in event ? String(event.path) : "",
 			status: "status" in event ? String(event.status) : "",
 		}))
-		.filter((event) => !isPartNode(event.path))
-		.map((event) => `${event.type} ${unpart(event.path)} ${event.status}`);
+		.map((event) => `${event.type} ${event.path} ${event.status}`);
 }
 
 interface Ending {
@@ -97,7 +93,7 @@ function endingOf(
 		return {
 			status: "suspended",
 			waits: waits.map(({ path, data, deadline }) => ({
-				path: unpart(path),
+				path,
 				data,
 				deadline,
 			})),
@@ -109,7 +105,7 @@ function endingOf(
 	return {
 		status: "error",
 		error: String(error),
-		...(failedAt !== undefined ? { failedAt: unpart(failedAt) } : {}),
+		...(failedAt !== undefined ? { failedAt } : {}),
 		tokens: [],
 	};
 }
@@ -122,22 +118,8 @@ async function settle(work: () => unknown) {
 	}
 }
 
-/** The events of a resume, without those of the nodes that ended in before. */
-function afterResume(events: string[], before: readonly string[]): string[] {
-	const ended = new Set(
-		before.filter((e) => e.startsWith("node:end ")).map((e) => e.split(" ")[1]),
-	);
-	return events.filter(
-		(e) => !e.startsWith("node:") || !ended.has(e.split(" ")[1]),
-	);
-}
-
-/**
- * Runs once, and resumes a suspension when the run has a signal: the endings, calls and events. In a split
- * pipe a resumed part is restored as one node (its own nodes send no event), so for a split spec the events
- * of the resume leave out the nodes that had ended before the suspension.
- */
-async function play(target: Runnable, run: Run, split: boolean) {
+/** Runs once, and resumes a suspension when the run has a signal: the endings, calls and events. */
+async function play(target: Runnable, run: Run) {
 	examples.reset();
 	const recorder = recordEvents();
 	const options = {
@@ -162,11 +144,8 @@ async function play(target: Runnable, run: Run, split: boolean) {
 		endings: endings.map(
 			({ tokens: _tokens, snapshot: _snapshot, ...rest }) => rest,
 		),
-		calls: examples.calls.map(unpart),
-		events: [
-			...events,
-			...afterResume(eventsOf(recorder), split ? events : []),
-		],
+		calls: examples.calls,
+		events: [...events, ...eventsOf(recorder)],
 	};
 }
 
@@ -181,11 +160,8 @@ describe("toTypeScript and fromJSON", () => {
 			const module = await import(`${DIR}${c.name}.ts`);
 			const generated: Runnable = module.generated;
 			const loaded: Runnable = pipe.fromJSON(c.spec, registryOf(c));
-			const split = c.spec.stages.length > 12;
 			for (const run of c.runs)
-				expect(await play(generated, run, split)).toEqual(
-					await play(loaded, run, split),
-				);
+				expect(await play(generated, run)).toEqual(await play(loaded, run));
 		});
 	}
 
@@ -198,7 +174,7 @@ describe("toTypeScript and fromJSON", () => {
 		const statuses = async (name: string) => {
 			const { target, runs } = loaded(name);
 			const plays = [];
-			for (const run of runs) plays.push(await play(target, run, false));
+			for (const run of runs) plays.push(await play(target, run));
 			return plays.map((p) => p.endings.map((e) => e.status));
 		};
 		expect(await statuses("long")).toEqual([
@@ -213,14 +189,29 @@ describe("toTypeScript and fromJSON", () => {
 		expect(await statuses("policies")).toEqual([["ok"], ["ok"]]);
 	});
 
-	test("a spec over 12 stages is declared in parts of at most 12", () => {
+	test("a spec over 12 stages is one chain of .pipe(...) with the paths of the spec", () => {
 		const c = CASES.find((each) => each.name === "long");
 		if (c === undefined) throw new Error("no long case");
 		const source = sourceOf(c);
-		expect(source).toContain('pipe<unknown, unknown>("long#part3")');
+		expect(source).toContain('export const generated = pipe<unknown>("long")(');
+		expect(source.match(/^\)\.pipe\(/gm)).toHaveLength(2);
+		expect(source).not.toContain("part1");
+		expect(source).not.toContain("carry");
+		expect(source).not.toContain("satisfies");
+	});
+
+	test("a chain whose spec names an output type ends in satisfies Pipe<Entry, Output>", () => {
+		const stages = Array.from({ length: 14 }, (_, i) => ({
+			[`s${i + 1}`]: { value: i },
+		}));
+		const source = toTypeScript({ name: "named", stages } as PipeSpec, {
+			imports: { types: { Order: { from: "./t" }, Receipt: { from: "./t" } } },
+			typeNames: { entry: "Order", output: "Receipt" },
+		});
 		expect(source).toContain(
-			'export const generated = pipe<unknown, unknown>("long")(',
+			'import { type Pipe, pipe } from "@esteira/core";',
 		);
-		expect(source).not.toContain("part4");
+		expect(source).toContain('export const named = pipe<Order>("named")(');
+		expect(source).toContain(") satisfies Pipe<Order, Receipt>;");
 	});
 });

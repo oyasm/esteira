@@ -141,7 +141,7 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
 - **A step is a record key.** `{ user: fn }` declares the step `user`; its output is `s.user` for every later step.
 - **The state `s`** is `{ input }` plus one key per step already completed, fully typed. Reading a step that has not run yet is a type error. `input` is reserved.
 - **A stage** is one argument of the declaration: a record with **exactly one key** (a named step), or a parallel stage `{ parallel: { ... }, concurrency? }`. A record with two keys, a repeated key or a malformed node is a type error and throws `EsteiraError` with code `"declaration"` where the pipe is declared.
-- **The output** of a pipe is the output of its last stage (for a parallel stage, the record of its branches), checked against `Output`.
+- **The output** of a pipe is the output of its last stage (for a parallel stage, the record of its branches). When `pipe<Entry>(name)` omits `Output` (or writes `unknown`), it is inferred from that stage, and `run`, `start` and `resume` give that type; when you write `Output`, the last stage is checked against it. A link of a chain (`.pipe`) never checks the output, so to fix the contract of an inferred pipe write `satisfies Pipe<Entry, Output>` after it.
 - **Paths** name every node, at every level, and do not change when you insert a step:
   - a top-level step: `user`; the root is `""`;
   - a parallel branch: its own key (`profile`); the group itself: `(profile+orders)` (it does not enter the state);
@@ -149,7 +149,21 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
   - a strategy case: `payment:card`, and inside it `payment:card/auth`; `otherwise` is `payment:otherwise`;
   - the target of a `when` shares the path of its step.
 - **Names** cannot be empty, contain `/ : + ( )`, start with `$` or `~`, or be `__proto__`, `constructor` or `prototype`. `input` and `parallel` are reserved step names.
-- **At most 12 stages per pipe** (the typed overloads stop there). For more, nest pipes: a parallel stage and a strategy count as one stage each.
+- **12 stages per call; continue with `.pipe(...)`.** The typed overloads stop at 12 stages, and `.pipe(...stages)` adds 1 to 12 more (a parallel stage and a strategy count as one stage each):
+
+  ```ts
+  const intake = pipe<Order>("fulfillment")(
+  	/* up to 12 stages */
+  	{ order: (s) => load(s.input.id) },
+  );
+  const fulfillment = intake
+  	.pipe({ label: (s) => labelOf(s.order) }, { tracking: (s) => track(s.label) })
+  	.pipe({ done: (s) => s.tracking }) satisfies Pipe<Order, string>;
+  ```
+
+  The chained pipe is the pipe of all the stages declared in one call (same paths, `describe()`, `toJSON()` and snapshot `version`), and the stages of each link see the state after the last stage before it. The pipe it continues is left as it is. `examples/long-flow.ts` chains 24 stages. Nesting pipes still works, and is the way to retry or reuse a group.
+
+  A chained pipe inherits the name, the manual `version` and the `migrate` table of the pipe it continues. With a pinned version, bump it whenever the chained stages change (the hash would have changed by itself), and know that two different continuations of one versioned pipe share its version, so their snapshots are not told apart: prefer declaring the version once, on the full chain you deploy. A value annotated `Pipe<Entry, Output>` has no `.pipe` in its type (the annotation keeps only the pipe): keep the type the declaration infers to continue it.
 
 
 ## Building pipes
@@ -308,6 +322,8 @@ Pass observers in `run(input, { observers })`: an observer is a function that re
 A snapshot is plain data: `{ format, pipe, version, runId, input, at, state, trail }` (plus `suspended` when the run stopped at a wait). `format` is `"esteira-snapshot/2"`; snapshots without it still resume. `state` holds the output of every completed node by path, at every level; `at` is the top-level stage to resume from (`null` when the run finished).
 
 > **Warning:** snapshots store step outputs in clear text, even when `capture` is off. `capture` only governs events. Use `encode` to mask or drop sensitive fields, or `snapshot: false` to keep a step out of the snapshot.
+>
+> The same holds for durable records: a `RunRecord` keeps the snapshot, the input and the output as plain values. Protect them per step with `encode` or `snapshot: false`, or encrypt them in your `RunStore` (see [durable ports](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md)).
 
 ```ts
 let last: Snapshot<typeof checkout> | undefined;
@@ -335,6 +351,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot. `resume(snapshot, { rerun: [path] })` runs the given paths again (and everything below them) although the snapshot holds them; an unknown path is a `TypeError`.
 - **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false` and each `settle`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path), `"items"` (the list of a map it stopped in has another length now) or `"signal"` (a signal for a path or token that is not waiting in it). Changing the body of a function without changing the structure is **not** detected.
 - **Manual version:** `pipe(name, { version: "2026-11" })` (or `pipe.sync(name, { version })`, or `"version"` at the root of a JSON spec) stores that string as the snapshot `version` in place of the hash, and `resume` compares with it. Snapshots then resume across any change of the steps (bodies, order, new steps), and a different version throws `"snapshot-mismatch"` with reason `"version"`: change it when old snapshots must stop resuming. `toJSON()` writes it back. Without it, nothing changes.
+- **Migrations:** `pipe(name, { version: "3", migrate: { "1": (s) => ({ ...s, version: "2", state: rename(s.state) }), "2": (s) => ({ ...s, version: "3" }) } })` carries old snapshots forward instead of refusing them. The key is the version a snapshot has (a manual version or the hash `"1:…"`); `resume` and `cancel` run the migration of that version, then of the version it returned, until the snapshot has the version of the pipe, and then check it as usual. Migrations are synchronous, pure functions of plain data (they may run more than once); what one throws rises as it is (`failureOf` phase `"snapshot"`), a result that is not a snapshot is `"snapshot-mismatch"` `"shape"` and a chain that does not move forward is `"version"`. TypeScript only: `migrate` is not part of the JSON spec. For durable runs, see [Deploying a new version](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md#deploying-a-new-version).
 - Storing snapshots (file, database) is up to you.
 
 
@@ -373,7 +390,7 @@ Each entry exports only what a user needs to name; everything else is an option 
 
 | Entry             | Values                                                                                                                                                    | Types                                                                                                                                         |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@esteira/core` | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON`; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
+| `@esteira/core` | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON` and `.pipe(...stages)` to continue past 12 stages; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
 | `@esteira/core/observe` | `monitor`, `renderTree`, `toMermaid`, `applyEvent`, `createRunView`                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
 | `@esteira/core/spec`    | `validateSpec`, `parseExpr`, `specSchema`                                                                                                                | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
 | `@esteira/core/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
@@ -390,7 +407,7 @@ Types that are not exported by name can still be reached from the ones that are,
 - `Snapshot<P>`: a union discriminated by `at`, with values in their encoded form.
 - `RunOutcome<P>`: what `start()` gives, discriminated by `status`.
 
-Pipes declare at most 12 stages; nest pipes for more.
+A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which gives a new pipe (`Pipe & Chainable`), or nest pipes.
 
 
 ## What Esteira does not do
@@ -399,7 +416,7 @@ Pipes declare at most 12 stages; nest pipes for more.
 - **Steps run at least once.** A crash between a step's effect and its checkpoint runs the step again on resume; make effects idempotent (`${ctx.runId}:${ctx.path}` is a stable key).
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
-- **At most 12 stages per pipe** (typed overloads); nest pipes for more. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
+- **12 stages per call** (typed overloads); `.pipe(...)` continues past that. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
 - Not in this version: going back to an earlier step, a mode that collects errors and schema validation at the edges.
 
 ## License

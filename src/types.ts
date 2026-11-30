@@ -6,7 +6,8 @@
  * - core.ts: clock, events, codec, phantom keys and the Pipe value;
  * - stage.ts: node shapes (pipes accepted as nodes included), the key guard and node outputs;
  * - check.ts: validation of a stage (rule A2);
- * - declare.ts: the state a stage adds (rule A1), the twelve overloads of the declarator and the factory;
+ * - declare.ts: the state a stage adds (rule A1), the twelve overloads shared by the declarator and .pipe (Chain),
+ *   the inferred output and the factory;
  * - state.ts: step names, states and paths by type;
  * - snapshot.ts: typed snapshots and their runtime form;
  * - options.ts: run options;
@@ -14,8 +15,8 @@
  * - spec.ts: the JSON spec and the registry.
  * Types that belong to the domain (Mode, NodeKind, Context, ...) are only re-exported, never redeclared.
  *
- * The declaration surface is variadic, `pipe<Entry, Output, Parent>(name)(stage1, ..., stage12)`, with nodes
- * written as object literals. It relies on two rules that must not be removed (see docs/plans/prova-tipos):
+ * The declaration surface is variadic, `pipe<Entry, Output, Parent>(name)(stage1, ..., stage12)`, continued by
+ * `.pipe(stage1, ..., stage12)`, with nodes written as object literals. It relies on two rules that must not be removed (see docs/plans/prova-tipos):
  * - A1: while the type of an earlier stage is still its provisional constraint, the state it adds is `any`
  *   (`Added`). Without it, overload resolution rejects non-lambda values in later stages and inference collapses.
  * - A2: the validation intersected into each parameter is split in two distributive conditionals (`Check`),
@@ -47,7 +48,12 @@ export type {
 } from "./declare/types/core";
 export type {
 	Added,
+	BaseOf,
+	Chain,
+	Chainable,
+	Chained,
 	Declarator,
+	Out,
 	PipeFactory,
 	S0,
 } from "./declare/types/declare";

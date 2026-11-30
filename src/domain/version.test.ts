@@ -152,8 +152,8 @@ describe("version", () => {
 		const p = pipe<number>("p")({
 			n: {
 				run: { pipe: inner, from: (s) => s.input },
-				encode: (x: unknown) => x,
-				decode: (x: unknown) => x,
+				encode: (x: number) => x,
+				decode: (x: number) => x,
 			},
 		});
 		const root = structureOf(compiledOf(p)) as {

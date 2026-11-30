@@ -1,10 +1,13 @@
 /**
  * Parsing of the stages of a declared pipe: each stage is a record with one key (a step) or
- * { parallel, concurrency?, settle? }, validated and frozen into a StageDef. Layer: declare.
+ * { parallel, concurrency?, settle? }, validated and frozen into a StageDef. The values of the steps are
+ * copied as they are when declared (plain objects and arrays all the way down), so a literal mutated afterwards
+ * changes neither the pipe nor what is built from its definition: .pipe(...) and mounts compile it again.
+ * Layer: declare.
  */
 import type { Mode } from "../types";
 import { declarationError } from "./compile";
-import { isPlainObject, type StageDef } from "./nodes";
+import { isPlainObject, refOf, type StageDef, setRef } from "./nodes";
 
 interface Where {
 	readonly pipe: string;
@@ -39,6 +42,31 @@ function checkConcurrency(
 	}
 }
 
+/**
+ * A frozen copy of a node value as declared: plain objects and arrays are copied all the way down, keeping the
+ * registry name setRef gave them; functions, pipes and other objects (codecs of a class, schemas) are kept.
+ */
+function declared(value: unknown, seen: Map<object, unknown>): unknown {
+	if (typeof value !== "object" || value === null) return value;
+	const done = seen.get(value);
+	if (done !== undefined) return done;
+	if (Array.isArray(value)) {
+		const copy: unknown[] = [];
+		seen.set(value, copy);
+		for (const item of value) copy.push(declared(item, seen));
+		return Object.freeze(copy);
+	}
+	if (!isPlainObject(value)) return value;
+	const copy: Record<string, unknown> = {};
+	seen.set(value, copy);
+	for (const [key, item] of Object.entries(value))
+		copy[key] = declared(item, seen);
+	const ref = refOf(value);
+	return ref === undefined ? Object.freeze(copy) : setRef(copy, ref);
+}
+
+const nodeAsDeclared = (value: unknown): unknown => declared(value, new Map());
+
 const PARALLEL_KEYS: readonly string[] = ["parallel", "concurrency", "settle"];
 
 function parallelStage(
@@ -71,7 +99,9 @@ function parallelStage(
 	return Object.freeze({
 		kind: "parallel",
 		branches: Object.freeze(
-			Object.entries(branches).map((entry) => Object.freeze(entry)),
+			Object.entries(branches).map(([name, value]) =>
+				Object.freeze([name, nodeAsDeclared(value)] as const),
+			),
 		),
 		...(typeof concurrency === "number" ? { concurrency } : {}),
 		...(settle === true ? { settle } : {}),
@@ -90,7 +120,11 @@ function stepStage(stage: Record<string, unknown>, where: Where): StageDef {
 			where,
 		);
 	}
-	return Object.freeze({ kind: "step", name, value: stage[name] });
+	return Object.freeze({
+		kind: "step",
+		name,
+		value: nodeAsDeclared(stage[name]),
+	});
 }
 
 /** @internal Validates one stage of a declaration (a one-key record, or a parallel group) and freezes its definition. */

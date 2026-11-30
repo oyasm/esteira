@@ -11,6 +11,7 @@ const MEMBER_EXAMPLE_REQUIRED = [
 	"@esteira/core:Pipe.resume",
 	"@esteira/core:Pipe.start",
 	"src/declare/types/declare.ts:PipeFactory.fromJSON",
+	"src/declare/types/declare.ts:Chainable.pipe",
 ];
 
 const { checker, exports, declarationTypes } = loadSurface();

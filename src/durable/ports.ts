@@ -36,7 +36,12 @@ export interface RunRecord {
 	runId: string;
 	/** Name of the pipe, a key of the engine's pipes. */
 	pipe: string;
-	/** Version of the pipe when the run started (manual, or the structural hash); resume checks it. */
+	/**
+	 * Version of the pipe the run goes on with (manual, or the structural hash): the current version when it
+	 * starts, then the version that claimed it last (signal, retry, cancel), which may be a later one after a
+	 * migration. To pick that version, the engine reads the version of the snapshot (this one, for a run
+	 * without a snapshot).
+	 */
 	version: string;
 	/** Where the run is. */
 	status: RunStatus;
@@ -140,7 +145,9 @@ export interface Job {
 
 /**
  * Runs jobs later: when one is due, the host calls engine.fire(job) (at least once; a job that no longer
- * applies is a no-op, so a scheduler may deliver twice or late).
+ * applies is a no-op, so a scheduler may deliver twice or late). fire resolves, leaving the run as it is,
+ * also when no version of the pipe can resume the run ("snapshot-mismatch"): keeping such a job, to deliver
+ * it again after a deploy that takes the run, is up to the scheduler.
  */
 export interface Scheduler {
 	/** Keeps the job until it is due; resolves its id. */

@@ -6,13 +6,10 @@
  * checkpoint was written runs again on retry, with the same ctx.runId and ctx.path, so
  * `${ctx.runId}:${ctx.path}` is its idempotency key. Layer: durable.
  */
-import { compiledOf } from "../declare/pipe";
 import { EsteiraError } from "../domain/errors";
-import { versionOf } from "../domain/version";
 import { systemClock } from "../exec/clock";
 import type { AnyPipe, Clock, RunOptions } from "../types";
-import { handleCommand, pipeNamed } from "./handle";
-import { admitSignal } from "./signal";
+import { handleCommand } from "./handle";
 import type {
 	EventFilter,
 	EventStore,
@@ -27,18 +24,23 @@ import type {
 	Trigger,
 } from "./ports";
 import type { Command, Reply, SignalTarget } from "./protocol";
-import {
-	cancelTurn,
-	claim,
-	type Deps,
-	type DurablePipe,
-	runTurn,
-} from "./turn";
+import { admitSignal } from "./signal";
+import { cancelTurn, claim, type Deps, runTurn } from "./turn";
+import { claimOf, pipeTable, resolveRun, versionsNamed } from "./versions";
 
 /** What createEngine needs: the pipes it runs, by name, and the ports it runs them over. */
 export interface EngineOptions {
-	/** The pipes the engine runs, by the name commands use (usually pipe.name). */
-	pipes: Readonly<Record<string, AnyPipe>>;
+	/**
+	 * The pipes the engine runs, by the name commands use (usually pipe.name). A list gives several versions
+	 * of one pipe, the current one first: new runs start with the current one, and a stored run goes on with
+	 * the version of its snapshot while that version is in the list (runs of an old deploy drain on the old
+	 * code), else with the current one, whose migrations (pipe(name, { migrate })) carry its snapshot
+	 * forward. A run that none of them can resume is refused before it is claimed (EsteiraError
+	 * "snapshot-mismatch"), and stays as it is.
+	 * @example
+	 * createEngine({ pipes: { checkout: [checkoutV2, checkoutV1] }, store });
+	 */
+	pipes: Readonly<Record<string, AnyPipe | readonly [AnyPipe, ...AnyPipe[]]>>;
 	/** Where runs are kept. */
 	store: RunStore;
 	/** Where events are kept (history); without it, history is empty and only live listeners see events. */
@@ -71,27 +73,41 @@ export interface Engine {
 	 * through the validate of the wait before the run is claimed: when validate throws (or rejects), signal
 	 * rejects with that same error (failureOf phase "signal", path of the wait) and nothing is written, so the
 	 * run stays "suspended" at the same revision and can be signaled again (handle() replies an error with
-	 * details { phase: "signal", path }).
+	 * details { phase: "signal", path }). The snapshot of the run is checked against the pipe first, so a run
+	 * suspended by a pipe of another structure is refused the same way: nothing is written and it stays
+	 * "suspended". The wait is looked up in the snapshot as checked (migrated, when a migration runs), so a
+	 * renamed wait answers to its new path and to its token, and to its old path (the one in record.waits)
+	 * while the migrated snapshot keeps that token.
 	 * @throws EsteiraError "conflict" (no such run or token, the run is not suspended, or another worker took
-	 * it first), "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token), or
-	 * what validate threw.
+	 * it first), "snapshot-mismatch" with reason "signal" (the checked snapshot does not wait at that path or token) or with
+	 * another reason (the pipe cannot resume the snapshot of the run; failureOf phase "snapshot"), or what
+	 * validate threw.
 	 */
 	signal(target: SignalTarget, payload: unknown): Promise<RunRecord>;
 	/**
 	 * Resumes a failed run from its last snapshot (or starts it again from its input), as the same run. Also
 	 * takes a "running" run whose worker died: if that worker is alive after all, its next checkpoint loses.
-	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it.
+	 * The snapshot is checked against the pipe before the run is claimed.
+	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it;
+	 * "snapshot-mismatch" when the pipe cannot resume the snapshot of the run (nothing is written).
 	 */
 	retry(runId: string): Promise<RunRecord>;
 	/**
-	 * Compensates a suspended or failed run (pipe.cancel of its last snapshot) and marks it "cancelled".
-	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it.
+	 * Compensates a suspended or failed run (pipe.cancel of its last snapshot) and marks it "cancelled". The
+	 * snapshot is checked against the pipe before the run is claimed.
+	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it;
+	 * "snapshot-mismatch" when the pipe cannot resume the snapshot of the run (nothing is written).
 	 */
 	cancel(runId: string): Promise<RunRecord>;
 	/**
 	 * Delivers a due job of the Scheduler. "deadline": cancels the run if it is still suspended at a wait whose
 	 * deadline has passed; "retry": retries a failed run; "resume": takes over a "running" run. A job that no
-	 * longer applies does nothing; resolves the run as it is now (undefined when it does not exist).
+	 * longer applies does nothing; resolves the run as it is now (undefined when it does not exist). A run
+	 * that another worker took first ("conflict"), or that no version of the pipe can resume
+	 * ("snapshot-mismatch": the cancel or retry is refused before the claim), is left as it is and resolved,
+	 * so that one such job does not stop a scheduler that delivers its due jobs one after another; the job can
+	 * be delivered again once a version or a migration that takes the run is deployed.
+	 * @throws what else cancel or retry threw (such as what a migration threw).
 	 */
 	fire(job: Job): Promise<RunRecord | undefined>;
 	/** The run with this id, or undefined. */
@@ -124,8 +140,10 @@ const conflict = (
 /**
  * Creates a durable engine over the given ports. The library implements no store, queue or timer: give it
  * your own (or the in-memory references of @esteira/core/testing). Runs execute with compensate: false: a failed run
- * stays "error", to be retried (engine.retry) or compensated (engine.cancel).
- * @throws TypeError when a pipe is not a pipe of esteira.
+ * stays "error", to be retried (engine.retry) or compensated (engine.cancel). The version of the pipe a run
+ * goes on with is written in RunRecord.version when it is claimed.
+ * @throws TypeError when a pipe is not a pipe of esteira, or a list of versions is empty, mixes pipes of
+ * different names or has a version twice.
  * @example
  * const engine = createEngine({ pipes: { refunds }, store, events, scheduler });
  * const run = await engine.start("refunds", { orderId: "o1" }, { idempotencyKey: "order-o1" });
@@ -138,10 +156,8 @@ const conflict = (
  * @see README "Durable runs (ports)"
  */
 export function createEngine(options: EngineOptions): Engine {
-	const { pipes, store, events } = options;
-	const versions = new Map<string, string>();
-	for (const [name, pipe] of Object.entries(pipes))
-		versions.set(name, versionOf(compiledOf(pipe)));
+	const { store, events } = options;
+	const pipes = pipeTable(options.pipes);
 	const listeners = new Set<{
 		filter: EventFilter;
 		listener: (event: RunEvent) => void;
@@ -166,8 +182,6 @@ export function createEngine(options: EngineOptions): Engine {
 		},
 	};
 
-	const pipeOf = (name: string): DurablePipe => pipeNamed(pipes, name);
-
 	const load = async (runId: string, accepts: readonly RunStatus[]) => {
 		const record = await store.get(runId);
 		if (!record) throw conflict("missing", runId);
@@ -178,12 +192,12 @@ export function createEngine(options: EngineOptions): Engine {
 
 	const engine: Engine = {
 		async start(name, input, start = {}) {
-			const pipe = pipeOf(name);
+			const { current: pipe, version } = versionsNamed(pipes, name);
 			const now = deps.clock.now();
 			const record: RunRecord = {
 				runId: start.runId ?? crypto.randomUUID(),
 				pipe: name,
-				version: versions.get(name) ?? "",
+				version,
 				status: "running",
 				input,
 				waits: [],
@@ -200,15 +214,18 @@ export function createEngine(options: EngineOptions): Engine {
 
 		async signal(target, payload) {
 			// Admitted before the claim: a refused payload rejects here and the record is not written.
-			const { record, snapshot, signals } = await admitSignal(
+			const { record, pipe, version, snapshot, signals } = await admitSignal(
 				store,
 				pipes,
 				target,
 				payload,
 			);
-			const pipe = pipeOf(record.pipe);
-			// The claimed record keeps its waits, so that the turn schedules deadlines only for new ones.
-			const claimed = await claim(deps, record, { status: "running" });
+			// The claimed record keeps its waits (migrated, with their tokens), so that the turn schedules
+			// deadlines only for new ones.
+			const claimed = await claim(deps, record, {
+				status: "running",
+				...claimOf(record, { pipe, version, snapshot }),
+			});
 			return runTurn(deps, claimed, pipe, (o) =>
 				pipe.resume(snapshot, { ...o, signals }),
 			);
@@ -216,12 +233,15 @@ export function createEngine(options: EngineOptions): Engine {
 
 		async retry(runId) {
 			const record = await load(runId, ["error", "running"]);
-			const pipe = pipeOf(record.pipe);
+			// Resolved before the claim: a snapshot no version can resume leaves the record as it is.
+			const resolved = resolveRun(pipes, record);
+			const { pipe, snapshot } = resolved;
 			const claimed = await claim(deps, record, {
 				status: "running",
 				error: undefined,
+				...claimOf(record, resolved),
 			});
-			const { snapshot, input } = record;
+			const { input } = record;
 			return runTurn(deps, claimed, pipe, (o) =>
 				snapshot ? pipe.resume(snapshot, o) : pipe.run(input, o),
 			);
@@ -229,9 +249,13 @@ export function createEngine(options: EngineOptions): Engine {
 
 		async cancel(runId) {
 			const record = await load(runId, ["suspended", "error"]);
-			const pipe = pipeOf(record.pipe);
-			const claimed = await claim(deps, record, { status: "running" });
-			return cancelTurn(deps, claimed, record.status, pipe);
+			const resolved = resolveRun(pipes, record);
+			// The claimed snapshot is the migrated one: pipe.cancel does not migrate it again.
+			const claimed = await claim(deps, record, {
+				status: "running",
+				...claimOf(record, resolved),
+			});
+			return cancelTurn(deps, claimed, record, resolved.pipe);
 		},
 
 		async fire(job) {
@@ -242,7 +266,11 @@ export function createEngine(options: EngineOptions): Engine {
 					? await engine.cancel(job.runId)
 					: await engine.retry(job.runId);
 			} catch (error) {
-				if (error instanceof EsteiraError && error.code === "conflict")
+				// Refused before the claim, or lost to another worker: the record is as the store has it.
+				if (
+					error instanceof EsteiraError &&
+					(error.code === "conflict" || error.code === "snapshot-mismatch")
+				)
 					return store.get(job.runId);
 				throw error;
 			}

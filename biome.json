@@ -11,7 +11,7 @@
 	},
 	"overrides": [
 		{
-			"includes": ["src/types.test.ts"],
+			"includes": ["src/types.test.ts", "src/chain.types.test.ts"],
 			"formatter": { "enabled": false },
 			"linter": {
 				"rules": {

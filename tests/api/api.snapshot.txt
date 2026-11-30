@@ -54,6 +54,7 @@ type WalkState
 type WalkStep
 type Walker
 value deferred
+value eventStoreContract
 value manualClock
 value manualScheduler
 value memoryEvents

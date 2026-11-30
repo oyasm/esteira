@@ -1,11 +1,13 @@
 /**
  * Layer: domain. The version of a pipe, stored in every snapshot: a hash of its structure. resume compares it with the
  * version of the pipe it runs, and throws EsteiraError "snapshot-mismatch" when they differ. A manual version
- * (pipe(name, { version })) replaces the hash. Pure and synchronous (it runs
+ * (pipe(name, { version })) replaces the hash, and the migrations of pipe(name, { migrate }) are kept next to
+ * it, by the version they migrate from. Pure and synchronous (it runs
  * inside sync pipes), with no node: imports: TextEncoder and BigInt exist in Bun, Node >= 22 and browsers.
  */
 import { kindOf } from "./kinds";
 import type { CompiledPipe, Description, Mode, NodeKind } from "./node";
+import type { SnapshotData } from "./snapshot";
 
 const OFFSET = 0xcbf29ce484222325n;
 const PRIME = 0x100000001b3n;
@@ -104,4 +106,25 @@ export function versionOf(pipe: CompiledPipe): string {
 		versions.set(pipe, found);
 	}
 	return found;
+}
+
+/**
+ * A step of migration: takes a snapshot of the version it is keyed by and gives one of a later version. It
+ * returns unknown here because resume checks what it gives before using it.
+ */
+export type Migration = (snapshot: SnapshotData) => unknown;
+
+/** The migrations of a pipe, by the version each one migrates from. */
+export type Migrations = Readonly<Record<string, Migration>>;
+
+const migrations = new WeakMap<CompiledPipe, Migrations>();
+
+/** Gives a compiled pipe the migrations of its old snapshots. */
+export function setMigrations(pipe: CompiledPipe, table: Migrations): void {
+	migrations.set(pipe, table);
+}
+
+/** The migrations of a compiled pipe, or undefined when it has none. */
+export function migrationsOf(pipe: CompiledPipe): Migrations | undefined {
+	return migrations.get(pipe);
 }

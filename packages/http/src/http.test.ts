@@ -283,3 +283,48 @@ describe("fetchHandler + httpTransport", () => {
 		});
 	});
 });
+
+describe("statusOf through fetchHandler", () => {
+	test("a migration that throws a TypeError is 422 with details { phase: snapshot }, not 400", async () => {
+		const store = fakeStore();
+		const ask = { wait: {} };
+		const v1 = pipe<string, unknown>("flow", { version: "1" })({ ask });
+		const v2 = pipe<string, unknown>("flow", {
+			version: "2",
+			migrate: {
+				"1": () => {
+					throw new TypeError("cannot migrate");
+				},
+			},
+		})({ ask });
+		const run = await createEngine({ pipes: { flow: v1 }, store }).start(
+			"flow",
+			"x",
+			{ runId: "m" },
+		);
+		const handler = fetchHandler(createEngine({ pipes: { flow: v2 }, store }));
+		const send = (command: Command) =>
+			handler(
+				new Request("http://test/commands", {
+					method: "POST",
+					body: JSON.stringify(command),
+				}),
+			);
+		for (const command of [
+			{ type: "signal", runId: "m", path: "ask", payload: 1 },
+			{ type: "cancel", runId: "m" },
+		] satisfies Command[]) {
+			const response = await send(command);
+			expect(response.status).toBe(422);
+			expect(await response.json()).toEqual({
+				type: "error",
+				error: {
+					name: "TypeError",
+					message: "cannot migrate",
+					details: { phase: "snapshot" },
+				},
+			});
+		}
+		expect(await store.get("m")).toEqual(run);
+	});
+});

@@ -26,6 +26,7 @@ Options: `basePath` (default `""`), `maxBodyBytes` (default 1 MiB, bigger is `41
 | `conflict`, `details.reason` `"missing"`   | 404    |
 | `conflict`, `"revision"` or `"status"`     | 409    |
 | `snapshot-mismatch`                        | 422    |
+| `details.phase` `"signal"` or `"snapshot"`  | 422    |
 | `invalid-spec`, `TypeError` (unknown pipe) | 400    |
 | invalid body (not JSON, not a command)     | 400    |
 | body over `maxBodyBytes`                   | 413    |

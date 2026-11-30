@@ -104,6 +104,7 @@
 		"example": "bun examples/checkout.ts",
 		"example:workflows": "bun examples/workflows.ts",
 		"example:errors": "bun examples/errors.ts",
+		"example:long": "bun examples/long-flow.ts",
 		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast",
 		"pack:check": "bun scripts/pack-check.ts",
 		"smoke:tarball": "bun scripts/tarball-smoke.ts"

@@ -1,6 +1,7 @@
 /**
  * Stages and the declaration of a pipe: a stage is one named node or a parallel group, and a pipe is the
- * call pipe<Entry, Output>(name, { version })(...stages), each stage on its own line.
+ * call pipe<Entry, Output>(name, { version })(...stages), each stage on its own line, continued by .pipe(...)
+ * links when it has more than 12.
  * Layer: packages (codegen).
  */
 import {
@@ -58,15 +59,19 @@ export interface PipeCall {
 	readonly types: string;
 	readonly version?: string;
 	readonly stages: readonly Code[];
+	/** The stages of each .pipe(...) that continues the call, in order. */
+	readonly links?: readonly (readonly Code[])[];
 }
 
-/** pipe<types>(name, { version })(...stages), or pipe.sync for a sync pipe. */
+/** pipe<types>(name, { version })(...stages), or pipe.sync for a sync pipe, then one .pipe(...stages) per link. */
 export function pipeCall(call: PipeCall): string {
 	const factory = call.mode === "sync" ? "pipe.sync" : "pipe";
 	const options =
 		call.version === undefined
 			? ""
 			: `, { version: ${JSON.stringify(call.version)} }`;
-	const stages = call.stages.map((stage) => `\t${print(stage, 1)},`);
-	return `${factory}<${call.types}>(${JSON.stringify(call.name)}${options})(\n${stages.join("\n")}\n)`;
+	const list = (codes: readonly Code[]): string =>
+		`(\n${codes.map((stage) => `\t${print(stage, 1)},`).join("\n")}\n)`;
+	const links = (call.links ?? []).map((stages) => `.pipe${list(stages)}`);
+	return `${factory}<${call.types}>(${JSON.stringify(call.name)}${options})${list(call.stages)}${links.join("")}`;
 }

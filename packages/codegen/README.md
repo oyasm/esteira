@@ -69,14 +69,19 @@ Templates become the literal they build (`"$a.b"` reads `at(s, "a", "b")`, `$par
 
 ## More than 12 stages
 
-The overloads of `pipe()` type 12 stages. A spec with more is split in parts, each a pipe of at most 12 stages, mounted in order by the declared pipe:
+The overloads of `pipe()` type 12 stages per call, and `.pipe(...stages)` continues a pipe with 1 to 12 more. A spec with more than 12 stages is written as one chain, 12 stages per link:
 
-- part 1 gets `{ input, "~parent": ctx.parent }`, and each next part the output of the one before (`from: (s) => s.part1`);
-- every part but the last ends with a `carry` stage that gives what it got plus what it added, so the state accumulated so far is the entry of the next part;
-- inside a part a path to one of its own names reads its state, any other root (the pipe's `input` too) reads its entry, and `$parent` reads the carried `~parent`; a function that gets the whole state gets it rebuilt as one level (`unsplit`);
-- the last part has no carry: its last stage is the output of the pipe.
+```ts
+export const demo = pipe<Order>("demo")(
+	{ s1: (s) => 1 },
+	// ... 12 stages
+).pipe(
+	{ s13: (s) => 13 },
+	{ s14: (s) => at(s, "s13") },
+) satisfies Pipe<Order, Receipt>;
+```
 
-Outputs, statuses and the order of compensation are those of the spec. What differs is where nodes run: at `partN/<path>`, plus the nodes `partN` and `partN/carry`, so snapshots, events and `ctx.path`/`ctx.parent` seen by registered functions are those of the part, and a resumed part is restored as one node. A split pipe holds at most 133 stages (11 per carrying part, 12 parts).
+The chained pipe is the pipe of all the stages declared in one call, so nothing about the spec changes: nodes run at the paths of the spec, every stage reads the state as in a flat pipe, the snapshot `version` is the same, and there is no limit of stages. A chain infers its Output from its last stage; when `typeNames.output` is set the pipe ends in `satisfies Pipe<Entry, Output>` (with the other type names imported), and without it the output stays inferred. A spec of 12 stages or fewer is still the single call `pipe<Entry, Output>(name)(...)`.
 
 ## Limits
 
@@ -87,4 +92,4 @@ Outputs, statuses and the order of compensation are those of the spec. What diff
 
 ## Equivalence test
 
-`bun run test:codegen` generates the module of every golden spec (`tests/golden/specs`) and of the example specs (those of the `@esteira/core/spec` tests, one with every policy key, every operator of an expression, and one of 27 stages), type-checks them with the `tsc` of the repository, imports them and runs each next to the pipe `fromJSON` builds with the same registry, inputs and signals: output, status, waits, failure path, the calls the registry recorded and the path of every event must be the same (for the split spec, with the part prefixes taken out).
+`bun run test:codegen` generates the module of every golden spec (`tests/golden/specs`) and of the example specs (those of the `@esteira/core/spec` tests, one with every policy key, every operator of an expression, and one of 27 stages, written as a chain), type-checks them with the `tsc` of the repository, imports them and runs each next to the pipe `fromJSON` builds with the same registry, inputs and signals: output, status, waits, failure path, the calls the registry recorded and the path of every event must be the same.

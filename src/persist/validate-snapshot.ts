@@ -1,6 +1,8 @@
 /**
- * Validation of a snapshot before resume: its plain shape, then the pipe, version and paths it was taken
- * from. Every failure is an EsteiraError "snapshot-mismatch" with the reason and its own message.
+ * Validation of a snapshot before resume: its plain shape, then the pipe it was taken from, then its
+ * migration to the version of the pipe (migrate.ts, when the pipe has migrations), then the version and the
+ * paths. Every failure is an EsteiraError "snapshot-mismatch" with the reason and its own message (what a
+ * migration throws rises as it is).
  *
  * Layer: persist
  */
@@ -13,6 +15,7 @@ import { SNAPSHOT_FORMAT, type SnapshotData } from "../domain/snapshot";
 import { versionOf } from "../domain/version";
 import type { TrailEntry } from "../types";
 import { persistOf } from "./kinds";
+import { migrateSnapshot } from "./migrate";
 import { settledPaths } from "./snapshot";
 
 /** Builds the EsteiraError "snapshot-mismatch" that resume throws, with its own message. */
@@ -116,14 +119,18 @@ function shapeError(snapshot: unknown): EsteiraError<"snapshot-mismatch"> {
 	return shape("snapshot.trail must be an array of { path, status }");
 }
 
-/** Checks that the snapshot was taken from this pipe, at this version, with paths the pipe has. */
-function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
+/** Checks that the snapshot was taken from this pipe. */
+function checkPipe(pipe: CompiledPipe, data: SnapshotData): void {
 	if (data.pipe !== pipe.name) {
 		throw mismatch(
 			{ reason: "pipe", expected: pipe.name, actual: data.pipe },
 			`esteira: snapshot of pipe "${data.pipe}" cannot resume pipe "${pipe.name}"`,
 		);
 	}
+}
+
+/** Checks that the snapshot is of the version of the pipe, with paths the pipe has. */
+function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
 	const version = versionOf(pipe);
 	if (data.version !== version) {
 		throw mismatch(
@@ -167,12 +174,17 @@ function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
 	}
 }
 
-/** Checks a snapshot against the pipe; throws EsteiraError "snapshot-mismatch", or returns it typed as plain data. */
+/**
+ * Checks a snapshot against the pipe, migrating it first when the pipe has migrations from its version;
+ * throws EsteiraError "snapshot-mismatch" (or what a migration threw), or returns it, migrated, as plain data.
+ */
 export function validateSnapshot(
 	pipe: CompiledPipe,
 	snapshot: unknown,
 ): SnapshotData {
 	if (!isSnapshotData(snapshot)) throw shapeError(snapshot);
-	checkAgainstPipe(pipe, snapshot);
-	return snapshot;
+	checkPipe(pipe, snapshot);
+	const data = migrateSnapshot(pipe, snapshot, isSnapshotData);
+	checkAgainstPipe(pipe, data);
+	return data;
 }

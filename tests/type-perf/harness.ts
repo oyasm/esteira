@@ -31,6 +31,8 @@ const base = {
 };
 
 export interface Cost {
+	/** TS 5.9 only: the target file is among the source files of the program (the mapping took effect). */
+	readonly resolved?: boolean;
 	readonly instantiations: number;
 	/** Time of the check (indicative); TS 5.9: a warm second check on Node. */
 	readonly ms: number;
