@@ -1,0 +1,24 @@
+{
+	"name": "esteira-otel",
+	"version": "0.0.0",
+	"private": true,
+	"description": "OpenTelemetry spans for esteira pipes: one span per node, nested as the pipe is, with no value in any span.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "bun test",
+		"typecheck": "bun check"
+	},
+	"peerDependencies": {
+		"@opentelemetry/api": "^1.9.0",
+		"esteira": "*"
+	},
+	"devDependencies": {
+		"@opentelemetry/api": "^1.9.0",
+		"@opentelemetry/context-async-hooks": "^3.1.1",
+		"@opentelemetry/sdk-trace-base": "^2.2.0",
+		"@types/bun": "^1.4.4"
+	}
+}
