@@ -5,8 +5,8 @@
 import type { CompiledNode } from "../domain/node";
 import "../events";
 import { compiledOf } from "../declare/pipe";
-import { execute } from "../run";
-import { executeSync } from "../run-sync";
+import { execute } from "../exec/driver-async";
+import { executeSync } from "../exec/driver-sync";
 import { prepare, type Sink } from "../runtime";
 import type {
 	AnyPipe,

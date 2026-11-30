@@ -3,70 +3,47 @@
  * Async: branches start in declaration order, at most concurrency at a time; the first failure aborts the
  * siblings (child AbortController, reason = the branch error), ends them "aborted", skips the queued ones,
  * drops late results and rejects at once with the original error. Sync: branches run in order.
- * The function that runs a branch comes as a parameter, so this module does not import the executors.
+ * The function that runs a branch comes from the engine, so this module does not import it. Layer: exec.
  */
-import type { CompiledNode, ParallelNode } from "./domain/node";
-import {
-	childScope,
-	closeScope,
-	emitSkipped,
-	type Frame,
-	fail,
-	isRestored,
-	type Level,
-	restoreNode,
-	type Scope,
-} from "./frame";
+import type { CompiledNode, ParallelNode } from "../domain/node";
+import type { BranchRunner } from "./driver";
+import { closeScope, emitSkipped } from "./emit";
+import { fail } from "./failure";
+import { isRestored, restoreNode } from "./restore";
+import { branchScope, type Scope } from "./scope";
+import type { Frame, Level, State } from "./state";
 
-/** Runs one branch to its end (restore, gate, events, policy, checkpoint) and returns its output. */
-export type BranchRunner = (
-	node: CompiledNode,
-	level: Level,
-	scope: Scope,
-) => Promise<unknown>;
-export type BranchRunnerSync = (
-	node: CompiledNode,
-	level: Level,
-	scope: Scope,
-) => unknown;
-
-function collect(
-	branches: readonly CompiledNode[],
-	results: unknown[],
-): Record<string, unknown> {
-	const out: Record<string, unknown> = {};
+function collect(branches: readonly CompiledNode[], results: unknown[]): State {
+	const out: State = {};
 	branches.forEach((branch, i) => {
 		out[branch.name] = results[i];
 	});
 	return out;
 }
 
-const QUEUED = 0;
-const RUNNING = 1;
-const DONE = 2;
-
+/** Async parallel, with the concurrency limit of the group and cancellation of the siblings. */
 export function runParallel(
 	f: Frame,
 	group: ParallelNode,
 	level: Level,
 	scope: Scope,
 	runBranch: BranchRunner,
-): Promise<Record<string, unknown>> {
+): Promise<State> {
 	const branches = group.stages;
-	const n = branches.length;
 	if (scope.signal.aborted)
 		return Promise.reject(
 			fail(f, scope.signal.reason, group, 1, "abort", scope),
 		);
-	const results: unknown[] = new Array(n);
-	const status: number[] = new Array(n).fill(QUEUED);
-	const scopes: (Scope | undefined)[] = new Array(n);
-	const queue: number[] = [];
+	const results: unknown[] = new Array(branches.length);
+	const queued = new Set<number>();
+	const queue: [number, CompiledNode][] = [];
 	branches.forEach((branch, i) => {
-		if (isRestored(f, scope, branch)) {
+		if (isRestored(f, scope, branch))
 			results[i] = restoreNode(f, scope, branch);
-			status[i] = DONE;
-		} else queue.push(i);
+		else {
+			queued.add(i);
+			queue.push([i, branch]);
+		}
 	});
 	if (queue.length === 0) return Promise.resolve(collect(branches, results));
 	const limit =
@@ -77,59 +54,60 @@ export function runParallel(
 	const onParentAbort = () => ac.abort(scope.signal.reason);
 	scope.signal.addEventListener("abort", onParentAbort, { once: true });
 
-	return new Promise<Record<string, unknown>>((resolve, reject) => {
+	return new Promise<State>((resolve, reject) => {
+		/** Scopes of the branches that started and did not settle, by index. */
+		const running = new Map<number, Scope>();
+		const pending = queue[Symbol.iterator]();
 		let failed = false;
-		let running = 0;
-		let next = 0;
 		let left = queue.length;
 		const finish = () =>
 			scope.signal.removeEventListener("abort", onParentAbort);
-		const failNow = (error: unknown, culprit: number) => {
+		const failNow = (error: unknown) => {
 			failed = true;
 			finish();
 			branches.forEach((branch, j) => {
-				if (j === culprit) return;
-				if (status[j] === RUNNING) closeScope(f, scopes[j] as Scope);
-				else if (status[j] === QUEUED) emitSkipped(f, scope, branch);
-				status[j] = DONE;
+				const open = running.get(j);
+				if (open) closeScope(f, open);
+				else if (queued.has(j)) emitSkipped(f, scope, branch);
 			});
+			running.clear();
+			queued.clear();
 			ac.abort(error);
 			reject(error);
 		};
+		const settle = (i: number) => {
+			running.delete(i);
+			return !failed;
+		};
 		const launch = () => {
-			while (!failed && running < limit && next < queue.length) {
-				const i = queue[next++] as number;
-				const branch = branches[i];
-				if (branch === undefined) continue;
+			while (!failed && running.size < limit) {
+				const item = pending.next();
+				if (item.done) return;
+				const [i, branch] = item.value;
 				if (ac.signal.aborted) {
-					failNow(fail(f, ac.signal.reason, branch, 1, "abort", scope), -1);
+					failNow(fail(f, ac.signal.reason, branch, 1, "abort", scope));
 					return;
 				}
-				const branchScope = childScope(scope, ac.signal);
-				scopes[i] = branchScope;
-				status[i] = RUNNING;
-				running++;
+				const inner = branchScope(scope, ac.signal);
+				queued.delete(i);
+				running.set(i, inner);
 				let started: Promise<unknown>;
 				try {
-					started = runBranch(branch, level, branchScope);
+					started = Promise.resolve(runBranch(branch, level, inner));
 				} catch (error) {
 					started = Promise.reject(error);
 				}
 				started.then(
 					(value) => {
-						if (failed) return;
+						if (!settle(i)) return;
 						results[i] = value;
-						status[i] = DONE;
-						running--;
 						if (--left === 0) {
 							finish();
 							resolve(collect(branches, results));
 						} else launch();
 					},
 					(error) => {
-						if (failed) return;
-						status[i] = DONE;
-						failNow(error, i);
+						if (settle(i)) failNow(error);
 					},
 				);
 			}
@@ -144,8 +122,8 @@ export function runParallelSync(
 	group: ParallelNode,
 	level: Level,
 	scope: Scope,
-	runBranch: BranchRunnerSync,
-): Record<string, unknown> {
+	runBranch: BranchRunner,
+): State {
 	const branches = group.stages;
 	const results: unknown[] = new Array(branches.length);
 	for (const [i, branch] of branches.entries()) {

@@ -1,15 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { manualClock } from "./clock";
 import { codec } from "./declare/nodes";
 import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf } from "./errors";
+import { manualClock } from "./exec/clock";
 import {
 	resume,
 	SnapshotMismatch,
 	type SnapshotMismatchReason,
 } from "./resume";
-import "./run";
-import "./run-sync";
+import "./exec/install";
 import type { Sink } from "./runtime";
 import "./snapshot";
 import type { PipeEvent, Snapshot, SnapshotData } from "./types";

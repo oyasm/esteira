@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { enrich, makeCheckout } from "./checkout.fixtures";
+import { enrich, makeCheckout } from "../checkout.fixtures";
+import { compiledOf, pipe } from "../declare/pipe";
+import type { CompiledNode, FnStep } from "../domain/node";
+import { failureOf, StepTimeout, UnmatchedCase } from "../errors";
+import type { Internal, Sink } from "../runtime";
+import type { Clock, Context, PipeEvent } from "../types";
 import { manualClock } from "./clock";
-import { compiledOf, pipe } from "./declare/pipe";
-import type { CompiledNode, FnStep } from "./domain/node";
-import { failureOf, StepTimeout, UnmatchedCase } from "./errors";
-import { EMPTY_TRAIL } from "./frame";
-import { execute } from "./run";
-import type { Internal, Sink } from "./runtime";
-import type { Clock, Context, PipeEvent } from "./types";
+import { execute } from "./driver-async";
+import { EMPTY_TRAIL } from "./state";
 
 function deferred<T = unknown>() {
 	let resolve!: (value: T) => void;

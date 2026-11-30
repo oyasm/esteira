@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import "../events";
-import "../run";
-import "../run-sync";
-import { manualClock } from "../clock";
+import "../exec/install";
 import { pipe } from "../declare/pipe";
+import { manualClock } from "../exec/clock";
 import { monitor } from "./monitor";
 import { renderTree } from "./render";
 import "../resume";

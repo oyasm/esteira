@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { DeclarationError } from "./declare/compile";
-import { compiledOf, pipe } from "./declare/pipe";
-import type { CompiledNode, CompiledPipe, StepNode } from "./domain/node";
-import { failureOf, SyncViolation } from "./errors";
-import { execute } from "./run";
-import { executeSync } from "./run-sync";
-import type { Sink } from "./runtime";
-import type { Clock, PipeEvent } from "./types";
+import { DeclarationError } from "../declare/compile";
+import { compiledOf, pipe } from "../declare/pipe";
+import type { CompiledNode, CompiledPipe, StepNode } from "../domain/node";
+import { failureOf, SyncViolation } from "../errors";
+import type { Sink } from "../runtime";
+import type { Clock, PipeEvent } from "../types";
+import { execute } from "./driver-async";
+import { executeSync } from "./driver-sync";
 
 type Recorded = PipeEvent & { input?: unknown; output?: unknown };
 function recordingSink() {

@@ -1,4 +1,3 @@
-export { systemClock } from "./clock";
 export { type DeclarationCode, DeclarationError } from "./declare/compile";
 export { codec } from "./declare/nodes";
 export { pipe } from "./declare/pipe";
@@ -11,6 +10,7 @@ export {
 	SyncViolation,
 	UnmatchedCase,
 } from "./errors";
+export { systemClock } from "./exec/clock";
 export { InvalidSpec } from "./json";
 export { toMermaid } from "./observe/mermaid";
 export {
@@ -71,8 +71,7 @@ export type {
 } from "./types";
 
 // Installers, added by the coordinator as each part lands (each module installs itself on import):
-import "./run";
-import "./run-sync";
+import "./exec/install";
 import "./events";
 import "./snapshot";
 import "./resume";

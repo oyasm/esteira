@@ -1,24 +1,19 @@
 /**
- * Retry and timeout of a node. Retry: { times, delay?, when? }, where times counts the extra attempts
- * (the total is times + 1); no retry after an abort or an error from the checkpoint. Timeout: the attempt
- * gets a child signal that aborts with StepTimeout, and the node rejects without waiting for it.
+ * Retry and timeout of a node, for both modes. Retry: { times, delay?, when? }, where times counts the
+ * extra attempts (the total is times + 1); no retry after an abort or an error from the checkpoint.
+ * Timeout: the attempt gets a child signal that aborts with StepTimeout, and the node rejects without
+ * waiting for it. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
  */
-import type { CompiledNode } from "./domain/node";
-import { StepTimeout, SyncViolation } from "./errors";
-import {
-	childScope,
-	clearBelow,
-	closeScope,
-	dropActive,
-	emitRetry,
-	emitStart,
-	type Frame,
-	fail,
-	isClosed,
-	noop,
-	type Scope,
-} from "./frame";
-import type { StepOptions } from "./types";
+import type { CompiledNode } from "../domain/node";
+import { StepTimeout, SyncViolation } from "../errors";
+import type { StepOptions } from "../types";
+import { clearBelow } from "./checkpoint";
+import type { Driver } from "./driver";
+import { closeScope, dropActive, emitRetry, emitStart } from "./emit";
+import { fail } from "./failure";
+import { childScope, isClosed, type Scope } from "./scope";
+import type { Frame } from "./state";
+import { chain, type Maybe, noop, recover } from "./util";
 
 export interface Policy {
 	/** Extra attempts: the total is times + 1. */
@@ -66,7 +61,7 @@ export interface Attempts {
 }
 
 /** Runs one attempt in the given scope. */
-export type Attempt = (attempt: number, scope: Scope) => unknown;
+export type Attempt = (attempt: number, scope: Scope) => Maybe<unknown>;
 
 /** The scope of attempt n: attempts after the first ignore restored values, and their old outputs go. */
 function attemptScope(f: Frame, node: CompiledNode, scope: Scope, n: number) {
@@ -97,10 +92,12 @@ function retryDelay(
 }
 
 /**
- * Async retry and timeout. Emits node:start per attempt (except the first when first is true, already
- * emitted by the caller) and node:retry between attempts; node:end is left to the caller.
+ * Runs the attempts of a node. Emits node:start per attempt and node:retry between attempts; node:end is
+ * left to the caller. Attempt 1 is not started again when the caller already holds its token (a when
+ * emits node:start before calling its predicate).
  */
-export async function runWithPolicy(
+export function runWithPolicy(
+	d: Driver,
 	f: Frame,
 	node: CompiledNode,
 	scope: Scope,
@@ -108,49 +105,10 @@ export async function runWithPolicy(
 	input: unknown,
 	attempt: Attempt,
 	counter: Attempts,
-	first = false,
-): Promise<unknown> {
-	for (let n = 1; ; n++) {
-		counter.attempts = n;
-		if (scope.signal.aborted)
-			throw fail(f, scope.signal.reason, node, n, "abort", scope);
-		if (n > 1 || !first) counter.token = emitStart(f, scope, node, n, input);
-		const s = attemptScope(f, node, scope, n);
-		try {
-			return policy.timeout === undefined
-				? await attempt(n, s)
-				: await withTimeout(f, node, s, policy.timeout, n, (inner) =>
-						attempt(n, inner),
-					);
-		} catch (error) {
-			const delay = retryDelay(f, node, scope, policy, n, error);
-			if (delay === undefined) throw error;
-			emitRetry(f, scope, node, n, delay, error);
-			dropActive(f, counter.token);
-			counter.token = undefined;
-			if (delay > 0) {
-				try {
-					await f.clock.sleep(delay, scope.signal);
-				} catch (reason) {
-					throw fail(f, reason, node, n, "abort", scope);
-				}
-			}
-		}
-	}
-}
-
-/** Sync retry: attempts follow each other at once, delay is ignored. A timeout is a SyncViolation. */
-export function runWithPolicySync(
-	f: Frame,
-	node: CompiledNode,
-	scope: Scope,
-	policy: Policy,
-	input: unknown,
-	attempt: Attempt,
-	counter: Attempts,
-	first = false,
-): unknown {
-	if (policy.timeout !== undefined)
+): Maybe<unknown> {
+	const timeout = d.timeout;
+	const ms = policy.timeout;
+	if (ms !== undefined && timeout === undefined)
 		throw fail(
 			f,
 			new SyncViolation(node.path, "timeout"),
@@ -159,22 +117,47 @@ export function runWithPolicySync(
 			"step",
 			scope,
 		);
-	for (let n = 1; ; n++) {
+	const run = (n: number): Maybe<unknown> => {
 		counter.attempts = n;
 		if (scope.signal.aborted)
 			throw fail(f, scope.signal.reason, node, n, "abort", scope);
-		if (n > 1 || !first) counter.token = emitStart(f, scope, node, n, input);
+		if (n > 1 || counter.token === undefined)
+			counter.token = emitStart(f, scope, node, n, input);
 		const s = attemptScope(f, node, scope, n);
-		try {
-			return attempt(n, s);
-		} catch (error) {
-			if (retryDelay(f, node, scope, policy, n, error) === undefined)
-				throw error;
-			emitRetry(f, scope, node, n, 0, error);
-			dropActive(f, counter.token);
-			counter.token = undefined;
-		}
-	}
+		return recover(
+			() =>
+				ms === undefined || timeout === undefined
+					? attempt(n, s)
+					: timeout(f, node, s, ms, n, (inner) => attempt(n, inner)),
+			(error) => {
+				const delay = retryDelay(f, node, scope, policy, n, error);
+				if (delay === undefined) throw error;
+				const wait = timeout === undefined ? 0 : delay;
+				emitRetry(f, scope, node, n, wait, error);
+				dropActive(f, counter.token);
+				counter.token = undefined;
+				if (wait === 0) return run(n + 1);
+				return chain(sleep(f, node, scope, n, wait), () => run(n + 1));
+			},
+		);
+	};
+	return run(1);
+}
+
+/** The wait before a retry; an abort during it ends the node with phase "abort". */
+function sleep(
+	f: Frame,
+	node: CompiledNode,
+	scope: Scope,
+	attempt: number,
+	ms: number,
+): Maybe<void> {
+	return recover(
+		() => f.clock.sleep(ms, scope.signal),
+		(reason) => {
+			throw fail(f, reason, node, attempt, "abort", scope);
+		},
+	);
 }
 
 /**
@@ -188,7 +171,7 @@ export function withTimeout(
 	scope: Scope,
 	ms: number,
 	attemptNo: number,
-	work: (scope: Scope) => unknown,
+	work: (scope: Scope) => Maybe<unknown>,
 ): Promise<unknown> {
 	const ac = new AbortController();
 	const onParent = () => ac.abort(scope.signal.reason);

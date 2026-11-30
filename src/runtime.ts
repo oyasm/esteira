@@ -68,9 +68,9 @@ export type ExecuteSync = (
 ) => unknown;
 
 export interface Runtime {
-	/** Part 2, src/run.ts */
+	/** Part 2, src/exec (async driver) */
 	execute?: Execute;
-	/** Part 2, src/run-sync.ts */
+	/** Part 2, src/exec (sync driver) */
 	executeSync?: ExecuteSync;
 	/** Part 3, src/events.ts */
 	createSink?: (

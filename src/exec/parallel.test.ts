@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { compiledOf, pipe } from "./declare/pipe";
-import { failureOf } from "./errors";
-import { execute } from "./run";
-import type { Sink } from "./runtime";
-import type { Context, PipeEvent } from "./types";
+import { compiledOf, pipe } from "../declare/pipe";
+import { failureOf } from "../errors";
+import type { Sink } from "../runtime";
+import type { Context, PipeEvent } from "../types";
+import { execute } from "./driver-async";
 
 function deferred<T = unknown>() {
 	let resolve!: (value: T) => void;

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { manualClock } from "./clock";
 import { codec } from "./declare/nodes";
 import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf, StepTimeout } from "./errors";
+import { manualClock } from "./exec/clock";
 import {
 	compileTemplate,
 	fromJSON,
@@ -12,8 +12,7 @@ import {
 	validateSpec,
 } from "./json";
 import "./resume";
-import "./run";
-import "./run-sync";
+import "./exec/install";
 import "./snapshot";
 import type { FnStep } from "./domain/node";
 import { versionOf } from "./domain/version";
