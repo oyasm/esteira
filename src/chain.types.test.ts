@@ -209,6 +209,10 @@ function chainCases() {
 	const inferredOut: Equal<OutputOf<typeof inferred>, string> = true;
 	const explicitUnknown = pipe<number, unknown>("u")({ a: (s) => s.input > 0 });
 	const unknownOut: Equal<OutputOf<typeof explicitUnknown>, boolean> = true;
+	// An explicit any stays any: it is not inferred as unknown is.
+	// biome-ignore lint/suspicious/noExplicitAny: the case under test is an explicit any Output
+	const explicitAny = pipe<number, any>("any")({ a: (s) => s.input > 0 });
+	const anyOut: IsAny<OutputOf<typeof explicitAny>> = true;
 	const groupLast = pipe<number>("g")({
 		parallel: { a: (s) => s.input, b: async (s) => "x" },
 	});

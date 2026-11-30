@@ -52,10 +52,14 @@ export type S0<E, P> = {
 
 /**
  * The output a pipe declares: O when given, otherwise the output of its last stage R (an explicit unknown
- * infers too). Mirrors check.ts: a group gives the record of its branch outputs (their outcomes with settle),
- * a keyed stage the output of its only key.
+ * infers too; an explicit any stays any, hence the test of any first). Mirrors check.ts: a group gives the
+ * record of its branch outputs (their outcomes with settle), a keyed stage the output of its only key.
  */
-export type Out<O, R> = unknown extends O ? LastOut<R> : O;
+export type Out<O, R> = 0 extends 1 & O
+	? O
+	: unknown extends O
+		? LastOut<R>
+		: O;
 type LastOut<R> = R extends { parallel: infer B; settle?: infer T }
 	? {
 			[K in keyof B]: [T] extends [true]
