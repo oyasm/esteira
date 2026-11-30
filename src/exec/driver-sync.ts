@@ -17,7 +17,6 @@ import { noop } from "./util";
 const syncDriver: Driver = {
 	mode: "sync",
 	pace: (value) => value,
-	inline: (node) => node.mode === "sync",
 	admitNode(f, node, attempt, scope) {
 		if (node.mode !== "sync")
 			throw fail(

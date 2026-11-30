@@ -12,7 +12,7 @@ import type { Scope } from "./scope";
 import type { Frame, State } from "./state";
 
 /** Index of the top-level stage where runFrom starts (a parallel branch starts its whole group). */
-function startIndex(pipe: CompiledPipe, path: string): number {
+function stageIndex(pipe: CompiledPipe, path: string): number {
 	const index = pipe.root.stages.findIndex((stage) =>
 		kindOf(stage)
 			.entries(stage)
@@ -24,21 +24,32 @@ function startIndex(pipe: CompiledPipe, path: string): number {
 	);
 }
 
-/** The state a run starts with: { input }, or a copy of the state given to runFrom. */
+/**
+ * The index of the top-level stage a run starts at: 0, or the stage of runFrom. Checked before the state
+ * is built, so a bad path throws before anything is recorded.
+ */
+export function startIndex(f: Frame, internal: Internal | undefined): number {
+	const startAt = internal?.startAt;
+	return startAt ? stageIndex(f.pipe, startAt.path) : 0;
+}
+
+/**
+ * The state a run starts with: { input }, or a copy of the state given to runFrom. Returns the state alone
+ * (the index comes from startIndex) so that the plain run allocates nothing around it.
+ */
 export function initialState(
 	f: Frame,
 	input: unknown,
 	internal: Internal | undefined,
-): { state: State; from: number } {
+): State {
 	const startAt = internal?.startAt;
-	if (!startAt) return { state: { input }, from: 0 };
-	const from = startIndex(f.pipe, startAt.path);
+	if (!startAt) return { input };
 	const state: State = { ...startAt.state };
 	if (f.outputs) {
 		for (const key of Object.keys(state))
 			if (key !== "input") f.outputs.set(key, state[key]);
 	}
-	return { state, from };
+	return state;
 }
 
 /** A restored node (resume): read by presence in internal.restored. */

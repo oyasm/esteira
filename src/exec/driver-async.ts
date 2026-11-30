@@ -20,7 +20,6 @@ const asyncDriver: Driver = {
 	 * observers after run() returns, concurrent runs and parallel branches interleave node by node.
 	 */
 	pace: (value) => Promise.resolve(value),
-	inline: () => true,
 	admitNode: noop,
 	admitThenable: noop,
 	timeout: withTimeout,

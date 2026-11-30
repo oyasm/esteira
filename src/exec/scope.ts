@@ -3,6 +3,9 @@
  * Closing a scope (which also ends its active nodes) lives in emit.ts, next to the events it emits.
  */
 
+/** The signal of a run started without one: never aborts. */
+export const NEVER_ABORTED: AbortSignal = new AbortController().signal;
+
 export interface Scope {
 	readonly signal: AbortSignal;
 	readonly parent: Scope | undefined;
@@ -19,6 +22,27 @@ export function childScope(
 ): Scope {
 	return { signal, parent, closed: false, noRestore };
 }
+
+/**
+ * True when the signal of the scope is aborted. A run without a signal checks it before every node, and
+ * reading AbortSignal.aborted is a native call: the signal that never aborts is recognised first.
+ */
+export function isAborted(scope: Scope): boolean {
+	return scope.signal !== NEVER_ABORTED && scope.signal.aborted;
+}
+
+/**
+ * Calls listener once when the signal of the scope aborts; returns what stops listening. A scope whose signal
+ * never aborts adds no listener.
+ */
+export function onAbort(scope: Scope, listener: () => void): () => void {
+	const signal = scope.signal;
+	if (signal === NEVER_ABORTED) return ignore;
+	signal.addEventListener("abort", listener, { once: true });
+	return () => signal.removeEventListener("abort", listener);
+}
+
+const ignore = (): void => {};
 
 /** True when the scope or one of its ancestors was closed. */
 export function isClosed(scope: Scope): boolean {

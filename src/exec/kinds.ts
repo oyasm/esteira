@@ -34,8 +34,8 @@ export interface Runners {
 	readonly settled: StageRunner;
 }
 
-/** The work of one attempt of a node of one kind. */
-type Work<N extends CompiledNode> = (
+/** The work of one attempt of a node of one kind (of any kind by default). */
+export type Work<N extends CompiledNode = CompiledNode> = (
 	r: Runners,
 	d: Driver,
 	f: Frame,

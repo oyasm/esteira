@@ -5,15 +5,15 @@
  * functions that declare ctx, a run takes the fast path and creates no object per node.
  */
 import { compileNode } from "../declare/compile";
-import { kindOf } from "../domain/kinds";
-import { type CompiledNode, type CompiledPipe, undoOf } from "../domain/node";
+import { declaresCtx, hasUndo, hasWait, type PipeFacts } from "../domain/facts";
+import type { CompiledNode, CompiledPipe } from "../domain/node";
 import { lastSegment, normalizePath } from "../domain/path";
 import type { SuspendedWait } from "../domain/snapshot";
 import type { Clock, Context, Mode, TrailEntry } from "../types";
 import { systemClock } from "./clock";
 import type { Done } from "./compensate";
 import type { AnyRunOptions, Internal, Sink } from "./hooks";
-import type { Scope } from "./scope";
+import { NEVER_ABORTED, type Scope } from "./scope";
 import { newRunId } from "./util";
 
 export type State = Record<string, unknown>;
@@ -85,8 +85,8 @@ export interface Frame {
 	queue: Promise<void> | undefined;
 	/** Last value returned by the checkpoint, for failureOf(error).snapshot. */
 	lastSnapshot: unknown;
-	/** Errors that must not be retried (they came from the checkpoint). */
-	readonly fatal: Set<unknown>;
+	/** Errors that must not be retried (they came from the checkpoint): created by the first one. */
+	fatal: Set<unknown> | undefined;
 	/** The sequence loop may run plain function steps inline. */
 	readonly fast: boolean;
 	/** clock.now() is needed (sink or trail). */
@@ -97,7 +97,17 @@ export interface Frame {
 	readonly chosen: Map<string, string> | undefined;
 }
 
-const NEVER_ABORTED: AbortSignal = new AbortController().signal;
+/** Marks an error that must not be retried nor kept as the outcome of a settled branch. */
+export function markFatal(f: Frame, error: unknown): void {
+	f.fatal ??= new Set();
+	f.fatal.add(error);
+}
+
+/** True for an error marked by markFatal. */
+export function isFatal(f: Frame, error: unknown): boolean {
+	return f.fatal?.has(error) === true;
+}
+
 export const EMPTY_TRAIL: readonly TrailEntry[] = Object.freeze([]);
 
 /** Builds the frame of a run; validates replace (throws TypeError before anything runs). */
@@ -108,53 +118,100 @@ export function createFrame(
 	internal: Internal | undefined,
 	mode: Mode,
 ): Frame {
-	const replace = compileReplace(pipe, options.replace);
-	const trail = needsTrail(pipe, internal, replace) ? [] : undefined;
-	const done = compensates(pipe, options, replace)
-		? new Map((internal?.compensations ?? []).map((d) => [d.path, d]))
-		: undefined;
-	let runId = options.runId;
-	return {
-		pipe,
-		mode,
-		// Created on first read: the fast path may never need it.
-		get runId() {
-			runId ??= newRunId();
-			return runId;
-		},
-		input,
-		clock: options.clock ?? systemClock,
-		root: rootScope(options.signal),
-		resumed: internal?.resumed === true,
-		sink: internal?.sink,
-		gate: internal?.gate,
-		around: options.around,
-		noRetry: options.retry === false,
-		checkpoint: internal?.checkpoint,
-		suspend: internal?.suspend,
-		restored: internal?.restored,
-		choices: internal?.choices,
-		counts: internal?.counts,
-		signals: internal?.signals,
-		waiting: internal?.waiting,
-		suspended: undefined,
-		replace,
-		trail,
-		done,
-		outputs: internal?.checkpoint ? new Map() : undefined,
-		queue: undefined,
-		lastSnapshot: undefined,
-		fatal: new Set(),
-		fast:
+	return new RunFrame(pipe, input, options, internal, mode);
+}
+
+/**
+ * The frame as a class so that the runId getter lives on the prototype: an object literal with a getter
+ * allocates the getter (and the scope it closes over) on every run, which costs more than the rest of a
+ * short run. Every field is assigned in the constructor, in one order, so all frames share one shape.
+ */
+class RunFrame implements Frame {
+	readonly pipe: CompiledPipe;
+	readonly mode: Mode;
+	readonly input: unknown;
+	readonly clock: Clock;
+	readonly root: Scope;
+	readonly resumed: boolean;
+	readonly sink: Sink | undefined;
+	readonly gate: Internal["gate"];
+	readonly around: AnyRunOptions["around"];
+	readonly noRetry: boolean;
+	readonly checkpoint: Internal["checkpoint"];
+	readonly suspend: Internal["suspend"];
+	readonly restored: ReadonlyMap<string, unknown> | undefined;
+	readonly choices: ReadonlyMap<string, string> | undefined;
+	readonly counts: ReadonlyMap<string, number> | undefined;
+	readonly signals: ReadonlyMap<string, unknown> | undefined;
+	readonly waiting: ReadonlyMap<string, SuspendedWait> | undefined;
+	suspended: Map<string, SuspendedWait> | undefined;
+	readonly replace: ReadonlyMap<string, Replacing> | undefined;
+	readonly trail: TrailEntry[] | undefined;
+	readonly done: Map<string, Done> | undefined;
+	readonly outputs: Map<string, unknown> | undefined;
+	queue: Promise<void> | undefined;
+	lastSnapshot: unknown;
+	fatal: Set<unknown> | undefined;
+	readonly fast: boolean;
+	readonly timed: boolean;
+	readonly active: Map<object, Active> | undefined;
+	readonly chosen: Map<string, string> | undefined;
+	#runId: string | undefined;
+
+	constructor(
+		pipe: CompiledPipe,
+		input: unknown,
+		options: AnyRunOptions,
+		internal: Internal | undefined,
+		mode: Mode,
+	) {
+		const replace = compileReplace(pipe, options.replace);
+		const trail = needsTrail(pipe, internal, replace) ? [] : undefined;
+		const done = compensates(pipe, options, replace)
+			? new Map((internal?.compensations ?? []).map((d) => [d.path, d]))
+			: undefined;
+		this.pipe = pipe;
+		this.mode = mode;
+		this.input = input;
+		this.clock = options.clock ?? systemClock;
+		this.root = rootScope(options.signal);
+		this.resumed = internal?.resumed === true;
+		this.sink = internal?.sink;
+		this.gate = internal?.gate;
+		this.around = options.around;
+		this.noRetry = options.retry === false;
+		this.checkpoint = internal?.checkpoint;
+		this.suspend = internal?.suspend;
+		this.restored = internal?.restored;
+		this.choices = internal?.choices;
+		this.counts = internal?.counts;
+		this.signals = internal?.signals;
+		this.waiting = internal?.waiting;
+		this.suspended = undefined;
+		this.replace = replace;
+		this.trail = trail;
+		this.done = done;
+		this.outputs = internal?.checkpoint ? new Map() : undefined;
+		this.queue = undefined;
+		this.lastSnapshot = undefined;
+		this.fatal = undefined;
+		this.fast =
 			trail === undefined &&
 			!resuming(internal) &&
 			replace === undefined &&
 			options.around === undefined &&
-			done === undefined,
-		timed: trail !== undefined,
-		active: trail ? new Map() : undefined,
-		chosen: trail ? new Map() : undefined,
-	};
+			done === undefined;
+		this.timed = trail !== undefined;
+		this.active = trail ? new Map() : undefined;
+		this.chosen = trail ? new Map() : undefined;
+		this.#runId = options.runId;
+	}
+
+	/** Created on first read: the fast path may never need it. */
+	get runId(): string {
+		this.#runId ??= newRunId();
+		return this.#runId;
+	}
 }
 
 /**
@@ -286,52 +343,12 @@ function compileReplace(
 	return out.size > 0 ? out : undefined;
 }
 
-/** Static facts about a compiled pipe, computed once. */
-export interface Analysis {
-	/** Some function declares the ctx parameter, so ctx.trail must be recorded. */
-	readonly usesCtx: boolean;
-	/** Some node is a wait: the run may suspend, so its trail is recorded. */
-	readonly waits: boolean;
-	/** Some node has an undo: a failed run compensates. */
-	readonly undos: boolean;
-}
+/** The static facts of a compiled pipe, worked out when it was compiled. */
+export type Analysis = PipeFacts;
 
-const analyses = new WeakMap<CompiledPipe, Analysis>();
-
-/** Analyzes a compiled pipe once (cached). */
+/** The facts of a compiled pipe: a field read, so a run can consult them as often as it needs. */
 export function analyze(pipe: CompiledPipe): Analysis {
-	let found = analyses.get(pipe);
-	if (!found) {
-		found = Object.freeze({
-			usesCtx: declaresCtx(pipe.root),
-			waits: hasWait(pipe.root),
-			undos: hasUndo(pipe.root),
-		});
-		analyses.set(pipe, found);
-	}
-	return found;
-}
-
-const takesCtx = (fn: ((...args: never[]) => unknown) | undefined): boolean =>
-	fn !== undefined && fn.length >= 2;
-
-/** @internal True when the node is a wait or holds one (map templates included). */
-export function hasWait(node: CompiledNode): boolean {
-	return node.kind === "wait" || kindOf(node).children(node).some(hasWait);
-}
-
-/** @internal True when the node or a node below it has an undo (map templates included). */
-export function hasUndo(node: CompiledNode): boolean {
-	return (
-		undoOf(node) !== undefined || kindOf(node).children(node).some(hasUndo)
-	);
-}
-
-function declaresCtx(node: CompiledNode): boolean {
-	const kind = kindOf(node);
-	return (
-		kind.functions(node).some(takesCtx) || kind.children(node).some(declaresCtx)
-	);
+	return pipe.facts;
 }
 
 /**

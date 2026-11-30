@@ -29,7 +29,10 @@ export function decideWhen(
 	);
 }
 
-/** Calls a user function of a node with the state and a fresh ctx. */
+/**
+ * Calls a user function of a node with the state and a fresh ctx. The same as callUser, written out so that
+ * the call of every node does not allocate a closure.
+ */
 export function invoke(
 	d: Driver,
 	f: Frame,
@@ -40,9 +43,13 @@ export function invoke(
 	attempt: number,
 	phase: FailurePhase,
 ): Maybe<unknown> {
-	return callUser(d, f, node, attempt, phase, scope, () =>
-		fn(level.state, newContext(f, node, attempt, scope.signal, level)),
-	);
+	let value: unknown;
+	try {
+		value = fn(level.state, newContext(f, node, attempt, scope.signal, level));
+	} catch (error) {
+		throw fail(f, error, node, attempt, phase, scope);
+	}
+	return admit(d, f, node, attempt, phase, scope, value);
 }
 
 /** Calls user code: a throw is marked where it started, and a thenable goes to the driver. */
@@ -61,6 +68,19 @@ export function callUser(
 	} catch (error) {
 		throw fail(f, error, node, attempt, phase, scope);
 	}
+	return admit(d, f, node, attempt, phase, scope, value);
+}
+
+/** What user code returned: a plain value as it is, a thenable through the driver with its rejection marked. */
+function admit(
+	d: Driver,
+	f: Frame,
+	node: CompiledNode,
+	attempt: number,
+	phase: FailurePhase,
+	scope: Scope,
+	value: unknown,
+): Maybe<unknown> {
 	if (!isThenable(value)) return value;
 	d.admitThenable(f, value, node, attempt, phase, scope);
 	return Promise.resolve(value).then(undefined, (error) => {

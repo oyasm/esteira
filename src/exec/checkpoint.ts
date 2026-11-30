@@ -6,7 +6,7 @@ import type { CompiledNode } from "../domain/node";
 import { fail } from "./failure";
 import type { Checkpoint, Internal } from "./hooks";
 import type { Scope } from "./scope";
-import { EMPTY_TRAIL, type Frame } from "./state";
+import { EMPTY_TRAIL, type Frame, markFatal } from "./state";
 import { isThenable, type Maybe, tryChain } from "./util";
 
 /** The checkpoint of a run, once the engine has checked that there is one. */
@@ -78,7 +78,7 @@ export function saveCheckpoint(
 			f.lastSnapshot = snapshot;
 		},
 		(error) => {
-			f.fatal.add(error);
+			markFatal(f, error);
 			throw fail(f, error, node, attempts, "snapshot", scope);
 		},
 	);

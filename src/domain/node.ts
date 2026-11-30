@@ -4,6 +4,7 @@
  * accessor; no I/O).
  */
 import type { Context } from "./context";
+import type { PipeFacts } from "./facts";
 
 /** How a pipe runs: "async" (run returns a promise) or "sync" (run returns the output). */
 export type Mode = "async" | "sync";
@@ -204,6 +205,8 @@ export interface CompiledPipe {
 	root: PipeNode;
 	/** Every node by path, at every level; a step and its target share a path and the outer node is kept. */
 	byPath: ReadonlyMap<string, CompiledNode>;
+	/** Worked out at compile time: what decides how a run of the pipe is set up. */
+	readonly facts: PipeFacts;
 	describe(): Description;
 }
 

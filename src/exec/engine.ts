@@ -16,13 +16,13 @@ import { remember } from "./compensate";
 import type { Driver } from "./driver";
 import { emitEnd, emitStart } from "./emit";
 import { fail, statusOf } from "./failure";
-import { body, type Runners, runTarget } from "./kinds";
+import { body, type Runners, runTarget, type Work } from "./kinds";
 import { type Attempt, type Attempts, policyOf, runWithPolicy } from "./policy";
 import { isRestored, restoreNode } from "./restore";
-import { isClosed, type Scope } from "./scope";
-import { type Frame, type Level, resolveNode } from "./state";
+import { isAborted, isClosed, type Scope } from "./scope";
+import { type Frame, isFatal, type Level, resolveNode } from "./state";
 import { isSuspension } from "./suspension";
-import { chain, type Maybe, type Settled, tryChain } from "./util";
+import { chain, isThenable, type Maybe, type Settled, tryChain } from "./util";
 
 const runners: Runners = {
 	any: runAny,
@@ -60,12 +60,16 @@ function runStage(
 	const node = resolveNode(f, original);
 	if (isRestored(f, scope, node)) return restoreNode(f, scope, node);
 	const counter: NodeRun = { attempts: 1, token: undefined, skipped: false };
-	return chain(runNode(d, f, node, level, scope, counter), (out) => {
+	const run = runNode(d, f, node, level, scope, counter);
+	// Without a checkpoint there are no outputs to record: the output passes as it is, with no continuation.
+	const checkpoint = f.checkpoint;
+	if (checkpoint === undefined) return run;
+	return chain(run, (out) => {
 		if (counter.skipped)
 			updateOutputs(f, (outputs) => outputs.set(node.path, undefined));
-		else if (f.checkpoint && !isClosed(scope))
+		else if (!isClosed(scope))
 			return chain(
-				d.checkpoint(f, f.checkpoint, node, out, counter.attempts, scope),
+				d.checkpoint(f, checkpoint, node, out, counter.attempts, scope),
 				() => out,
 			);
 		return out;
@@ -100,9 +104,9 @@ function runSettled(
 		(value) => keep({ ok: true, value }),
 		(error) => {
 			if (
-				scope.signal.aborted ||
+				isAborted(scope) ||
 				isClosed(scope) ||
-				f.fatal.has(error) ||
+				isFatal(f, error) ||
 				isSuspension(error)
 			)
 				throw error;
@@ -151,40 +155,58 @@ function startNode(
 	scope: Scope,
 	counter: NodeRun,
 ): Maybe<unknown> {
-	if (scope.signal.aborted)
+	if (isAborted(scope))
 		throw fail(f, scope.signal.reason, node, 1, "abort", scope);
 	d.admitNode(f, node, 1, scope);
 	const start = f.timed ? f.clock.now() : 0;
-	return tryChain(
-		() => d.pace(nodeWork(d, f, node, level, scope, counter, start)),
-		(out) => {
-			if (!counter.skipped) {
-				endNode(f, scope, node, counter, "ok", start, out);
-				remember(f, scope, node, level, out);
-			}
-			return out;
-		},
+	// tryChain written out: every node outside the fast path comes here, and this saves it a closure.
+	let work: Maybe<unknown>;
+	try {
+		work = d.pace(nodeWork(d, f, node, level, scope, counter, start));
+	} catch (error) {
+		throw endFailed(f, scope, node, counter, start, error);
+	}
+	if (!isThenable(work))
+		return endCompleted(f, scope, node, level, counter, start, work);
+	return Promise.resolve(work).then(
+		(out) => endCompleted(f, scope, node, level, counter, start, out),
 		(error) => {
-			const status = statusOf(error, node, scope.signal);
-			endNode(f, scope, node, counter, status, start, undefined, error);
-			throw error;
+			throw endFailed(f, scope, node, counter, start, error);
 		},
 	);
 }
 
-/** The one node:end of a node, with its last attempt. */
-function endNode(
+/** The end of a node that completed (unless a when skipped it, which ended it already): node:end "ok". */
+function endCompleted(
+	f: Frame,
+	scope: Scope,
+	node: CompiledNode,
+	level: Level,
+	counter: NodeRun,
+	start: number,
+	out: unknown,
+): unknown {
+	if (!counter.skipped) {
+		const { token, attempts } = counter;
+		emitEnd(f, scope, node, token, "ok", attempts, start, out);
+		remember(f, scope, node, level, out);
+	}
+	return out;
+}
+
+/** The end of a node that failed: node:end with the status of the error, which it returns to be thrown. */
+function endFailed(
 	f: Frame,
 	scope: Scope,
 	node: CompiledNode,
 	counter: NodeRun,
-	status: "ok" | "error" | "aborted" | "timeout" | "suspended",
 	start: number,
-	output: unknown,
-	error?: unknown,
-): void {
+	error: unknown,
+): unknown {
+	const status = statusOf(error, node, scope.signal);
 	const { token, attempts } = counter;
-	emitEnd(f, scope, node, token, status, attempts, start, output, error);
+	emitEnd(f, scope, node, token, status, attempts, start, undefined, error);
+	return error;
 }
 
 /** The attempts of a node: through its policy when it has one. */
@@ -199,14 +221,24 @@ function nodeWork(
 ): Maybe<unknown> {
 	if (node.kind === "when")
 		return runWhen(d, f, node, level, scope, counter, start);
-	return attempts(d, f, node, optionsOf(node), level, scope, counter, (n, s) =>
-		body(runners, d, f, node, level, s, n),
+	return attempts(
+		d,
+		f,
+		node,
+		optionsOf(node),
+		level,
+		scope,
+		counter,
+		body,
+		node,
 	);
 }
 
 /**
- * Runs the attempts of a node: through its policy when it has one, else once. Attempt 1 is not started
- * again when the caller already holds its token (a when emits node:start before its predicate).
+ * Runs the attempts of a node, each one the work of subject (the node itself, or the target of a when):
+ * through its policy when it has one, else once. Attempt 1 is not started again when the caller already
+ * holds its token (a when emits node:start before its predicate). Without a policy nor an around hook the
+ * one attempt is called directly, with no closure.
  */
 function attempts(
 	d: Driver,
@@ -216,9 +248,15 @@ function attempts(
 	level: Level,
 	scope: Scope,
 	counter: NodeRun,
-	attempt: Attempt,
+	work: Work,
+	subject: CompiledNode,
 ): Maybe<unknown> {
 	const policy = policyOf(options);
+	if (policy === undefined && f.around === undefined) {
+		counter.token ??= emitStart(f, scope, node, 1, level.state);
+		return work(runners, d, f, subject, level, scope, 1);
+	}
+	const attempt: Attempt = (n, s) => work(runners, d, f, subject, level, s, n);
 	const wrapped = withAround(d, f, node, level, attempt);
 	if (policy)
 		return runWithPolicy(
@@ -261,7 +299,8 @@ function runWhen(
 			level,
 			scope,
 			counter,
-			(n, s) => runTarget(runners, d, f, target, level, s, n),
+			runTarget,
+			target,
 		);
 	});
 }

@@ -6,6 +6,7 @@
  * Layer: declare.
  */
 import { describeNode } from "../domain/describe";
+import { factsOf } from "../domain/facts";
 import { kindOf } from "../domain/kinds";
 import type {
 	CompiledNode,
@@ -237,6 +238,7 @@ export function compilePipe(def: PipeDef): CompiledPipe {
 		mode: def.mode,
 		root,
 		byPath,
+		facts: factsOf(root),
 		describe: () => {
 			description ??= describeNode(root);
 			return description;

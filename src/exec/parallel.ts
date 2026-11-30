@@ -13,7 +13,7 @@ import type { MemberRunner } from "./driver";
 import { closeScope, emitSkipped } from "./emit";
 import { fail } from "./failure";
 import { isRestored, restoreNode } from "./restore";
-import { childScope, type Scope } from "./scope";
+import { childScope, isAborted, onAbort, type Scope } from "./scope";
 import type { Frame, State } from "./state";
 import { isSuspension, type WaitSuspension } from "./suspension";
 
@@ -45,17 +45,16 @@ export function runGroup(
 	run: MemberRunner,
 ): Promise<unknown[]> {
 	const members = group.members;
-	if (scope.signal.aborted)
+	if (isAborted(scope))
 		return Promise.reject(
 			fail(f, scope.signal.reason, group.owner, 1, "abort", scope),
 		);
 	const results: unknown[] = new Array(members.length);
-	const queue = membersToRun(f, scope, members, results);
+	const status: Status[] = new Array(members.length).fill(QUEUED);
+	const queue = membersToRun(f, scope, members, results, status);
 	if (queue.length === 0) return Promise.resolve(results);
 	return new Promise<unknown[]>((resolve, reject) => {
 		const ac = new AbortController();
-		const onParentAbort = () => ac.abort(scope.signal.reason);
-		scope.signal.addEventListener("abort", onParentAbort, { once: true });
 		launch({
 			f,
 			members,
@@ -64,15 +63,17 @@ export function runGroup(
 			results,
 			limit: limitOf(group, queue.length),
 			ac,
-			queued: new Set(queue.map(([i]) => i)),
-			running: new Map(),
-			pending: queue[Symbol.iterator](),
+			status,
+			scopes: new Array(members.length),
+			queue,
+			next: 0,
+			running: 0,
 			failed: false,
 			suspension: undefined,
 			left: queue.length,
 			resolve,
 			reject,
-			detach: () => scope.signal.removeEventListener("abort", onParentAbort),
+			detach: onAbort(scope, () => ac.abort(scope.signal.reason)),
 		});
 	});
 }
@@ -83,7 +84,16 @@ function limitOf(group: Group, queued: number): number {
 	return Math.max(1, Math.min(group.limit, queued));
 }
 
-/** One async group while it runs. */
+/** Where a member is: not started yet, started and not settled, or done (settled, restored or skipped). */
+type Status = 0 | 1 | 2;
+const QUEUED: Status = 0;
+const RUNNING: Status = 1;
+const DONE: Status = 2;
+
+/**
+ * One async group while it runs. Plain arrays by member index rather than sets and maps: a group is created
+ * for every parallel stage and map of every run.
+ */
 interface GroupRun {
 	readonly f: Frame;
 	readonly members: readonly CompiledNode[];
@@ -93,11 +103,13 @@ interface GroupRun {
 	readonly limit: number;
 	/** Aborts the siblings when a member fails or the parent aborts. */
 	readonly ac: AbortController;
-	/** Indexes of the members not started yet. */
-	readonly queued: Set<number>;
-	/** Scopes of the members that started and did not settle, by index. */
-	readonly running: Map<number, Scope>;
-	readonly pending: Iterator<[number, CompiledNode]>;
+	readonly status: Status[];
+	/** The scope of each running member. */
+	readonly scopes: (Scope | undefined)[];
+	/** Indexes of the members to run, in order; next is the first one not started. */
+	readonly queue: readonly number[];
+	next: number;
+	running: number;
 	failed: boolean;
 	/** The first suspension of a member: the group passes it on once every member is done. */
 	suspension: WaitSuspension | undefined;
@@ -108,28 +120,32 @@ interface GroupRun {
 	readonly detach: () => void;
 }
 
-/** The members to run, with their index; restored ones go straight to results. */
+/** The indexes of the members to run; restored ones go straight to results (and are done). */
 function membersToRun(
 	f: Frame,
 	scope: Scope,
 	members: readonly CompiledNode[],
 	results: unknown[],
-): [number, CompiledNode][] {
-	const queue: [number, CompiledNode][] = [];
-	members.forEach((member, i) => {
-		if (isRestored(f, scope, member))
+	status: Status[],
+): number[] {
+	const queue: number[] = [];
+	for (let i = 0; i < members.length; i++) {
+		const member = members[i];
+		if (member === undefined) continue;
+		if (isRestored(f, scope, member)) {
 			results[i] = restoreNode(f, scope, member);
-		else queue.push([i, member]);
-	});
+			status[i] = DONE;
+		} else queue.push(i);
+	}
 	return queue;
 }
 
 /** Starts queued members until the limit is reached or the queue is empty. */
 function launch(g: GroupRun): void {
-	while (!g.failed && g.running.size < g.limit) {
-		const next = g.pending.next();
-		if (next.done) return;
-		const [i, member] = next.value;
+	while (!g.failed && g.running < g.limit && g.next < g.queue.length) {
+		const i = g.queue[g.next++];
+		const member = i === undefined ? undefined : g.members[i];
+		if (i === undefined || member === undefined) return;
 		if (g.ac.signal.aborted) {
 			failGroup(g, fail(g.f, g.ac.signal.reason, member, 1, "abort", g.scope));
 			return;
@@ -140,8 +156,9 @@ function launch(g: GroupRun): void {
 
 function startMember(g: GroupRun, i: number, member: CompiledNode): void {
 	const inner = childScope(g.scope, g.ac.signal);
-	g.queued.delete(i);
-	g.running.set(i, inner);
+	g.status[i] = RUNNING;
+	g.scopes[i] = inner;
+	g.running++;
 	let started: Promise<unknown>;
 	try {
 		started = Promise.resolve(g.run(member, i, inner));
@@ -180,21 +197,26 @@ function next(g: GroupRun): void {
 
 /** Forgets a settled member; false when the group already failed (late results are dropped). */
 function settle(g: GroupRun, i: number): boolean {
-	g.running.delete(i);
-	return !g.failed;
+	if (g.failed) return false;
+	g.status[i] = DONE;
+	g.scopes[i] = undefined;
+	g.running--;
+	return true;
 }
 
 /** Fails the group at once: ends the running members "aborted", skips the queued ones, aborts them all. */
 function failGroup(g: GroupRun, error: unknown): void {
 	g.failed = true;
 	g.detach();
-	g.members.forEach((member, j) => {
-		const open = g.running.get(j);
+	for (let j = 0; j < g.members.length; j++) {
+		const member = g.members[j];
+		const open = g.scopes[j];
 		if (open) closeScope(g.f, open);
-		else if (g.queued.has(j)) emitSkipped(g.f, g.scope, member);
-	});
-	g.running.clear();
-	g.queued.clear();
+		else if (member !== undefined && g.status[j] === QUEUED)
+			emitSkipped(g.f, g.scope, member);
+		g.status[j] = DONE;
+		g.scopes[j] = undefined;
+	}
 	g.ac.abort(error);
 	g.reject(error);
 }
@@ -218,7 +240,7 @@ export function runGroupSync(
 			continue;
 		}
 		try {
-			if (scope.signal.aborted)
+			if (isAborted(scope))
 				throw fail(f, scope.signal.reason, member, 1, "abort", scope);
 			results[i] = run(member, i, scope);
 		} catch (error) {

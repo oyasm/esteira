@@ -238,6 +238,7 @@ describe("executeSync", () => {
 				stages: [node],
 			},
 			byPath: new Map([["a", node]]),
+			facts: { usesCtx: false, waits: false, undos: false },
 			describe: () => ({
 				name: "hand",
 				kind: "pipe",

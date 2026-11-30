@@ -8,13 +8,7 @@
  */
 
 import { EsteiraError } from "../domain/errors";
-import { kindOf } from "../domain/kinds";
-import {
-	type CompiledNode,
-	type CompiledPipe,
-	optionsOf,
-} from "../domain/node";
-import { normalizePath } from "../domain/path";
+import type { CompiledPipe } from "../domain/node";
 import {
 	SNAPSHOT_FORMAT,
 	type SnapshotData,
@@ -25,7 +19,9 @@ import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
 import { analyze } from "../exec/state";
 import { isThenable } from "../exec/util";
 import type { TrailEntry } from "../types";
-import { persistOf } from "./kinds";
+import { atOf, encoderAt, snapshotPlan } from "./snapshot-plan";
+
+export { excludedPaths, isExcluded, settledPaths } from "./snapshot-plan";
 
 /** What resume hands to the next run: restored values with their encoded form, so they are not encoded again. */
 export type Seed = ReadonlyMap<
@@ -41,118 +37,7 @@ export type Checkpointer = (
 	point: Checkpoint,
 ) => SnapshotData | undefined | Promise<SnapshotData>;
 
-const excluded = new WeakMap<CompiledPipe, ReadonlySet<string>>();
-
-/** Paths of the nodes with snapshot: false (templates inside maps). Cached per compiled pipe. */
-export function excludedPaths(pipe: CompiledPipe): ReadonlySet<string> {
-	let found = excluded.get(pipe);
-	if (!found) {
-		const paths = new Set<string>();
-		for (const [path, node] of pipe.byPath)
-			if (optionsOf(node)?.snapshot === false) paths.add(path);
-		found = paths;
-		excluded.set(pipe, found);
-	}
-	return found;
-}
-
-/** True for a node with snapshot: false and for everything below one (nested steps, cases, map items). */
-export function isExcluded(pipe: CompiledPipe, path: string): boolean {
-	const paths = excludedPaths(pipe);
-	if (paths.size === 0) return false;
-	const template = normalizePath(path);
-	for (const p of paths)
-		if (
-			template === p ||
-			template.startsWith(`${p}/`) ||
-			template.startsWith(`${p}:`)
-		)
-			return true;
-	return false;
-}
-
-const settled = new WeakMap<CompiledPipe, ReadonlySet<string>>();
-
-/**
- * Paths whose outcome is stored: the branches of the groups with settle, and the template of the items of a
- * map with settle ("items/~": compare normalizePath(path)). Cached per compiled pipe.
- */
-export function settledPaths(pipe: CompiledPipe): ReadonlySet<string> {
-	let found = settled.get(pipe);
-	if (!found) {
-		const paths = new Set<string>();
-		for (const node of pipe.byPath.values()) {
-			if (node.kind === "parallel" && node.settle)
-				for (const branch of node.stages) paths.add(branch.path);
-			if (node.kind === "map" && node.settle) paths.add(node.target.path);
-		}
-		found = paths;
-		settled.set(pipe, found);
-	}
-	return found;
-}
-
-/** The plain form of an error in a snapshot: its name and message, so it survives JSON. */
-function errorData(error: unknown): { name: string; message: string } {
-	const record =
-		typeof error === "object" && error !== null
-			? (error as { name?: unknown; message?: unknown })
-			: {};
-	return {
-		name: typeof record.name === "string" ? record.name : "Error",
-		message:
-			typeof record.message === "string" ? record.message : String(error),
-	};
-}
-
-/**
- * The stored form of an outcome: { ok: true, value } with the value encoded, or { ok: false, error } with the
- * error reduced to { name, message }.
- */
-function encodeOutcome(
-	outcome: unknown,
-	encode: ((value: unknown) => unknown) | undefined,
-): unknown {
-	const { ok, value, error } = outcome as {
-		ok?: unknown;
-		value?: unknown;
-		error?: unknown;
-	};
-	if (ok !== true) return { ok: false, error: errorData(error) };
-	return { ok: true, value: encode ? encode(value) : value };
-}
-
 const DONE = new Set(["ok", "skipped", "restored"]);
-
-/** True when outputs holds the output of the node: present, and not a partial value (a map's item count). */
-function completed(
-	outputs: ReadonlyMap<string, unknown>,
-	node: CompiledNode,
-): boolean {
-	if (!outputs.has(node.path)) return false;
-	const partial = persistOf(node).partial;
-	return partial === undefined || !partial(outputs.get(node.path));
-}
-
-/**
- * The top-level stage to resume from: the first one not completed (for a parallel group, its first branch),
- * or null when every stage completed.
- */
-export function atOf(
-	pipe: CompiledPipe,
-	outputs: ReadonlyMap<string, unknown>,
-): string | null {
-	for (const stage of pipe.root.stages) {
-		const entries = kindOf(stage).entries(stage);
-		const [first] = entries;
-		if (
-			first !== undefined &&
-			!entries.every((entry) => completed(outputs, entry))
-		)
-			return first.name;
-	}
-	return null;
-}
 
 /** What a snapshot is built from: a checkpoint point, or the end of a suspended run (with its waits). */
 type SnapshotPoint = Pick<
@@ -185,17 +70,13 @@ export function buildSnapshot(
 	version: string = versionOf(pipe),
 ): SnapshotData {
 	const outputs = point.outputs;
+	const plan = snapshotPlan(pipe);
 	const state: Record<string, unknown> = {};
-	const outcomes = settledPaths(pipe);
 	for (const [path, raw] of outputs) {
-		const template = normalizePath(path);
-		const node = pipe.byPath.get(template);
-		// Keys runFrom was given that are not nodes of the pipe stay out.
-		if (node === undefined || isExcluded(pipe, path)) continue;
-		const own = optionsOf(node)?.encode;
-		const encode = outcomes.has(template)
-			? (value: unknown) => encodeOutcome(value, own)
-			: own;
+		// Keys runFrom was given that are not nodes of the pipe, and nodes left out, have no encoder.
+		const encoder = encoderAt(plan, path);
+		if (encoder === undefined) continue;
+		const encode = encoder.encode;
 		let encoded = raw;
 		if (encode) {
 			const cached = cache.get(path);
@@ -218,7 +99,7 @@ export function buildSnapshot(
 		version,
 		runId: point.runId,
 		input: point.input,
-		at: atOf(pipe, outputs),
+		at: atOf(plan, outputs),
 		state: Object.freeze(state),
 		trail: Object.freeze(trail),
 	};

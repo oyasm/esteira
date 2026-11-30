@@ -14,7 +14,7 @@ import { emitRunEnd, emitRunStart } from "./emit";
 import { runAny } from "./engine";
 import { attachSnapshot } from "./failure";
 import type { AnyRunOptions, Internal } from "./hooks";
-import { initialState } from "./restore";
+import { initialState, startIndex } from "./restore";
 import { runSequence } from "./sequence";
 import { createFrame, EMPTY_TRAIL, type Frame, type Level } from "./state";
 import { isSuspension } from "./suspension";
@@ -36,8 +36,12 @@ export function run(
 		internal,
 		d.mode,
 	);
-	const { state, from } = initialState(f, input, internal);
-	const level: Level = { state, parent: options?.parent, pipe: pipe.name };
+	const from = startIndex(f, internal);
+	const level: Level = {
+		state: initialState(f, input, internal),
+		parent: options?.parent,
+		pipe: pipe.name,
+	};
 	// Fast path: no sink and no checkpoint, so nothing to report around the run.
 	if (f.fast)
 		return runSequence(d, f, pipe.root.stages, level, f.root, from, runAny);
@@ -54,15 +58,13 @@ function observed(
 	const t0 = f.timed ? f.clock.now() : 0;
 	emitRunStart(f);
 	return tryChain(
-		() =>
-			chain(
-				runSequence(d, f, f.pipe.root.stages, level, f.root, from, runAny),
-				(out) => chain(f.queue, () => out),
-			),
-		(out) => {
-			emitRunEnd(f, "ok", t0);
-			return out;
-		},
+		() => runSequence(d, f, f.pipe.root.stages, level, f.root, from, runAny),
+		// After the pending checkpoints: f.queue never rejects (its calls are marked and settled to it).
+		(out) =>
+			chain(f.queue, () => {
+				emitRunEnd(f, "ok", t0);
+				return out;
+			}),
 		(error) => {
 			if (isSuspension(error)) return suspended(f, t0);
 			return chain(compensateRun(f, error), () => {

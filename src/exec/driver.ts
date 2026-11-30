@@ -40,8 +40,6 @@ export interface Driver {
 	 * node, and concurrent runs and parallel branches interleave node by node.
 	 */
 	pace<T>(value: Maybe<T>): Maybe<T>;
-	/** Whether the fast path of the sequence loop may call this function step inline. */
-	inline(node: CompiledNode): boolean;
 	/** Throws (marked) when node cannot run in this mode. */
 	admitNode(f: Frame, node: CompiledNode, attempt: number, scope: Scope): void;
 	/**

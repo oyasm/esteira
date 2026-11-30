@@ -10,7 +10,7 @@ import {
 	markFailure,
 } from "../domain/errors";
 import type { CompiledNode } from "../domain/node";
-import { isClosed, type Scope } from "./scope";
+import { isAborted, isClosed, type Scope } from "./scope";
 import type { Frame } from "./state";
 import { isSuspension } from "./suspension";
 
@@ -50,7 +50,7 @@ export function fail(
 			attempt,
 			phase:
 				phase !== "snapshot" &&
-				scope.signal.aborted &&
+				isAborted(scope) &&
 				error === scope.signal.reason
 					? "abort"
 					: phase,

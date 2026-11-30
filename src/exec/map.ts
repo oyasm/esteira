@@ -14,7 +14,7 @@ import { emitItems } from "./emit";
 import { fail } from "./failure";
 import type { Runners } from "./kinds";
 import type { Scope } from "./scope";
-import type { Frame, Level } from "./state";
+import { type Frame, type Level, markFatal } from "./state";
 import { chain, type Maybe } from "./util";
 
 /** The level an item runs in. */
@@ -48,7 +48,7 @@ function checkCount(
 		},
 		`esteira: the map "${node.path}" has ${count} items, the snapshot has ${expected}`,
 	);
-	f.fatal.add(error);
+	markFatal(f, error);
 	throw fail(f, error, node, attempt, "snapshot", scope);
 }
 

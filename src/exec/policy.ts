@@ -14,8 +14,8 @@ import { clearBelow } from "./checkpoint";
 import type { Driver } from "./driver";
 import { closeScope, dropActive, emitRetry, emitStart } from "./emit";
 import { fail } from "./failure";
-import { childScope, isClosed, type Scope } from "./scope";
-import type { Frame } from "./state";
+import { childScope, isAborted, isClosed, type Scope } from "./scope";
+import { type Frame, isFatal } from "./state";
 import { isSuspension } from "./suspension";
 import { chain, isThenable, type Maybe, noop, recover } from "./util";
 
@@ -87,9 +87,9 @@ function retryDelay(
 	error: unknown,
 ): number | undefined {
 	if (
-		scope.signal.aborted ||
+		isAborted(scope) ||
 		isClosed(scope) ||
-		f.fatal.has(error) ||
+		isFatal(f, error) ||
 		isSuspension(error)
 	)
 		return undefined;
@@ -124,7 +124,7 @@ export function runWithPolicy(
 		throw fail(f, noTimers(node), node, 1, "step", scope);
 	const run = (n: number): Maybe<unknown> => {
 		counter.attempts = n;
-		if (scope.signal.aborted)
+		if (isAborted(scope))
 			throw fail(f, scope.signal.reason, node, n, "abort", scope);
 		if (n > 1 || counter.token === undefined)
 			counter.token = emitStart(f, scope, node, n, input);
@@ -214,7 +214,7 @@ export function withTimeout(
 ): Promise<unknown> {
 	const ac = new AbortController();
 	const onParent = () => ac.abort(scope.signal.reason);
-	if (scope.signal.aborted) ac.abort(scope.signal.reason);
+	if (isAborted(scope)) ac.abort(scope.signal.reason);
 	else scope.signal.addEventListener("abort", onParent, { once: true });
 	const inner = childScope(scope, ac.signal);
 	const timer = new AbortController();
