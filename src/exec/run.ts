@@ -3,11 +3,11 @@
  * with run:start, run:end and the last snapshot on failure when anybody observes the run. Layer: exec.
  */
 import type { CompiledPipe } from "../domain/node";
-import type { AnyRunOptions, Internal } from "../runtime";
 import type { Driver } from "./driver";
 import { emitRunEnd, emitRunStart } from "./emit";
 import { runAny } from "./engine";
 import { attachSnapshot } from "./failure";
+import type { AnyRunOptions, Internal } from "./hooks";
 import { initialState } from "./restore";
 import { runSequence } from "./sequence";
 import { createFrame, type Frame, type Level } from "./state";

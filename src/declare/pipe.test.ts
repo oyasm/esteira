@@ -1,9 +1,17 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { enrich, makeCheckout, order, pay } from "../checkout.fixtures";
+import { useCases } from "../compose";
 import type { ParallelNode } from "../domain/node";
-import { type Internal, type Runtime, runtime } from "../runtime";
+import type { Internal } from "../exec/hooks";
 import { DeclarationError } from "./compile";
-import { compiledOf, createPipe, isPipe, pipe } from "./pipe";
+import {
+	compiledOf,
+	configurePipes,
+	createPipe,
+	isPipe,
+	type PipeUseCases,
+	pipe,
+} from "./pipe";
 
 // Builds pipes whose declarations are invalid on purpose: no static types here.
 const loose = pipe as unknown as ((
@@ -27,15 +35,11 @@ function declarationError(fn: () => unknown): {
 	throw new Error("did not throw");
 }
 
-let saved: Runtime;
-beforeEach(() => {
-	saved = { ...runtime };
-});
-afterEach(() => {
-	for (const key of Object.keys(runtime) as (keyof Runtime)[])
-		delete runtime[key];
-	Object.assign(runtime, saved);
-});
+/** Replaces some use cases for the pipes of this test; afterEach puts the composition root's back. */
+function use(overrides: Partial<PipeUseCases>): void {
+	configurePipes({ ...useCases, ...overrides });
+}
+afterEach(() => configurePipes(useCases));
 
 describe("declaration", () => {
 	test("pipe(name)(...) is an async pipe; pipe.sync(name)(...) is sync", () => {
@@ -311,13 +315,15 @@ describe("declaration", () => {
 	});
 });
 
-describe("delegation to the runtime", () => {
+describe("delegation to the use cases", () => {
 	test("run passes the compiled pipe, input, options and the prepared internal to execute", async () => {
 		const calls: unknown[][] = [];
-		runtime.execute = async (...args) => {
-			calls.push(args);
-			return "out";
-		};
+		use({
+			execute: async (...args) => {
+				calls.push(args);
+				return "out";
+			},
+		});
 		const p = pay;
 		const options = { runId: "r" };
 		expect((await p.run({ method: "pix", total: 1 }, options)) as unknown).toBe(
@@ -330,26 +336,25 @@ describe("delegation to the runtime", () => {
 	});
 
 	test("run of a sync pipe calls executeSync and returns its value without a Promise", () => {
-		runtime.executeSync = (_c, input) => (input as number) * 2;
+		use({ executeSync: (_c, input) => (input as number) * 2 });
 		const p = pipe.sync<number, number>("s")({ a: (s) => s.input });
 		expect(p.run(21)).toBe(42);
 	});
 
-	test("run throws synchronously when the executor is not installed", () => {
-		delete runtime.execute;
+	test("run throws synchronously when the pipes were never configured", () => {
+		configurePipes(undefined as never);
 		expect(() => pay.run({ method: "pix", total: 1 })).toThrow(
-			'esteira: run() is not available: import from "esteira"',
-		);
-		expect(() => pay.run({ method: "pix", total: 1 })).toThrow(
-			"missing runtime.execute",
+			"esteira: pipes are not configured",
 		);
 	});
 
 	test("runFrom passes startAt and uses state.input as input", async () => {
 		let seen: { input: unknown; internal?: Internal } | undefined;
-		runtime.execute = async (_c, input, _o, internal) => {
-			seen = { input, internal };
-		};
+		use({
+			execute: async (_c, input, _o, internal) => {
+				seen = { input, internal };
+			},
+		});
 		const p = makeCheckout();
 		const state = { input: { userId: "u" }, user: { id: "u", tenant: "t" } };
 		await p.runFrom("orders", state as never);
@@ -358,7 +363,7 @@ describe("delegation to the runtime", () => {
 	});
 
 	test("runFrom rejects a path that is not a top-level step", () => {
-		runtime.execute = async () => undefined;
+		use({ execute: async () => undefined });
 		const p = makeCheckout();
 		for (const path of [
 			"profile/raw",
@@ -373,19 +378,13 @@ describe("delegation to the runtime", () => {
 		}
 	});
 
-	test("resume, toJSON and pipe.fromJSON delegate to the runtime and throw when it is missing", () => {
-		delete runtime.resume;
-		delete runtime.toJSON;
-		delete runtime.fromJSON;
+	test("resume, toJSON and pipe.fromJSON delegate to the use cases", () => {
 		const p = pay;
-		expect(() => p.resume({} as never)).toThrow("missing runtime.resume");
-		expect(() => p.toJSON()).toThrow("missing runtime.toJSON");
-		expect(() => pipe.fromJSON({ name: "x", stages: [] }, {})).toThrow(
-			"missing runtime.fromJSON",
-		);
-		runtime.resume = (c, snapshot) => [c, snapshot];
-		runtime.toJSON = (c) => ({ name: c.name, stages: [] });
-		runtime.fromJSON = () => p as never;
+		use({
+			resume: (c, snapshot) => [c, snapshot],
+			toJSON: (c) => ({ name: c.name, stages: [] }),
+			fromJSON: () => p as never,
+		});
 		expect(p.resume({ at: null } as never)).toEqual([
 			compiledOf(p),
 			{ at: null },
@@ -394,23 +393,13 @@ describe("delegation to the runtime", () => {
 		expect(pipe.fromJSON({ name: "x", stages: [] }, {})).toBe(p as never);
 	});
 
-	test("observers without createSink and onSnapshot without createCheckpoint throw a clear error", () => {
-		runtime.execute = async () => undefined;
-		delete runtime.createSink;
-		delete runtime.createCheckpoint;
-		expect(() =>
-			pay.run({ method: "pix", total: 1 }, { observers: [() => {}] }),
-		).toThrow("observers is not available");
-		expect(() =>
-			pay.run({ method: "pix", total: 1 }, { onSnapshot: () => {} }),
-		).toThrow("onSnapshot is not available");
-	});
-
 	test("run with a declared parent forwards it in the options", async () => {
 		let options: unknown;
-		runtime.execute = async (_c, _i, o) => {
-			options = o;
-		};
+		use({
+			execute: async (_c, _i, o) => {
+				options = o;
+			},
+		});
 		await enrich.run(
 			{ id: "u", tenant: "t" },
 			{ parent: { user: { id: "u", tenant: "t" } } },

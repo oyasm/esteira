@@ -4,8 +4,9 @@
  * Timeout: the attempt gets a child signal that aborts with StepTimeout, and the node rejects without
  * waiting for it. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
  */
+
+import { StepTimeout, SyncViolation } from "../domain/errors";
 import type { CompiledNode } from "../domain/node";
-import { StepTimeout, SyncViolation } from "../errors";
 import type { StepOptions } from "../types";
 import { clearBelow } from "./checkpoint";
 import type { Driver } from "./driver";

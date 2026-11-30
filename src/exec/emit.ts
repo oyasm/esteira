@@ -5,8 +5,8 @@
  * Layer: exec.
  */
 import type { CompiledNode } from "../domain/node";
-import type { Sink } from "../runtime";
 import type { NodeStatus, TrailEntry } from "../types";
+import type { Sink } from "./hooks";
 import { isClosed, isWithin, type Scope } from "./scope";
 import type { Active, Frame } from "./state";
 

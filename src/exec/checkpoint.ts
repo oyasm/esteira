@@ -3,8 +3,8 @@
  * calls, the point handed to the checkpoint and the call itself. Layer: exec.
  */
 import type { CompiledNode } from "../domain/node";
-import type { Checkpoint, Internal } from "../runtime";
 import { fail } from "./failure";
+import type { Checkpoint, Internal } from "./hooks";
 import type { Scope } from "./scope";
 import { EMPTY_TRAIL, type Frame } from "./state";
 import { isThenable, type Maybe, tryChain } from "./util";

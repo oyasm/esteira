@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { codec } from "./declare/nodes";
-import { compiledOf, pipe } from "./declare/pipe";
-import { failureOf } from "./errors";
-import { manualClock } from "./exec/clock";
+import { prepare } from "../compose";
+import { codec } from "../declare/nodes";
+import { compiledOf, pipe } from "../declare/pipe";
+import { failureOf } from "../domain/errors";
+import { manualClock } from "../exec/clock";
+import type { Sink } from "../exec/hooks";
+import type { PipeEvent, Snapshot, SnapshotData } from "../types";
 import {
-	resume,
+	createResume,
 	SnapshotMismatch,
 	type SnapshotMismatchReason,
 } from "./resume";
-import "./exec/install";
-import type { Sink } from "./runtime";
-import "./snapshot";
-import type { PipeEvent, Snapshot, SnapshotData } from "./types";
+
+const resume = createResume(prepare);
 
 async function rejection(promise: unknown): Promise<unknown> {
 	try {

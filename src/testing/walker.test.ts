@@ -1,7 +1,7 @@
+import "../compose";
 import { describe, expect, test } from "bun:test";
 import { pipe } from "../declare/pipe";
 import { manualClock } from "../exec/clock";
-import "../exec/install";
 import { deferred } from "./deferred";
 import { CardDeclined, makeCheckout, type Orders } from "./fixtures";
 import { recordEvents } from "./record";

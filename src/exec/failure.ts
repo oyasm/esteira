@@ -2,13 +2,14 @@
  * Failure marking: where an error started (pipe, path, attempt, phase), the status a failing node ends
  * with, and the last snapshot attached to the error. Errors are marked, never wrapped. Layer: exec.
  */
-import type { CompiledNode } from "../domain/node";
+
 import {
 	type FailurePhase,
 	failureOf,
 	markFailure,
 	StepTimeout,
-} from "../errors";
+} from "../domain/errors";
+import type { CompiledNode } from "../domain/node";
 import { isClosed, type Scope } from "./scope";
 import type { Frame } from "./state";
 

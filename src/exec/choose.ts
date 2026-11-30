@@ -2,8 +2,9 @@
  * The choice of a strategy: the case it runs for a key, and node:end "skipped" for the cases it does not
  * run. Layer: exec.
  */
+
+import { UnmatchedCase } from "../domain/errors";
 import type { CompiledNode, StrategyNode } from "../domain/node";
-import { UnmatchedCase } from "../errors";
 import { emitChoice, emitSkipped } from "./emit";
 import { fail } from "./failure";
 import type { Scope } from "./scope";

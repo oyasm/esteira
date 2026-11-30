@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { codec } from "./declare/nodes";
-import { compiledOf, pipe } from "./declare/pipe";
-import { failureOf, SyncViolation } from "./errors";
-import "./exec/install";
-import { versionOf } from "./domain/version";
-import { execute } from "./exec/driver-async";
-import { type Checkpoint, prepare, type Sink } from "./runtime";
+import { prepare } from "../compose";
+import { codec } from "../declare/nodes";
+import { compiledOf, pipe } from "../declare/pipe";
+import { failureOf, SyncViolation } from "../domain/errors";
+import { versionOf } from "../domain/version";
+import { execute } from "../exec/driver-async";
+import type { Checkpoint, Sink } from "../exec/hooks";
+import type { PipeEvent, SnapshotData } from "../types";
 import { buildSnapshot, createCheckpoint, isExcluded } from "./snapshot";
-import type { PipeEvent, SnapshotData } from "./types";
 
 function deferred<T = unknown>() {
 	let resolve!: (value: T) => void;

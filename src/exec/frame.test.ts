@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
+import { StepTimeout } from "../domain/errors";
 import type { CompiledNode, FnStep } from "../domain/node";
-import { StepTimeout } from "../errors";
-import type { Sink } from "../runtime";
 import type { PipeEvent } from "../types";
 import { manualClock } from "./clock";
 import { closeScope, emitEnd, emitSkipped, emitStart } from "./emit";
 import { statusOf } from "./failure";
+import type { Sink } from "./hooks";
 import { childScope } from "./scope";
 import { analyze, createFrame, resolveNode } from "./state";
 import { isThenable, newRunId } from "./util";

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, StepTimeout } from "../errors";
-import type { Sink } from "../runtime";
+import { failureOf, StepTimeout } from "../domain/errors";
 import type { PipeEvent, StepOptions } from "../types";
 import { manualClock } from "./clock";
 import { execute } from "./driver-async";
+import type { Sink } from "./hooks";
 import { policyOf } from "./policy";
 
 function deferred<T = unknown>() {

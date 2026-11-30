@@ -16,7 +16,8 @@ const SAMPLE_MS = 120;
 const WARMUP_MS = 40;
 /** --threshold=N sets the allowed slowdown in percent (default 10). The per-commit gate uses a looser value on a busy machine. */
 const thresholdArg = Bun.argv.find((arg) => arg.startsWith("--threshold="));
-const TOLERANCE = 1 + Number(thresholdArg?.slice("--threshold=".length) ?? 10) / 100;
+const TOLERANCE =
+	1 + Number(thresholdArg?.slice("--threshold=".length) ?? 10) / 100;
 const FLOOR_US = 0.2;
 const baselineUrl = new URL("../bench.baseline.json", import.meta.url);
 

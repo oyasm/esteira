@@ -4,9 +4,9 @@
  * Layer: exec.
  */
 import type { CompiledNode, CompiledPipe } from "../domain/node";
-import type { Internal } from "../runtime";
 import { updateOutputs } from "./checkpoint";
 import { emitRestored } from "./emit";
+import type { Internal } from "./hooks";
 import type { Scope } from "./scope";
 import type { Frame, State } from "./state";
 

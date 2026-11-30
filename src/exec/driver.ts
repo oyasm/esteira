@@ -3,8 +3,9 @@
  * never awaits by itself: whatever may be async (a thenable from user code, a timeout, a branch group, a
  * checkpoint) goes through the driver, which returns a plain value or a thenable. Layer: exec.
  */
+
+import type { FailurePhase } from "../domain/errors";
 import type { CompiledNode, Mode, ParallelNode } from "../domain/node";
-import type { FailurePhase } from "../errors";
 import type { CheckpointFn } from "./checkpoint";
 import type { Scope } from "./scope";
 import type { Frame, Level, State } from "./state";

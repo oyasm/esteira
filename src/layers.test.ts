@@ -27,11 +27,6 @@ const RANK: Record<Layer, number> = {
 
 /** Target layer of each file that still lives at the root of src/ (key: path without extension). */
 const ROOT_LAYER: Record<string, Layer> = {
-	errors: "domain",
-	events: "observe",
-	resume: "persist",
-	runtime: "exec",
-	snapshot: "persist",
 	types: "declare",
 };
 
@@ -39,17 +34,18 @@ const ROOT_LAYER: Record<string, Layer> = {
  * Known violations, as "importer -> imported" (paths relative to src/). Each one is migration
  * debt: the list may only shrink, and the test fails when an entry no longer occurs.
  */
-const ALLOWED_VIOLATIONS: Record<string, string> = {
-	// pipe.ts late-binds the run installers through runtime.ts (exec); ends with "no late binding".
-	"declare/pipe.ts -> runtime.ts":
-		"late binding is replaced by direct use-case imports",
-};
+const ALLOWED_VIOLATIONS: Record<string, string> = {};
 
 const SRC = new URL("./", import.meta.url).pathname;
 
 /** Outermost consumers: they may import anything. */
 function isUnrestricted(key: string): boolean {
-	return key === "index" || key === "testing" || key.startsWith("testing/");
+	return (
+		key === "index" ||
+		key === "compose" ||
+		key === "testing" ||
+		key.startsWith("testing/")
+	);
 }
 
 function layerOf(key: string): Layer | undefined {

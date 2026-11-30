@@ -8,10 +8,6 @@ import {
 	SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { pipe } from "esteira";
-// The observer needs the event sink; the root index installs it once the coordinator enables it.
-import "../../../src/events";
-import "../../../src/snapshot";
-import "../../../src/resume";
 import { ESTEIRA_TRACER_NAME, otelObserver } from "./index";
 
 function setup() {

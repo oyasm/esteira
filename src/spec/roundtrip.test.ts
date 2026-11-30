@@ -1,6 +1,6 @@
+import "../compose";
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
-import "../exec/install";
 import type { Registry } from "../types";
 import { fromJSON, toJSON } from "./index";
 

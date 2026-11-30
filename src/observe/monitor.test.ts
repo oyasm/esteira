@@ -1,12 +1,7 @@
+import "../compose";
 import { describe, expect, test } from "bun:test";
-import "../events";
-import "../exec/install";
 import { pipe } from "../declare/pipe";
 import { manualClock } from "../exec/clock";
-import { monitor } from "./monitor";
-import { renderTree } from "./render";
-import "../resume";
-import "../snapshot";
 import { deferred } from "../testing/deferred";
 import {
 	CardDeclined,
@@ -16,6 +11,8 @@ import {
 } from "../testing/fixtures";
 import type { NodeStatus, PipeEvent } from "../types";
 import { toMermaid } from "./mermaid";
+import { monitor } from "./monitor";
+import { renderTree } from "./render";
 
 type Ev<T extends PipeEvent["type"]> = Omit<
 	Extract<PipeEvent, { type: T }>,

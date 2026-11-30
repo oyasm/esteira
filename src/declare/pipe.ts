@@ -6,8 +6,15 @@
  * Layer: declare.
  */
 import type { CompiledPipe } from "../domain/node";
-import { type AnyRunOptions, need, prepare } from "../runtime";
-import type { AnyPipe, Mode, PipeFactory, UntypedPipe } from "../types";
+import type {
+	AnyPipe,
+	Mode,
+	PipeFactory,
+	PipeSpec,
+	Registry,
+	RunOptions,
+	UntypedPipe,
+} from "../types";
 import { compilePipe, DeclarationError } from "./compile";
 import {
 	DEF,
@@ -44,19 +51,56 @@ function topLevel(c: CompiledPipe, path: string): boolean {
 	return false;
 }
 
-type Options = AnyRunOptions;
+// biome-ignore lint/suspicious/noExplicitAny: the use cases run pipes of any type
+type Options = RunOptions<any>;
+
+/**
+ * The use cases behind the methods of a pipe, handed in once by the composition root (src/compose.ts) with
+ * configurePipes(). The declare layer knows them only by shape: the hooks of a run are opaque to it and
+ * travel from prepare() to execute() untouched.
+ */
+export interface PipeUseCases {
+	execute(
+		pipe: CompiledPipe,
+		input: unknown,
+		options: Options,
+		internal: object,
+	): Promise<unknown>;
+	executeSync(
+		pipe: CompiledPipe,
+		input: unknown,
+		options: Options,
+		internal: object,
+	): unknown;
+	prepare(pipe: CompiledPipe, options: Options, extra?: object): object;
+	resume(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
+	toJSON(pipe: CompiledPipe): PipeSpec;
+	fromJSON(spec: unknown, registry: Registry): UntypedPipe;
+}
+
+let useCases: PipeUseCases | undefined;
+
+/** Wires the pipes to their use cases. Called once, explicitly, by the composition root; a later call replaces. */
+export function configurePipes(cases: PipeUseCases): void {
+	useCases = cases;
+}
+
+function configured(): PipeUseCases {
+	if (useCases === undefined) {
+		throw new Error(
+			'esteira: pipes are not configured: import from "esteira" (or call configurePipes from the composition root)',
+		);
+	}
+	return useCases;
+}
 
 const proto = {
 	run(this: object, input: unknown, options: Options = {}): unknown {
 		const c = compiledOf(this as UntypedPipe);
-		if (c.mode === "sync")
-			return need("executeSync", "run()")(
-				c,
-				input,
-				options,
-				prepare(c, options),
-			);
-		return need("execute", "run()")(c, input, options, prepare(c, options));
+		const use = configured();
+		const internal = use.prepare(c, options);
+		if (c.mode === "sync") return use.executeSync(c, input, options, internal);
+		return use.execute(c, input, options, internal);
 	},
 	runFrom(
 		this: object,
@@ -72,18 +116,14 @@ const proto = {
 		}
 		if (typeof state !== "object" || state === null)
 			throw new TypeError("esteira: runFrom needs the state of the step");
-		const internal = prepare(c, options, { startAt: { path, state } });
+		const use = configured();
+		const internal = use.prepare(c, options, { startAt: { path, state } });
 		if (c.mode === "sync")
-			return need("executeSync", "runFrom()")(
-				c,
-				state.input,
-				options,
-				internal,
-			);
-		return need("execute", "runFrom()")(c, state.input, options, internal);
+			return use.executeSync(c, state.input, options, internal);
+		return use.execute(c, state.input, options, internal);
 	},
 	resume(this: object, snapshot: unknown, options: Options = {}): unknown {
-		return need("resume", "resume()")(
+		return configured().resume(
 			compiledOf(this as UntypedPipe),
 			snapshot,
 			options,
@@ -93,7 +133,7 @@ const proto = {
 		return compiledOf(this as UntypedPipe).describe();
 	},
 	toJSON(this: object) {
-		return need("toJSON", "toJSON()")(compiledOf(this as UntypedPipe));
+		return configured().toJSON(compiledOf(this as UntypedPipe));
 	},
 };
 Object.freeze(proto);
@@ -228,7 +268,7 @@ export const pipe: PipeFactory = Object.assign(
 	{
 		sync: (name: string) => declarator(name, "sync"),
 		fromJSON: (spec: unknown, registry: unknown) =>
-			need("fromJSON", "pipe.fromJSON()")(spec, registry as never),
+			configured().fromJSON(spec, registry as Registry),
 	},
 ) as unknown as PipeFactory;
 

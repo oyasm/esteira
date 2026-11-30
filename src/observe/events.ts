@@ -2,17 +2,17 @@
  * Events of a run: the sink the executors emit into. The executor always passes raw values; the sink
  * decides what an event carries (capture and redact), adds the pipe description to run:start, and
  * dispatches each event to every observer so that an observer that throws (or rejects) never breaks the
- * run nor the other observers. Installs runtime.createSink when imported.
+ * run nor the other observers.
  */
 import {
 	type CompiledNode,
 	type CompiledPipe,
 	type Description,
 	optionsOf,
-} from "./domain/node";
-import { ancestorPaths } from "./domain/path";
-import { type AnyRunOptions, install, type Sink } from "./runtime";
-import type { Observer, PipeEvent, Redact } from "./types";
+} from "../domain/node";
+import { ancestorPaths } from "../domain/path";
+import type { AnyRunOptions, Sink } from "../exec/hooks";
+import type { Observer, PipeEvent, Redact } from "../types";
 
 /** The run:start event as observers receive it: with the description of the pipe when the sink knows it. */
 export type RunStartEvent = Extract<PipeEvent, { type: "run:start" }> & {
@@ -155,5 +155,3 @@ export function createSink(
 		},
 	};
 }
-
-install({ createSink });

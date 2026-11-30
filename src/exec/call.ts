@@ -2,8 +2,9 @@
  * Calls into user code of a node (a function, from, selector, predicate or the gate): a throw is marked
  * where it started, and a thenable is admitted by the driver and its rejection marked. Layer: exec.
  */
+
+import type { FailurePhase } from "../domain/errors";
 import type { CompiledNode, NodeFn, WhenNode } from "../domain/node";
-import type { FailurePhase } from "../errors";
 import { newContext } from "./context";
 import type { Driver } from "./driver";
 import { fail } from "./failure";

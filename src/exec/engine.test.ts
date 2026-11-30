@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf } from "../errors";
+import { failureOf } from "../domain/errors";
 import { execute } from "./driver-async";
 import { executeSync } from "./driver-sync";
 import { chain, recover, tryChain } from "./util";

@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { enrich, makeCheckout } from "../checkout.fixtures";
 import { compiledOf, pipe } from "../declare/pipe";
+import { failureOf, StepTimeout, UnmatchedCase } from "../domain/errors";
 import type { CompiledNode, FnStep } from "../domain/node";
-import { failureOf, StepTimeout, UnmatchedCase } from "../errors";
-import type { Internal, Sink } from "../runtime";
 import type { Clock, Context, PipeEvent } from "../types";
 import { manualClock } from "./clock";
 import { execute } from "./driver-async";
+import type { Internal, Sink } from "./hooks";
 import { EMPTY_TRAIL } from "./state";
 
 function deferred<T = unknown>() {

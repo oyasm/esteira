@@ -2,20 +2,21 @@
  * resume (0.2): validates a snapshot against the pipe, decodes its values and runs the rest of the run.
  * Completed nodes are skipped as "restored" (by presence in Internal.restored), the case a strategy had
  * chosen and the target of a when in progress are kept (Internal.choices), and the run keeps the runId of
- * the snapshot. Installs runtime.resume when imported.
+ * the snapshot.
  */
-import { type CompiledNode, type CompiledPipe, optionsOf } from "./domain/node";
-import { versionOf } from "./domain/version";
-import { failureOf, markFailure } from "./errors";
+
+import { failureOf, markFailure } from "../domain/errors";
 import {
-	type AnyRunOptions,
-	type Internal,
-	install,
-	need,
-	prepare,
-} from "./runtime";
+	type CompiledNode,
+	type CompiledPipe,
+	optionsOf,
+} from "../domain/node";
+import { versionOf } from "../domain/version";
+import { execute } from "../exec/driver-async";
+import { executeSync } from "../exec/driver-sync";
+import type { AnyRunOptions, Internal, Prepare } from "../exec/hooks";
+import type { SnapshotData, TrailEntry } from "../types";
 import { createCheckpoint, isExcluded, type Seed } from "./snapshot";
-import type { SnapshotData, TrailEntry } from "./types";
 
 export type SnapshotMismatchReason = "shape" | "pipe" | "version" | "path";
 
@@ -219,14 +220,28 @@ export function restorePlan(
 }
 
 /**
- * runtime.resume: validates the snapshot, decodes it and runs the rest with the runId of the snapshot
+ * resume: validates the snapshot, decodes it and runs the rest with the runId of the snapshot
  * (unless options.runId is given). Async pipes reject (never throw); sync pipes throw. extra: more hooks
  * for the run (tests pass a sink here).
  */
-export function resume(
+export type Resume = (
 	pipe: CompiledPipe,
 	snapshot: unknown,
-	options: AnyRunOptions = {},
+	options?: AnyRunOptions,
+	extra?: Internal,
+) => unknown;
+
+/** Builds resume over the prepare of the composition root (the sink and checkpoint factories are not persist's). */
+export function createResume(prepare: Prepare): Resume {
+	return (pipe, snapshot, options = {}, extra) =>
+		resumeWith(prepare, pipe, snapshot, options, extra);
+}
+
+function resumeWith(
+	prepare: Prepare,
+	pipe: CompiledPipe,
+	snapshot: unknown,
+	options: AnyRunOptions,
 	extra?: Internal,
 ): unknown {
 	const go = (): unknown => {
@@ -264,22 +279,15 @@ export function resume(
 		};
 		if (pipe.mode === "sync") {
 			try {
-				return need("executeSync", "resume()")(
-					pipe,
-					data.input,
-					runOptions,
-					internal,
-				);
+				return executeSync(pipe, data.input, runOptions, internal);
 			} catch (error) {
 				return keep(error);
 			}
 		}
-		return need("execute", "resume()")(
-			pipe,
-			data.input,
-			runOptions,
-			internal,
-		).then(undefined, keep);
+		return execute(pipe, data.input, runOptions, internal).then(
+			undefined,
+			keep,
+		);
 	};
 	if (pipe.mode === "sync") return go();
 	try {
@@ -288,5 +296,3 @@ export function resume(
 		return Promise.reject(error);
 	}
 }
-
-install({ resume });

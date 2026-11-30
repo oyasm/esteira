@@ -2,12 +2,13 @@
  * walker(pipe, input): runs a pipe one top-level stage at a time, or up to a given path, and shows the
  * state and the trail in between. Built on the gate hook of the executors and a sink of its own.
  */
-import type { CompiledNode } from "../domain/node";
-import "../events";
+
+import { prepare } from "../compose";
 import { compiledOf } from "../declare/pipe";
+import type { CompiledNode } from "../domain/node";
 import { execute } from "../exec/driver-async";
 import { executeSync } from "../exec/driver-sync";
-import { prepare, type Sink } from "../runtime";
+import type { Sink } from "../exec/hooks";
 import type {
 	AnyPipe,
 	PathsOf,
@@ -138,7 +139,7 @@ export function walker<P extends AnyPipe>(
 	};
 
 	const internal = prepare(compiled, opts);
-	// Importing ../events installs createSink, so prepare() built the sink of the user observers.
+	// prepare() (from the composition root) built the sink of the user observers.
 	const inner: Sink | undefined = internal.sink;
 	internal.sink = {
 		emit(event, values, node) {

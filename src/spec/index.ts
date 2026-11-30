@@ -5,10 +5,8 @@
  * node are paths into the state ("$orders.method") or templates made of them. There is no expression
  * language. toJSON() gives the spec back; what it cannot express becomes an opaque node.
  * A pipe built from JSON has no static types: its entry, state and output are unknown.
- * Installs runtime.fromJSON and runtime.toJSON when imported.
  */
 
-import { install } from "../runtime";
 import { fromJSON } from "./build";
 import { toJSON } from "./serialize";
 
@@ -16,5 +14,3 @@ export { InvalidSpec } from "./errors";
 export { compileTemplate, parsePath } from "./paths";
 export { validateSpec } from "./validate";
 export { fromJSON, toJSON };
-
-install({ fromJSON, toJSON });

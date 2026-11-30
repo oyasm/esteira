@@ -164,8 +164,8 @@ describe("version", () => {
 	test("the modules of part 4 import nothing from node:", async () => {
 		for (const path of [
 			"./version.ts",
-			"../snapshot.ts",
-			"../resume.ts",
+			"../persist/snapshot.ts",
+			"../persist/resume.ts",
 			"../spec/index.ts",
 			"../spec/build.ts",
 			"../spec/serialize.ts",

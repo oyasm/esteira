@@ -2,14 +2,14 @@
  * Snapshots (0.2): the checkpoint hook of a run. After each named step completes, the executor calls the
  * checkpoint, which builds a snapshot (plain data: pipe, version, runId, input, at, state, trail), hands it
  * to options.onSnapshot and returns it, so the executor keeps the last one for failureOf(error).snapshot.
- * The executor serializes the calls and marks what they throw (phase "snapshot"). Installs
- * runtime.createCheckpoint when imported.
+ * The executor serializes the calls and marks what they throw (phase "snapshot").
  */
-import { type CompiledPipe, optionsOf } from "./domain/node";
-import { versionOf } from "./domain/version";
-import { SyncViolation } from "./errors";
-import { type AnyRunOptions, type Checkpoint, install } from "./runtime";
-import type { SnapshotData, TrailEntry } from "./types";
+
+import { SyncViolation } from "../domain/errors";
+import { type CompiledPipe, optionsOf } from "../domain/node";
+import { versionOf } from "../domain/version";
+import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
+import type { SnapshotData, TrailEntry } from "../types";
 
 /** What resume hands to the next run: restored values with their encoded form, so they are not encoded again. */
 export type Seed = ReadonlyMap<
@@ -176,5 +176,3 @@ export function createCheckpoint(
 		);
 	};
 }
-
-install({ createCheckpoint });

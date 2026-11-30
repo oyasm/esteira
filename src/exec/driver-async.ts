@@ -4,9 +4,9 @@
  * the outputs never change during one. Layer: exec.
  */
 import type { CompiledPipe } from "../domain/node";
-import type { AnyRunOptions, Internal } from "../runtime";
 import { saveCheckpoint } from "./checkpoint";
 import type { Driver } from "./driver";
+import type { AnyRunOptions, Internal } from "./hooks";
 import { runParallel } from "./parallel";
 import { withTimeout } from "./policy";
 import { run } from "./run";

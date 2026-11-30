@@ -1,21 +1,11 @@
+import "../compose";
 import { describe, expect, test } from "bun:test";
-import { manualClock } from "../exec/clock";
 import { codec } from "../declare/nodes";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, StepTimeout } from "../errors";
-import {
-	compileTemplate,
-	fromJSON,
-	InvalidSpec,
-	parsePath,
-	toJSON,
-	validateSpec,
-} from "./index";
-import "../resume";
-import "../exec/install";
-import "../snapshot";
+import { failureOf, StepTimeout } from "../domain/errors";
 import type { FnStep } from "../domain/node";
 import { versionOf } from "../domain/version";
+import { manualClock } from "../exec/clock";
 import type {
 	Codec,
 	Context,
@@ -25,6 +15,14 @@ import type {
 	SpecIssue,
 	Template,
 } from "../types";
+import {
+	compileTemplate,
+	fromJSON,
+	InvalidSpec,
+	parsePath,
+	toJSON,
+	validateSpec,
+} from "./index";
 
 const ctx = (parent: unknown) => ({ parent }) as Context<unknown>;
 

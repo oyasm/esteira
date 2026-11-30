@@ -1,13 +1,10 @@
+import "../compose";
 import { describe, expect, test } from "bun:test";
-import { compiledOf } from "./declare/pipe";
-import "./events";
-import "./exec/install";
-import { pipe } from "./declare/pipe";
-import type { CompiledNode } from "./domain/node";
+import { compiledOf, pipe } from "../declare/pipe";
+import type { CompiledNode } from "../domain/node";
+import { recordEvents } from "../testing/record";
+import type { PipeEvent } from "../types";
 import { createSink } from "./events";
-import { runtime } from "./runtime";
-import { recordEvents } from "./testing/record";
-import type { PipeEvent } from "./types";
 
 const runStart: PipeEvent = {
 	type: "run:start",
@@ -45,10 +42,6 @@ describe("createSink", () => {
 	test("returns undefined without observers", () => {
 		expect(createSink(undefined, true)).toBeUndefined();
 		expect(createSink([], true)).toBeUndefined();
-	});
-
-	test("installs createSink in runtime", () => {
-		expect(runtime.createSink).toBe(createSink);
 	});
 
 	test("dispatches every event to every observer in order", () => {

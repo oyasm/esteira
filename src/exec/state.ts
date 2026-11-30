@@ -7,9 +7,9 @@
 import { compileNode } from "../declare/compile";
 import { kindOf } from "../domain/kinds";
 import type { CompiledNode, CompiledPipe } from "../domain/node";
-import type { AnyRunOptions, Internal, Sink } from "../runtime";
 import type { Clock, Context, Mode, TrailEntry } from "../types";
 import { systemClock } from "./clock";
+import type { AnyRunOptions, Internal, Sink } from "./hooks";
 import type { Scope } from "./scope";
 import { newRunId } from "./util";
 

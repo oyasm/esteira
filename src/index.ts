@@ -1,7 +1,6 @@
+export { pipe } from "./compose";
 export { type DeclarationCode, DeclarationError } from "./declare/compile";
 export { codec } from "./declare/nodes";
-export { pipe } from "./declare/pipe";
-export type { Description } from "./domain/node";
 export {
 	type FailureInfo,
 	type FailurePhase,
@@ -9,7 +8,8 @@ export {
 	StepTimeout,
 	SyncViolation,
 	UnmatchedCase,
-} from "./errors";
+} from "./domain/errors";
+export type { Description } from "./domain/node";
 export { systemClock } from "./exec/clock";
 export { toMermaid } from "./observe/mermaid";
 export {
@@ -22,7 +22,10 @@ export {
 	type RunView,
 } from "./observe/monitor";
 export { renderTree } from "./observe/render";
-export { SnapshotMismatch, type SnapshotMismatchReason } from "./resume";
+export {
+	SnapshotMismatch,
+	type SnapshotMismatchReason,
+} from "./persist/resume";
 export { InvalidSpec } from "./spec";
 export type {
 	AnyPipe,
@@ -69,10 +72,3 @@ export type {
 	ValueSpec,
 	WhenSpec,
 } from "./types";
-
-// Installers, added by the coordinator as each part lands (each module installs itself on import):
-import "./exec/install";
-import "./events";
-import "./snapshot";
-import "./resume";
-import "./spec";

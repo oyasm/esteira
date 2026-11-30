@@ -3,12 +3,13 @@
  * the signal is checked between nodes, and anything async that reaches it (a thenable from user code or
  * from the checkpoint, a timeout, an async node) throws SyncViolation. Layer: exec.
  */
+
+import { SyncViolation } from "../domain/errors";
 import type { CompiledPipe } from "../domain/node";
-import { SyncViolation } from "../errors";
-import type { AnyRunOptions, Internal } from "../runtime";
 import { saveCheckpoint } from "./checkpoint";
 import type { Driver } from "./driver";
 import { fail } from "./failure";
+import type { AnyRunOptions, Internal } from "./hooks";
 import { runParallelSync } from "./parallel";
 import { run } from "./run";
 import { noop } from "./util";
