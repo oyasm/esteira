@@ -61,6 +61,8 @@
 		"test:otel": "bun test --cwd packages/otel",
 		"test:http": "bun test --cwd packages/http",
 		"test:ui-model": "bun test --cwd packages/ui-model",
+		"test:editor": "bun test --cwd packages/editor",
+		"editor:dev": "bun packages/editor/app/index.html",
 		"test:bundle": "bun test ./tests/bundle",
 		"test:api": "bun test ./tests/api",
 		"test:golden": "bun test ./tests/golden",

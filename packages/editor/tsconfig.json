@@ -1,0 +1,14 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"paths": {
+			"esteira": ["../../src/index.ts"],
+			"esteira/observe": ["../../src/observe/index.ts"],
+			"esteira/spec": ["../../src/spec/index.ts"],
+			"esteira-ui-model": ["../ui-model/src/index.ts"]
+		}
+	},
+	"include": ["src", "app"],
+	"exclude": ["node_modules", "dist"]
+}
