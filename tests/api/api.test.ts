@@ -11,13 +11,19 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
  * 0.6: esteira/durable, as section 2b planned it: createEngine and the five port types a host implements or
  * reads. Engine, Trigger, Command and Reply stay reachable (ReturnType<typeof createEngine>,
  * Parameters<Transport["request"]>[0]) rather than take a slot.
+ * 0.6: esteira/testing grows from 4 to 9 values (and 7 to 9 types): the in-memory references memoryStore,
+ * memoryEvents and manualScheduler (one per port a host may swap, none of them an option of an existing
+ * helper) and the suites runStoreContract and schedulerContract that check a real store against them. The
+ * plan counted six values (walker, manualClock, deferred, recordEvents, memoryStore, runStoreContract); the
+ * other three follow from the ports having three implementable shapes. Types: ManualScheduler (its due and
+ * fireDue are the point) and ContractApi (the { describe, test, expect } a suite takes).
  */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },
 	"esteira/observe": { values: 3, types: 3 },
 	"esteira/spec": { values: 2, types: 4 },
 	"esteira/durable": { values: 1, types: 5 },
-	"esteira/testing": { values: 4, types: 7 },
+	"esteira/testing": { values: 9, types: 9 },
 };
 
 function render(): string {

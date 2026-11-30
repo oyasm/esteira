@@ -41,14 +41,21 @@ type Transport
 value createEngine
 
 # esteira/testing
+type ContractApi
 type Deferred
 type EventRecorder
 type ManualClock
+type ManualScheduler
 type WalkPause
 type WalkState
 type WalkStep
 type Walker
 value deferred
 value manualClock
+value manualScheduler
+value memoryEvents
+value memoryStore
 value recordEvents
+value runStoreContract
+value schedulerContract
 value walker
