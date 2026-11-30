@@ -4,8 +4,9 @@
  * .pipe(...stages) continues with 12 more; the implementation accepts any number (pipes built from JSON have
  * no limit). Declaring compiles and validates
  * the whole tree at once, so a malformed pipe throws EsteiraError "declaration" where it is declared.
- * pipe.pipe(...stages) continues a pipe: it declares again, with the same name, mode, use cases and options,
- * the raw stages of the pipe followed by the new ones, so the result is the pipe declared flat in one call
+ * pipe.pipe(...stages) continues a pipe: it compiles again, with the same name, mode, use cases and options,
+ * the frozen stage definitions of the pipe followed by the new ones (not the stage objects the user wrote, which
+ * may have changed since), so the result is the pipe declared flat in one call
  * (same version, same spec, interchangeable snapshots), and the pipe it continues is left as it is.
  * There is no module state: createPipeFactory(useCases) builds the factory, and every pipe it declares keeps
  * those use cases next to its compiled tree, so a pipe runs with the use cases of the factory that made it.
@@ -29,7 +30,7 @@ import type {
 	UntypedPipe,
 } from "../types";
 import { compilePipe, declarationError } from "./compile";
-import { DEF, isPlainObject, type PipeDef } from "./nodes";
+import { DEF, isPlainObject, type PipeDef, type StageDef } from "./nodes";
 import { ok, outcomeOf } from "./outcome";
 import { stageOf } from "./stages";
 
@@ -85,8 +86,8 @@ export interface PipeUseCases {
 interface Entry {
 	readonly compiled: CompiledPipe;
 	readonly use: PipeUseCases;
-	/** The stages as given to createPipe (frozen), which .pipe(...) declares again with its own after them. */
-	readonly raw: readonly unknown[];
+	/** The frozen definition the pipe was compiled from, whose stages .pipe(...) compiles again before its own. */
+	readonly def: PipeDef;
 	/** The options the pipe was declared with, which .pipe(...) keeps: its manual version and migrations. */
 	readonly opts: DeclareOptions;
 }
@@ -193,14 +194,17 @@ const proto = {
 	},
 	/** A new pipe: this one's stages, then these; same name, mode, use cases, version and migrations. */
 	pipe(this: object, ...stages: unknown[]): UntypedPipe {
-		const { compiled: c, use, raw, opts } = entryOf(this);
+		const { def, use, opts } = entryOf(this);
 		if (stages.length === 0)
 			throw declarationError(
 				"empty-pipe",
 				".pipe(...) needs at least one stage",
-				{ pipe: c.name },
+				{ pipe: def.name },
 			);
-		return createPipe(c.name, c.mode, [...raw, ...stages], use, opts);
+		const more = stages.map((stage, index) =>
+			stageOf(stage, def.name, def.stages.length + index, def.mode),
+		);
+		return pipeOf(def.name, def.mode, [...def.stages, ...more], use, opts);
 	},
 };
 Object.freeze(proto);
@@ -284,14 +288,28 @@ export function createPipe(
 	options: DeclareOptions = {},
 ): UntypedPipe {
 	checkName(name);
-	const raw = Object.freeze([...stages]);
+	return pipeOf(
+		name,
+		mode,
+		stages.map((stage, index) => stageOf(stage, name, index, mode)),
+		use,
+		options,
+	);
+}
+
+/** Compiles a pipe from its stage definitions, already validated one by one, and builds the pipe object. */
+function pipeOf(
+	name: string,
+	mode: Mode,
+	stages: readonly StageDef[],
+	use: PipeUseCases,
+	options: DeclareOptions,
+): UntypedPipe {
 	const def: PipeDef = Object.freeze({
 		kind: "pipe",
 		name,
 		mode,
-		stages: Object.freeze(
-			raw.map((stage, index) => stageOf(stage, name, index, mode)),
-		),
+		stages: Object.freeze([...stages]),
 	});
 	const compiled = compilePipe(def);
 	applyOptions(compiled, options);
@@ -301,7 +319,7 @@ export function createPipe(
 		[DEF]: { value: def },
 	});
 	Object.freeze(pipe);
-	entries.set(pipe, { compiled, use, raw, opts: options });
+	entries.set(pipe, { compiled, use, def, opts: options });
 	return pipe;
 }
 

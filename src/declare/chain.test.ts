@@ -228,6 +228,48 @@ describe("pipe.pipe(...stages)", () => {
 		expect(outer.toJSON().stages).toHaveLength(3);
 	});
 
+	test("continues the stages as declared: a stage mutated afterwards changes neither pipe", async () => {
+		const first: Record<string, unknown> = {
+			a: (s: { input: number }) => s.input + 1,
+		};
+		const node: Record<string, unknown> = {
+			run: (s: { a: number }) => s.a * 2,
+		};
+		const group = { parallel: { c: (s: { b: number }) => s.b + 1 } };
+		const prefix = loose("mutated")(first, { b: node }, group);
+		first.a = () => 100;
+		node.run = () => 200;
+		group.parallel.c = () => 300;
+		const chained = prefix.pipe({ d: (s: { c: number }) => s.c * 10 });
+		expect(await prefix.run(1)).toEqual({ c: 5 });
+		expect(await chained.run(1)).toBe(50);
+		delete first.a;
+		first.z = () => 0;
+		delete node.run;
+		expect(await prefix.pipe({ d: (s: { c: number }) => s.c }).run(1)).toBe(5);
+		expect(chained.toJSON()).toEqual(
+			loose("mutated")(
+				{ a: () => 0 },
+				{ b: { run: () => 0 } },
+				{ parallel: { c: () => 0 } },
+				{ d: () => 0 },
+			).toJSON(),
+		);
+	});
+
+	test("a pipe mounted after a stage of it was mutated runs as declared", async () => {
+		const node: Record<string, unknown> = {
+			run: (s: { input: number }) => s.input + 1,
+		};
+		const inner = loose("inner")({ a: node });
+		node.run = () => 100;
+		expect(
+			await loose("outer")({
+				x: { pipe: inner, from: (s: { input: number }) => s.input },
+			}).run(1),
+		).toBe(2);
+	});
+
 	test("24 chained stages run, emit events, draw and resume mid-way", async () => {
 		let fail = true;
 		const ran: string[] = [];
