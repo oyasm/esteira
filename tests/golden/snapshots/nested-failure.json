@@ -1,0 +1,41 @@
+{
+	"pipe": "outer",
+	"version": "1:bcf6cf867da51455",
+	"runId": "6d94f66e-1a16-4d7e-896e-ad86651044b7",
+	"input": {
+		"n": 3
+	},
+	"at": "child",
+	"state": {
+		"first": 3,
+		"fast": 4,
+		"slow": 5,
+		"child/double": 8
+	},
+	"trail": [
+		{
+			"path": "first",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "fast",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "slow",
+			"status": "ok",
+			"duration": 6,
+			"attempts": 1
+		},
+		{
+			"path": "child/double",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		}
+	]
+}

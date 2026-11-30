@@ -1,0 +1,145 @@
+/**
+ * Records the golden files: v1 snapshots in snapshots/ and the specs in specs/ are written here once and
+ * committed. Run it only when a NEW golden is wanted (bun tests/golden/generate.ts): regenerating an
+ * existing file would hide a compatibility break instead of catching it.
+ */
+import { failureOf, type PipeSpec } from "../../src/index";
+import { ledger, makeCheckout, nested } from "./pipes";
+
+const dir = new URL("./", import.meta.url);
+const save = (path: string, value: unknown) =>
+	Bun.write(new URL(path, dir), `${JSON.stringify(value, null, "\t")}\n`);
+
+/** Runs until it throws and returns the snapshot the failure carries. */
+async function failedSnapshot(run: Promise<unknown>): Promise<unknown> {
+	try {
+		await run;
+	} catch (error) {
+		const snapshot = failureOf(error)?.snapshot;
+		if (snapshot) return snapshot;
+		throw new Error("failure without snapshot", { cause: error });
+	}
+	throw new Error("expected the run to fail");
+}
+
+/** Runs to the end and keeps the snapshot taken after the step at `at`. */
+async function snapshotBefore(
+	at: string,
+	run: (onSnapshot: (s: { at: string | null }) => void) => Promise<unknown>,
+): Promise<unknown> {
+	let found: unknown;
+	await run((s) => {
+		if (s.at === at) found ??= s;
+	});
+	if (!found) throw new Error(`no snapshot at ${at}`);
+	return found;
+}
+
+const checkout = makeCheckout();
+const checkoutInput = { userId: "u123" };
+
+await save(
+	"snapshots/nested-failure.json",
+	await failedSnapshot(
+		nested({ check: true }).run({ n: 3 }, { onSnapshot: () => {} }),
+	),
+);
+await save(
+	"snapshots/parallel-partial.json",
+	await failedSnapshot(
+		nested({ slow: true }).run({ n: 3 }, { onSnapshot: () => {} }),
+	),
+);
+await save(
+	"snapshots/codec-and-no-snapshot.json",
+	await failedSnapshot(
+		ledger({ entry: true }).run(
+			{ id: "abc", kind: "debit" },
+			{ onSnapshot: () => {} },
+		),
+	),
+);
+await save(
+	"snapshots/checkout-before-payment.json",
+	await snapshotBefore("payment", (onSnapshot) =>
+		checkout.run(checkoutInput, { onSnapshot }),
+	),
+);
+await save(
+	"snapshots/checkout-after-strategy.json",
+	await snapshotBefore("receipt", (onSnapshot) =>
+		checkout.run(checkoutInput, { onSnapshot }),
+	),
+);
+await save(
+	"snapshots/checkout-nested-pay-failure.json",
+	await failedSnapshot(
+		checkout.run(checkoutInput, {
+			onSnapshot: () => {},
+			replace: {
+				"payment:card/capture": () => {
+					throw new Error("capture failed");
+				},
+			},
+		} as never),
+	),
+);
+console.log("snapshots written");
+
+// ---------- specs (what toJSON() gives, written by hand here so a change in toJSON cannot rewrite them) ----------
+
+const checkoutSpec: PipeSpec = {
+	name: "checkout",
+	mode: "async",
+	stages: [
+		{ user: { use: "findUser", from: "$input.userId" } },
+		{
+			parallel: {
+				profile: { pipe: "enrich", from: "$user" },
+				orders: {
+					use: "fetchOrders",
+					from: { userId: "$user.id", limit: 10 },
+				},
+			},
+			concurrency: 2,
+		},
+		{ review: { when: "$profile.flagged", then: { use: "awaitReview" } } },
+		{
+			payment: {
+				strategy: "$orders.method",
+				cases: {
+					pix: { use: "payPix" },
+					card: {
+						pipe: "pay",
+						from: "$orders",
+						retry: { times: 3, delay: 200 },
+						timeout: 2000,
+					},
+				},
+				otherwise: { use: "payManual" },
+			},
+		},
+		{ receipt: { use: "build", codec: "receipt", snapshot: false } },
+		{
+			result: {
+				value: {
+					id: "$receipt.id",
+					user: "$user.id",
+					note: { $literal: "$not-a-path" },
+				},
+			},
+		},
+	],
+};
+const syncSpec: PipeSpec = {
+	name: "doubler",
+	mode: "sync",
+	stages: [
+		{ twice: { use: "double", from: "$input.n" } },
+		{ big: { when: "$input.big", then: { value: "$twice" } } },
+		{ out: { value: { twice: "$twice", big: "$big" } } },
+	],
+};
+await save("specs/checkout.json", checkoutSpec);
+await save("specs/sync-doubler.json", syncSpec);
+console.log("specs written");

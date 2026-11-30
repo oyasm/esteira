@@ -1,0 +1,14 @@
+{
+	"by hand, 5 steps": 0.008,
+	"async pipe, 5 sync steps (fast path)": 0.326,
+	"pipe.sync, 5 steps": 0.192,
+	"async pipe, 5 async steps": 0.386,
+	"5 sync steps + empty observer": 1.253,
+	"5 sync steps + capture: true": 1.405,
+	"5 sync steps + monitor()": 7.028,
+	"5 sync steps + onSnapshot": 1.847,
+	"2 steps with a retry": 2.948,
+	"mixed (parallel+subpipe+strategy+when)": 6.251,
+	"mixed + monitor()": 14.459,
+	"12 sync steps": 1.328
+}

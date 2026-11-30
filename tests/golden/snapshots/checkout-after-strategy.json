@@ -1,0 +1,96 @@
+{
+	"pipe": "checkout",
+	"version": "1:4e466154588cab9f",
+	"runId": "9944cd6a-38ad-4485-a8a9-a59efb31baf9",
+	"input": {
+		"userId": "u123"
+	},
+	"at": "receipt",
+	"state": {
+		"user": {
+			"id": "u123",
+			"tenant": "t"
+		},
+		"profile/raw": {
+			"n": 4,
+			"t": "t"
+		},
+		"orders": {
+			"method": "card",
+			"total": 4
+		},
+		"profile/profile": {
+			"score": 4
+		},
+		"profile": {
+			"score": 4
+		},
+		"review": {
+			"by": "u123"
+		},
+		"payment:card/auth": true,
+		"payment:card/capture": {
+			"ok": true
+		},
+		"payment": {
+			"ok": true
+		}
+	},
+	"trail": [
+		{
+			"path": "user",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "profile/raw",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "orders",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "profile/profile",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "profile",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "review",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "payment:card/auth",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "payment:card/capture",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "payment",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1,
+			"choice": "card"
+		}
+	]
+}

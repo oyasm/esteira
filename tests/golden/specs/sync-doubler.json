@@ -1,0 +1,28 @@
+{
+	"name": "doubler",
+	"mode": "sync",
+	"stages": [
+		{
+			"twice": {
+				"use": "double",
+				"from": "$input.n"
+			}
+		},
+		{
+			"big": {
+				"when": "$input.big",
+				"then": {
+					"value": "$twice"
+				}
+			}
+		},
+		{
+			"out": {
+				"value": {
+					"twice": "$twice",
+					"big": "$big"
+				}
+			}
+		}
+	]
+}

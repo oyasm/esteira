@@ -1,0 +1,76 @@
+{
+	"name": "checkout",
+	"mode": "async",
+	"stages": [
+		{
+			"user": {
+				"use": "findUser",
+				"from": "$input.userId"
+			}
+		},
+		{
+			"parallel": {
+				"profile": {
+					"pipe": "enrich",
+					"from": "$user"
+				},
+				"orders": {
+					"use": "fetchOrders",
+					"from": {
+						"userId": "$user.id",
+						"limit": 10
+					}
+				}
+			},
+			"concurrency": 2
+		},
+		{
+			"review": {
+				"when": "$profile.flagged",
+				"then": {
+					"use": "awaitReview"
+				}
+			}
+		},
+		{
+			"payment": {
+				"strategy": "$orders.method",
+				"cases": {
+					"pix": {
+						"use": "payPix"
+					},
+					"card": {
+						"pipe": "pay",
+						"from": "$orders",
+						"retry": {
+							"times": 3,
+							"delay": 200
+						},
+						"timeout": 2000
+					}
+				},
+				"otherwise": {
+					"use": "payManual"
+				}
+			}
+		},
+		{
+			"receipt": {
+				"use": "build",
+				"codec": "receipt",
+				"snapshot": false
+			}
+		},
+		{
+			"result": {
+				"value": {
+					"id": "$receipt.id",
+					"user": "$user.id",
+					"note": {
+						"$literal": "$not-a-path"
+					}
+				}
+			}
+		}
+	]
+}

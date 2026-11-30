@@ -1,0 +1,120 @@
+/**
+ * The pipes behind the golden files. Snapshots and specs are recorded once by generate.ts and read forever
+ * by golden.test.ts: whatever the engine becomes, these files must keep loading and resuming.
+ *
+ * Every pipe is built by a factory that takes a "faults" object, so the recording run can break a step
+ * and the resuming run can fix it, without changing the structure (and therefore the snapshot version).
+ */
+import { makeCheckout } from "../../src/checkout.fixtures";
+import { codec, pipe, type Registry } from "../../src/index";
+
+export interface Faults {
+	[step: string]: boolean;
+}
+
+export { makeCheckout };
+
+/** A pipe with a codec step, a snapshot:false step, a strategy and a final step that can fail. */
+export function ledger(faults: Faults = {}) {
+	const stamp = codec(
+		(v: Date) => v.toISOString(),
+		(x: string) => new Date(x),
+	);
+	return pipe<{ id: string; kind: "credit" | "debit" }, string>("ledger")(
+		{
+			opened: {
+				run: (s) => new Date(Date.UTC(2026, 0, 2) + s.input.id.length),
+				encode: stamp.encode,
+				decode: stamp.decode,
+			},
+		},
+		{ token: { run: (s) => `tok-${s.input.id}`, snapshot: false } },
+		{
+			side: {
+				strategy: (s) => s.input.kind,
+				cases: {
+					credit: (s) => ({ sign: 1, at: s.opened.getUTCDate() }),
+					debit: (s) => ({ sign: -1, at: s.opened.getUTCDate() }),
+				},
+			},
+		},
+		{
+			entry: (s): string => {
+				if (faults.entry) throw new Error("ledger offline");
+				return `${s.side.sign * s.side.at}:${s.input.id}`;
+			},
+		},
+	);
+}
+
+/** A pipe whose nested pipe fails in its second step, and whose parallel has a slow branch that fails. */
+export function nested(faults: Faults = {}) {
+	const inner = pipe<{ n: number }, number>("inner")(
+		{ double: (s) => s.input.n * 2 },
+		{
+			check: (s) => {
+				if (faults.check) throw new Error("check failed");
+				return s.double + 1;
+			},
+		},
+	);
+	return pipe<{ n: number }, { total: number }>("outer")(
+		{ first: (s) => s.input.n },
+		{
+			parallel: {
+				fast: (s) => s.first + 1,
+				slow: async (s) => {
+					await new Promise<void>((resolve) => setTimeout(resolve, 5));
+					if (faults.slow) throw new Error("slow failed");
+					return s.first + 2;
+				},
+			},
+		},
+		{ child: { pipe: inner, from: (s) => ({ n: s.fast }) } },
+		{ total: (s) => ({ total: s.child + s.slow }) },
+	);
+}
+
+// ---------- JSON specs ----------
+
+export const specRegistry = (() => {
+	const enrich = pipe<{ id: string }, { flagged: boolean }>("enrich")(
+		{ raw: (s) => s.input.id.length },
+		{ profile: (s) => ({ flagged: s.raw > 2 }) },
+	);
+	const pay = pipe<{ method: string }, string>("pay")(
+		{ auth: (s) => `auth:${s.input.method}` },
+		{ capture: (s) => `captured ${s.auth}` },
+	);
+	return {
+		functions: {
+			findUser: (id: string) => ({ id, tenant: "t" }),
+			fetchOrders: (q: { userId: string; limit: number }) => ({
+				method: q.userId === "card" ? "card" : "pix",
+				limit: q.limit,
+			}),
+			awaitReview: () => "reviewed",
+			payPix: () => "paid with pix",
+			payManual: () => "manual",
+			build: (s: { user: { id: string }; payment: string }) => ({
+				id: `r-${s.user.id}`,
+				payment: s.payment,
+				at: new Date(0),
+			}),
+			double: (n: number) => n * 2,
+		},
+		pipes: { enrich, pay },
+		codecs: {
+			receipt: codec(
+				(r: { id: string; payment: string; at: Date }) => ({
+					...r,
+					at: r.at.toISOString(),
+				}),
+				(x: { id: string; payment: string; at: string }) => ({
+					...x,
+					at: new Date(x.at),
+				}),
+			),
+		},
+	} satisfies Registry;
+})();

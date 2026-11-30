@@ -1,0 +1,38 @@
+{
+	"pipe": "ledger",
+	"version": "1:ba0a3a73b67e6fe0",
+	"runId": "8a9cec1d-21b5-4383-947d-9e6e8a772709",
+	"input": {
+		"id": "abc",
+		"kind": "debit"
+	},
+	"at": "entry",
+	"state": {
+		"opened": "2026-01-02T00:00:00.003Z",
+		"side": {
+			"sign": -1,
+			"at": 2
+		}
+	},
+	"trail": [
+		{
+			"path": "opened",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "token",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "side",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1,
+			"choice": "debit"
+		}
+	]
+}

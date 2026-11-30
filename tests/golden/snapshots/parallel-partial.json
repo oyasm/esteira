@@ -1,0 +1,27 @@
+{
+	"pipe": "outer",
+	"version": "1:bcf6cf867da51455",
+	"runId": "7386ff10-636c-43ea-8a18-f39ca8986e87",
+	"input": {
+		"n": 3
+	},
+	"at": "fast",
+	"state": {
+		"first": 3,
+		"fast": 4
+	},
+	"trail": [
+		{
+			"path": "first",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "fast",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		}
+	]
+}

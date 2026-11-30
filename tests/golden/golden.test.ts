@@ -1,0 +1,198 @@
+/**
+ * Golden files: v1 snapshots and JSON specs recorded by generate.ts. Each snapshot must still parse, resume
+ * and give the recorded output with the recorded statuses; each spec must still load, run and serialize
+ * back to itself. A refactor that breaks one of these breaks files that users already stored.
+ */
+import { describe, expect, test } from "bun:test";
+import { readdirSync } from "node:fs";
+import { type NodeStatus, type PipeEvent, pipe } from "../../src/index";
+import { ledger, makeCheckout, nested, specRegistry } from "./pipes";
+
+const read = async (path: string): Promise<unknown> =>
+	JSON.parse(await Bun.file(new URL(path, import.meta.url)).text());
+
+interface ResumableCase {
+	file: string;
+	/** The pipe as it is after the fix: same structure, no fault. */
+	make: () => { resume(snapshot: never, options?: never): Promise<unknown> };
+	output: unknown;
+	/** The final status of every node the resume reported (restored: read from the snapshot; ok: ran again). */
+	statuses: Record<string, NodeStatus>;
+}
+
+const resumable: ResumableCase[] = [
+	{
+		// A failure in the second step of a nested pipe: the first step of the nested pipe is restored.
+		file: "nested-failure",
+		make: () => nested(),
+		output: { total: 14 },
+		statuses: {
+			first: "restored",
+			fast: "restored",
+			slow: "restored",
+			"(fast+slow)": "ok",
+			"child/double": "restored",
+			"child/check": "ok",
+			child: "ok",
+			total: "ok",
+		},
+	},
+	{
+		// A parallel with one branch finished (fast) and the other not (slow): only slow runs again.
+		file: "parallel-partial",
+		make: () => nested(),
+		output: { total: 14 },
+		statuses: {
+			first: "restored",
+			fast: "restored",
+			slow: "ok",
+			"(fast+slow)": "ok",
+			"child/double": "ok",
+			"child/check": "ok",
+			child: "ok",
+			total: "ok",
+		},
+	},
+	{
+		// A codec step (restored through decode) and a snapshot:false step (absent from the snapshot, runs again).
+		file: "codec-and-no-snapshot",
+		make: () => ledger(),
+		output: "-2:abc",
+		statuses: {
+			opened: "restored",
+			token: "ok",
+			side: "restored",
+			entry: "ok",
+		},
+	},
+	{
+		// Taken before the strategy: the unchosen case is skipped, the chosen one runs.
+		file: "checkout-before-payment",
+		make: () => makeCheckout(),
+		output: { id: "u123" },
+		statuses: {
+			user: "restored",
+			profile: "restored",
+			orders: "restored",
+			"(profile+orders)": "ok",
+			review: "restored",
+			"payment:pix": "skipped",
+			"payment:card/auth": "ok",
+			"payment:card/capture": "ok",
+			"payment:card": "ok",
+			payment: "ok",
+			receipt: "ok",
+		},
+	},
+	{
+		// Taken after the strategy chose "card": the choice is restored, not decided again.
+		file: "checkout-after-strategy",
+		make: () => makeCheckout(),
+		output: { id: "u123" },
+		statuses: {
+			user: "restored",
+			profile: "restored",
+			orders: "restored",
+			"(profile+orders)": "ok",
+			review: "restored",
+			payment: "restored",
+			receipt: "ok",
+		},
+	},
+	{
+		// The nested pay pipe failed at capture, after auth: auth is restored inside the chosen case.
+		file: "checkout-nested-pay-failure",
+		make: () => makeCheckout(),
+		output: { id: "u123" },
+		statuses: {
+			user: "restored",
+			profile: "restored",
+			orders: "restored",
+			"(profile+orders)": "ok",
+			review: "restored",
+			"payment:pix": "skipped",
+			"payment:card/auth": "restored",
+			"payment:card/capture": "ok",
+			"payment:card": "ok",
+			payment: "ok",
+			receipt: "ok",
+		},
+	},
+];
+
+describe("snapshots v1", () => {
+	test("every snapshot file has a case, and every case a file", () => {
+		const files = readdirSync(new URL("snapshots/", import.meta.url))
+			.filter((name) => name.endsWith(".json"))
+			.map((name) => name.replace(/\.json$/, ""))
+			.sort();
+		expect(files).toEqual(resumable.map((c) => c.file).sort());
+	});
+
+	for (const golden of resumable) {
+		test(`${golden.file} resumes with the recorded output and statuses`, async () => {
+			const snapshot = await read(`snapshots/${golden.file}.json`);
+			const ended: [string, NodeStatus][] = [];
+			const observer = (event: PipeEvent) => {
+				if (event.type === "node:end") ended.push([event.path, event.status]);
+			};
+			const output = await golden.make().resume(
+				snapshot as never,
+				{
+					observers: [observer],
+				} as never,
+			);
+			expect(output).toEqual(golden.output);
+			expect(Object.fromEntries(ended)).toEqual(golden.statuses);
+		});
+	}
+
+	test("a snapshot with a failed step rejects when the fault is still there", async () => {
+		const snapshot = await read("snapshots/codec-and-no-snapshot.json");
+		await expect(
+			ledger({ entry: true }).resume(snapshot as never),
+		).rejects.toThrow("ledger offline");
+	});
+});
+
+describe("specs", () => {
+	const specs: { file: string; input: unknown; output: unknown }[] = [
+		{
+			file: "checkout",
+			input: { userId: "card" },
+			output: { id: "r-card", user: "card", note: "$not-a-path" },
+		},
+		{
+			file: "sync-doubler",
+			input: { n: 4, big: true },
+			output: { twice: 8, big: 8 },
+		},
+	];
+
+	test("every spec file has a case", () => {
+		const files = readdirSync(new URL("specs/", import.meta.url))
+			.filter((name) => name.endsWith(".json"))
+			.map((name) => name.replace(/\.json$/, ""))
+			.sort();
+		expect(files).toEqual(specs.map((s) => s.file).sort());
+	});
+
+	for (const golden of specs) {
+		test(`${golden.file} loads, runs and serializes back to the same spec`, async () => {
+			const spec = await read(`specs/${golden.file}.json`);
+			const loaded = pipe.fromJSON(spec as never, specRegistry as never);
+			expect(await loaded.run(golden.input as never)).toEqual(golden.output);
+			expect(loaded.toJSON()).toEqual(spec as never);
+		});
+	}
+
+	test("the checkout spec takes the other case of the strategy", async () => {
+		const spec = await read("specs/checkout.json");
+		const loaded = pipe.fromJSON(spec as never, specRegistry as never);
+		expect(await loaded.run({ userId: "pix" } as never)).toEqual({
+			id: "r-pix",
+			user: "pix",
+			note: "$not-a-path",
+		});
+	});
+});

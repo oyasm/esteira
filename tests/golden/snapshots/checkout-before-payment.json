@@ -1,0 +1,70 @@
+{
+	"pipe": "checkout",
+	"version": "1:4e466154588cab9f",
+	"runId": "546e1261-69b4-40bd-8ef4-f3321558ca24",
+	"input": {
+		"userId": "u123"
+	},
+	"at": "payment",
+	"state": {
+		"user": {
+			"id": "u123",
+			"tenant": "t"
+		},
+		"profile/raw": {
+			"n": 4,
+			"t": "t"
+		},
+		"orders": {
+			"method": "card",
+			"total": 4
+		},
+		"profile/profile": {
+			"score": 4
+		},
+		"profile": {
+			"score": 4
+		},
+		"review": {
+			"by": "u123"
+		}
+	},
+	"trail": [
+		{
+			"path": "user",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "profile/raw",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "orders",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "profile/profile",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "profile",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "review",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		}
+	]
+}
