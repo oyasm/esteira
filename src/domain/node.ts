@@ -5,6 +5,7 @@
  */
 import type { Context } from "./context";
 import type { PipeFacts } from "./facts";
+import { kindOf } from "./kinds";
 
 /** How a pipe runs: "async" (run returns a promise) or "sync" (run returns the output). */
 export type Mode = "async" | "sync";
@@ -222,7 +223,5 @@ export function optionsOf(
  * path (a when, a step that runs { pipe, from, undo }).
  */
 export function undoOf(node: CompiledNode): UndoFn | undefined {
-	if (node.kind === "when") return undoOf(node.target);
-	if (node.kind === "step") return node.undo ?? node.target?.undo;
-	return node.kind === "pipe" ? node.undo : undefined;
+	return kindOf(node).undo(node);
 }

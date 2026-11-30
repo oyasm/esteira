@@ -16,4 +16,5 @@ export const waitKind: KindDef<WaitNode> = {
 	describe: () => ({}),
 	structure: () => ({}),
 	entries: (node) => [node],
+	undo: () => undefined,
 };

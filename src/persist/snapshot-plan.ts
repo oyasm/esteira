@@ -49,11 +49,9 @@ export function settledPaths(pipe: CompiledPipe): ReadonlySet<string> {
 	let found = settled.get(pipe);
 	if (!found) {
 		const paths = new Set<string>();
-		for (const node of pipe.byPath.values()) {
-			if (node.kind === "parallel" && node.settle)
-				for (const branch of node.stages) paths.add(branch.path);
-			if (node.kind === "map" && node.settle) paths.add(node.target.path);
-		}
+		for (const node of pipe.byPath.values())
+			if (kindOf(node).structure(node).settle)
+				for (const child of kindOf(node).children(node)) paths.add(child.path);
 		found = paths;
 		settled.set(pipe, found);
 	}

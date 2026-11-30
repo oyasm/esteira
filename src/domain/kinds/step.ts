@@ -24,4 +24,5 @@ export const stepKind: KindDef<StepNode> = {
 		return marks;
 	},
 	entries: (node) => [node],
+	undo: (node) => node.undo ?? node.target?.undo,
 };

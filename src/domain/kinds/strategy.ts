@@ -15,4 +15,5 @@ export const strategyKind: KindDef<StrategyNode> = {
 	describe: (node) => ({ cases: casesOf(node).map((c) => c.name) }),
 	structure: () => ({}),
 	entries: (node) => [node],
+	undo: () => undefined,
 };

@@ -3,7 +3,7 @@
  * describe and version ask a table instead of switching on `kind`. Execution and JSON
  * are not part of it. Layer: domain (types only).
  */
-import type { CompiledNode, Description, NodeFn } from "../node";
+import type { CompiledNode, Description, NodeFn, UndoFn } from "../node";
 
 /** The keys a kind adds to its description beyond name, kind, path, mode and children. */
 export type DescriptionExtras = Pick<Description, "pipe" | "cases" | "policy">;
@@ -28,4 +28,6 @@ export interface KindDef<N extends CompiledNode> {
 	 * branches of a parallel group, the node itself for any other kind.
 	 */
 	entries(node: N): readonly CompiledNode[];
+	/** The compensation of the node, if any: its own undo, or the undo of the target it runs at its path. */
+	undo(node: N): UndoFn | undefined;
 }

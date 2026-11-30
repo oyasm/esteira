@@ -19,7 +19,7 @@ import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
 import { analyze } from "../exec/state";
 import { isThenable } from "../exec/util";
 import type { TrailEntry } from "../types";
-import { atOf, encoderAt, snapshotPlan } from "./snapshot-plan";
+import { atOf, encoderAt, type SnapshotPlan, snapshotPlan } from "./snapshot-plan";
 
 export { excludedPaths, isExcluded, settledPaths } from "./snapshot-plan";
 
@@ -69,45 +69,65 @@ export function buildSnapshot(
 	cache: EncodeCache,
 	version: string = versionOf(pipe),
 ): SnapshotData {
-	const outputs = point.outputs;
 	const plan = snapshotPlan(pipe);
-	const state: Record<string, unknown> = {};
-	for (const [path, raw] of outputs) {
-		// Keys runFrom was given that are not nodes of the pipe, and nodes left out, have no encoder.
-		const encoder = encoderAt(plan, path);
-		if (encoder === undefined) continue;
-		const encode = encoder.encode;
-		let encoded = raw;
-		if (encode) {
-			const cached = cache.get(path);
-			if (cached !== undefined && cached.raw === raw) encoded = cached.encoded;
-			else {
-				encoded = encode(raw);
-				cache.set(path, { raw, encoded });
-			}
-		}
-		if (encoded !== undefined) state[path] = encoded;
-	}
-	for (const path of cache.keys()) if (!outputs.has(path)) cache.delete(path);
-	const trail: TrailEntry[] = [];
-	for (const entry of point.trail)
-		if (!DONE.has(entry.status) || outputs.has(entry.path))
-			trail.push({ ...entry });
 	const snapshot: SnapshotData = {
 		format: SNAPSHOT_FORMAT,
 		pipe: pipe.name,
 		version,
 		runId: point.runId,
 		input: point.input,
-		at: atOf(plan, outputs),
-		state: Object.freeze(state),
-		trail: Object.freeze(trail),
+		at: atOf(plan, point.outputs),
+		state: encodeState(plan, point.outputs, cache),
+		trail: trailOf(point),
 	};
 	return Object.freeze(
 		point.suspended
 			? { ...snapshot, suspended: suspendedOf(point.suspended) }
 			: snapshot,
 	);
+}
+
+/** The encoded form of one output, reusing the cached one while the raw output is the same object. */
+function encodeCached(
+	path: string,
+	raw: unknown,
+	encode: (value: unknown) => unknown,
+	cache: EncodeCache,
+): unknown {
+	const cached = cache.get(path);
+	if (cached !== undefined && cached.raw === raw) return cached.encoded;
+	const encoded = encode(raw);
+	cache.set(path, { raw, encoded });
+	return encoded;
+}
+
+/** snapshot.state: the encoded output of every node in outputs that has an encoder, by path. */
+function encodeState(
+	plan: SnapshotPlan,
+	outputs: ReadonlyMap<string, unknown>,
+	cache: EncodeCache,
+): Readonly<Record<string, unknown>> {
+	const state: Record<string, unknown> = {};
+	for (const [path, raw] of outputs) {
+		// Keys runFrom was given that are not nodes of the pipe, and nodes left out, have no encoder.
+		const encoder = encoderAt(plan, path);
+		if (encoder === undefined) continue;
+		const encoded = encoder.encode
+			? encodeCached(path, raw, encoder.encode, cache)
+			: raw;
+		if (encoded !== undefined) state[path] = encoded;
+	}
+	for (const path of cache.keys()) if (!outputs.has(path)) cache.delete(path);
+	return Object.freeze(state);
+}
+
+/** snapshot.trail: the trail without the done entries of nodes that are not in outputs. */
+function trailOf(point: SnapshotPoint): readonly TrailEntry[] {
+	const trail: TrailEntry[] = [];
+	for (const entry of point.trail)
+		if (!DONE.has(entry.status) || point.outputs.has(entry.path))
+			trail.push({ ...entry });
+	return Object.freeze(trail);
 }
 
 /** The checkpoint of a pipe that has a wait and no onSnapshot: the outputs are recorded, no snapshot is built. */
@@ -142,6 +162,14 @@ export function createCheckpoint(
 	const sync = pipe.mode === "sync";
 	let last: SnapshotData | undefined;
 	let failed = false;
+	const fail = (error: unknown): never => {
+		failed = true;
+		throw error;
+	};
+	const remember = (snapshot: SnapshotData) => {
+		last = snapshot;
+		return snapshot;
+	};
 	return (point) => {
 		// After a failed onSnapshot the run is stopping; a sibling branch still queued gets the last snapshot.
 		if (failed) return last;
@@ -150,30 +178,16 @@ export function createCheckpoint(
 		try {
 			result = onSnapshot(snapshot);
 		} catch (error) {
-			failed = true;
-			throw error;
+			return fail(error);
 		}
-		if (!isThenable(result)) {
-			last = snapshot;
-			return snapshot;
-		}
-		if (sync) {
-			failed = true;
-			Promise.resolve(result).then(undefined, () => {});
-			throw new EsteiraError("sync-violation", {
-				path: point.completed,
-				reason: "promise",
-			});
-		}
-		return Promise.resolve(result).then(
-			() => {
-				last = snapshot;
-				return snapshot;
-			},
-			(error) => {
-				failed = true;
-				throw error;
-			},
-		);
+		if (!isThenable(result)) return remember(snapshot);
+		if (sync) return fail(syncViolation(result, point.completed));
+		return Promise.resolve(result).then(() => remember(snapshot), fail);
 	};
+}
+
+/** The error of an onSnapshot that returned a promise in a sync pipe; the promise is left to settle quietly. */
+function syncViolation(result: unknown, path: string): EsteiraError {
+	Promise.resolve(result).then(undefined, () => {});
+	return new EsteiraError("sync-violation", { path, reason: "promise" });
 }

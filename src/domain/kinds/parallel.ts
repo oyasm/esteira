@@ -18,4 +18,5 @@ export const parallelKind: KindDef<ParallelNode> = {
 	},
 	structure: (node) => (node.settle ? { settle: true } : {}),
 	entries: (node) => node.stages,
+	undo: () => undefined,
 };

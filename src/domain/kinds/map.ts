@@ -24,4 +24,5 @@ export const mapKind: KindDef<MapNode> = {
 	},
 	structure: (node) => (node.settle ? { settle: true } : {}),
 	entries: (node) => [node],
+	undo: () => undefined,
 };

@@ -9,4 +9,5 @@ export const pipeKind: KindDef<PipeNode> = {
 		node.path !== "" && node.pipe !== undefined ? { pipe: node.pipe } : {},
 	structure: () => ({}),
 	entries: (node) => [node],
+	undo: (node) => node.undo,
 };
