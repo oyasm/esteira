@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
-import { EsteiraError } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import { manualClock } from "../exec/clock";
 import { manualScheduler, memoryEvents, memoryStore } from "../testing";
 import { createEngine } from "./engine";
@@ -134,6 +134,64 @@ describe("createEngine", () => {
 			await codeOf(engine.signal({ runId: run.runId, path: "approval" }, {})),
 		).toBe("conflict:status");
 		expect(await codeOf(engine.retry("ghost"))).toBe("conflict:missing");
+	});
+
+	test("a signal whose payload validate refuses rejects with that error and writes nothing", async () => {
+		const refusal = new RangeError("not a decision");
+		const validated: unknown[] = [];
+		const effects: string[] = [];
+		const gate = pipe<string, string>("gate")(
+			{
+				hold: {
+					wait: {
+						validate: (raw) => {
+							validated.push(raw);
+							if (typeof raw !== "string") throw refusal;
+							return raw;
+						},
+					},
+				},
+			},
+			{
+				act: (s) => {
+					effects.push(`act ${s.hold}`);
+					return s.hold;
+				},
+			},
+		);
+		const store = memoryStore();
+		const events = memoryEvents();
+		const engine = createEngine({ pipes: { gate }, store, events });
+		const run = await engine.start("gate", "x", { runId: "g" });
+		const token = run.waits[0]?.token ?? "";
+		const before = await events.read("g");
+		const error = await engine.signal({ token }, 42).catch((e: unknown) => e);
+		expect(error).toBe(refusal);
+		expect(failureOf(error)).toMatchObject({ path: "hold", phase: "signal" });
+		expect(await store.get("g")).toEqual(run);
+		expect(await events.read("g")).toEqual(before);
+		expect(effects).toEqual([]);
+		expect(
+			await engine.handle({
+				type: "signal",
+				runId: "g",
+				path: "hold",
+				payload: 1,
+			}),
+		).toEqual({
+			type: "error",
+			error: {
+				name: "RangeError",
+				message: "not a decision",
+				details: { phase: "signal", path: "hold" },
+			},
+		});
+		expect(await store.get("g")).toEqual(run);
+		const done = await engine.signal({ token }, "go");
+		expect(done).toMatchObject({ status: "ok", output: "go" });
+		// validate ran once per signal: the accepted payload is not validated again by the resume.
+		expect(validated).toEqual([42, 1, "go"]);
+		expect(effects).toEqual(["act go"]);
 	});
 
 	test("a wait deadline becomes a job; a due job cancels the run (compensating it)", async () => {

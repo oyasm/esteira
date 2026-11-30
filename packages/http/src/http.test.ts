@@ -55,7 +55,14 @@ const simple = pipe<number, number>("simple")({ double: (s) => s.input * 2 });
 const approval = pipe<{ id: string }, string>("approval")(
 	{
 		ask: {
-			wait: { validate: (raw) => raw as { ok: boolean } },
+			wait: {
+				validate: (raw) => {
+					// A TypeError, to show a refused signal is 422 whatever its class.
+					if (typeof raw !== "object" || raw === null)
+						throw new TypeError("not an answer");
+					return raw as { ok: boolean };
+				},
+			},
 		},
 	},
 	{ done: (s) => (s.ask.ok ? "yes" : "no") },
@@ -165,6 +172,26 @@ describe("fetchHandler + httpTransport", () => {
 			JSON.stringify({ type: "signal", runId: "c", path: "other", payload: 1 }),
 		);
 		expect(mismatch.status).toBe(422);
+
+		const refused = await post(
+			JSON.stringify({ type: "signal", runId: "c", path: "ask", payload: 1 }),
+		);
+		expect(refused.status).toBe(422);
+		expect(await refused.json()).toMatchObject({
+			type: "error",
+			error: {
+				name: "TypeError",
+				message: "not an answer",
+				details: { phase: "signal", path: "ask" },
+			},
+		});
+		expect(await transport.request({ type: "get", runId: "c" })).toMatchObject({
+			type: "run",
+			run: {
+				status: "suspended",
+				revision: waiting.type === "run" ? waiting.run?.revision : -1,
+			},
+		});
 	});
 
 	test("bad bodies are 400, big ones 413, other routes 404 and 405", async () => {

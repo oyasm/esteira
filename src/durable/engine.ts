@@ -12,6 +12,7 @@ import { versionOf } from "../domain/version";
 import { systemClock } from "../exec/clock";
 import type { AnyPipe, Clock, RunOptions } from "../types";
 import { handleCommand, pipeNamed } from "./handle";
+import { admitSignal } from "./signal";
 import type {
 	EventFilter,
 	EventStore,
@@ -66,9 +67,14 @@ export interface Engine {
 		options?: { runId?: string; idempotencyKey?: string },
 	): Promise<RunRecord>;
 	/**
-	 * Answers a wait of a suspended run (by token, or by runId and path) and resumes it.
+	 * Answers a wait of a suspended run (by token, or by runId and path) and resumes it. The payload goes
+	 * through the validate of the wait before the run is claimed: when validate throws (or rejects), signal
+	 * rejects with that same error (failureOf phase "signal", path of the wait) and nothing is written, so the
+	 * run stays "suspended" at the same revision and can be signaled again (handle() replies an error with
+	 * details { phase: "signal", path }).
 	 * @throws EsteiraError "conflict" (no such run or token, the run is not suspended, or another worker took
-	 * it first) or "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token).
+	 * it first), "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token), or
+	 * what validate threw.
 	 */
 	signal(target: SignalTarget, payload: unknown): Promise<RunRecord>;
 	/**
@@ -193,32 +199,18 @@ export function createEngine(options: EngineOptions): Engine {
 		},
 
 		async signal(target, payload) {
-			const record =
-				"token" in target
-					? await store.findWait(target.token)
-					: await store.get(target.runId);
-			if (!record)
-				throw "token" in target
-					? new EsteiraError("conflict", {
-							reason: "missing",
-							runId: "",
-							token: target.token,
-						})
-					: conflict("missing", target.runId);
-			if (record.status !== "suspended" || !record.snapshot)
-				throw conflict("status", record.runId, record.status);
-			const key = "token" in target ? target.token : target.path;
-			if (!record.waits.some((w) => w.token === key || w.path === key))
-				throw new EsteiraError("snapshot-mismatch", {
-					reason: "signal",
-					path: key,
-				});
+			// Admitted before the claim: a refused payload rejects here and the record is not written.
+			const { record, snapshot, signals } = await admitSignal(
+				store,
+				pipes,
+				target,
+				payload,
+			);
 			const pipe = pipeOf(record.pipe);
-			const snapshot = record.snapshot;
 			// The claimed record keeps its waits, so that the turn schedules deadlines only for new ones.
 			const claimed = await claim(deps, record, { status: "running" });
 			return runTurn(deps, claimed, pipe, (o) =>
-				pipe.resume(snapshot, { ...o, signals: { [key]: payload } }),
+				pipe.resume(snapshot, { ...o, signals }),
 			);
 		},
 

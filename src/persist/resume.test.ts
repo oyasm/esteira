@@ -11,6 +11,7 @@ import { manualClock } from "../exec/clock";
 import type { Sink } from "../exec/hooks";
 import type { PipeEvent, Snapshot, SnapshotData } from "../types";
 import { createResume } from "./resume";
+import { admitAhead, takeAdmitted } from "./signals";
 
 type SnapshotMismatchReason =
 	EsteiraErrorDetails["snapshot-mismatch"]["reason"];
@@ -906,5 +907,44 @@ describe("types", () => {
 		expect(ends).toContain("sub/x restored");
 		expect(ends).toContain("sub/y ok");
 		expect(ends).toContain("sub ok");
+	});
+});
+
+describe("admitted signals", () => {
+	test("signals admitted ahead are not validated again by resume; a refused one marks phase signal", async () => {
+		const validated: unknown[] = [];
+		const flow = pipe<number, number>("ahead")(
+			{
+				w: {
+					wait: {
+						validate: (raw) => {
+							validated.push(raw);
+							if (typeof raw !== "number") throw new RangeError("nan");
+							return raw * 10;
+						},
+					},
+				},
+			},
+			{ after: (s) => s.w + 1 },
+		);
+		const parked = await flow.start(1);
+		if (parked.status !== "suspended") throw new Error("expected suspended");
+		const compiled = compiledOf(flow);
+		const signals = { w: 2 };
+		await admitAhead(compiled, signals, new Map([["w", 2]]));
+		expect(await flow.resume(parked.snapshot, { signals })).toBe(21);
+		expect(validated).toEqual([2]);
+		const bad = { w: "x" };
+		const error = await rejection(
+			(async () => admitAhead(compiled, bad, new Map([["w", "x"]])))(),
+		);
+		expect(error).toBeInstanceOf(RangeError);
+		expect(failureOf(error)).toEqual({
+			pipe: "ahead",
+			path: "w",
+			attempt: 1,
+			phase: "signal",
+		});
+		expect(takeAdmitted(bad)).toBeUndefined();
 	});
 });

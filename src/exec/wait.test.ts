@@ -165,7 +165,7 @@ describe("wait", () => {
 		).toBe(42);
 	});
 
-	test("validate rejecting the payload fails the wait, with failureOf at its path", async () => {
+	test("validate rejecting the payload refuses the signal: nothing runs and the snapshot stays valid", async () => {
 		const { flow, calls } = approvals();
 		const { snapshot } = suspendedOf(
 			await rejection(flow.run({ id: "o3", total: 1 })),
@@ -178,14 +178,130 @@ describe("wait", () => {
 			}),
 		);
 		expect(error).toBeInstanceOf(Boom);
-		expect(failureOf(error)).toMatchObject({
+		expect(failureOf(error)).toEqual({
 			pipe: "approvals",
 			path: "approval",
-			phase: "step",
+			phase: "signal",
 			attempt: 1,
 		});
-		expect(rec.lines()).toContain("end approval error");
+		expect(rec.events).toEqual([]);
 		expect(calls.done).toBe(0);
+		expect(
+			await flow.resume(snapshot as never, {
+				signals: { approval: { approved: true, by: "ana" } },
+			}),
+		).toBe("o3 approved by ana");
+	});
+
+	test("an async validate that rejects refuses the signal with its own error", async () => {
+		const refusal = new Boom("later");
+		const ran: string[] = [];
+		const flow = pipe<number, number>("late")(
+			{
+				w: {
+					wait: { validate: (): Promise<number> => Promise.reject(refusal) },
+				},
+			},
+			{
+				after: (s) => {
+					ran.push("after");
+					return s.w;
+				},
+			},
+		);
+		const { snapshot } = suspendedOf(await rejection(flow.run(1)));
+		const error = await rejection(
+			flow.resume(snapshot as never, { signals: { w: 1 } }),
+		);
+		expect(error).toBe(refusal);
+		expect(failureOf(error)).toMatchObject({ path: "w", phase: "signal" });
+		expect(ran).toEqual([]);
+	});
+
+	test("one refused signal refuses them all: no wait is answered", async () => {
+		const ran: string[] = [];
+		const validated: string[] = [];
+		const flow = pipe<number, string>("both")(
+			{
+				parallel: {
+					legal: {
+						wait: {
+							validate: (raw) => {
+								validated.push("legal");
+								return String(raw);
+							},
+						},
+					},
+					finance: {
+						wait: {
+							validate: (raw) => {
+								validated.push("finance");
+								if (typeof raw !== "number") throw new Boom("not a number");
+								return raw;
+							},
+						},
+					},
+				},
+			},
+			{
+				out: (s) => {
+					ran.push("out");
+					return `${s.legal}:${s.finance}`;
+				},
+			},
+		);
+		const { snapshot } = suspendedOf(await rejection(flow.run(0)));
+		const rec = recorder();
+		const error = await rejection(
+			flow.resume(snapshot as never, {
+				signals: { legal: "ok", finance: "x" },
+				observers: [rec.observer],
+			}),
+		);
+		expect(error).toBeInstanceOf(Boom);
+		expect(failureOf(error)?.path).toBe("finance");
+		expect(validated).toEqual(["legal", "finance"]);
+		expect(rec.events).toEqual([]);
+		expect(ran).toEqual([]);
+		expect(
+			await flow.resume(snapshot as never, {
+				signals: { legal: "ok", finance: 2 },
+			}),
+		).toBe("ok:2");
+	});
+
+	test("in a sync pipe a refused signal throws before anything runs", () => {
+		const ran: string[] = [];
+		const flow = pipe.sync<number, number>("gate")(
+			{
+				w: {
+					wait: {
+						validate: (raw) => {
+							if (typeof raw !== "number") throw new Boom("nan");
+							return raw;
+						},
+					},
+				},
+			},
+			{
+				after: (s) => {
+					ran.push("after");
+					return s.w + 1;
+				},
+			},
+		);
+		const parked = flow.start(1);
+		if (parked.status !== "suspended") throw new Error("expected suspended");
+		let error: unknown;
+		try {
+			flow.resume(parked.snapshot, { signals: { w: "x" } });
+		} catch (e) {
+			error = e;
+		}
+		expect(error).toBeInstanceOf(Boom);
+		expect(failureOf(error)).toMatchObject({ path: "w", phase: "signal" });
+		expect(ran).toEqual([]);
+		expect(flow.resume(parked.snapshot, { signals: { w: 2 } })).toBe(3);
 	});
 
 	test("a signal for a path or token that is not waiting is snapshot-mismatch with reason signal", async () => {

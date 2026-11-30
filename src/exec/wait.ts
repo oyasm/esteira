@@ -1,13 +1,13 @@
 /**
  * The work of a wait. With a signal for its path (resume resolved tokens to paths), its output is the payload,
- * passed through validate when there is one; what validate throws is the error of the wait. Without one, it
+ * already passed through validate by resume (persist/signals.ts), before any step ran. Without one, it
  * records itself in Frame.suspended (the token, data and deadline the snapshot kept when the run resumed and
  * the wait is still pending; else a new token, its data and the deadline from now) and throws a
  * WaitSuspension, so it ends "suspended". Layer: exec.
  */
 import type { WaitNode } from "../domain/node";
 import type { SuspendedWait } from "../domain/snapshot";
-import { callUser, invoke } from "./call";
+import { invoke } from "./call";
 import type { Driver } from "./driver";
 import type { Runners } from "./kinds";
 import type { Scope } from "./scope";
@@ -44,14 +44,7 @@ export function runWait(
 	attempt: number,
 ): Maybe<unknown> {
 	const path = node.path;
-	if (f.signals?.has(path)) {
-		const payload = f.signals.get(path);
-		const validate = node.validate;
-		if (!validate) return payload;
-		return callUser(d, f, node, attempt, "step", scope, () =>
-			validate(payload),
-		);
-	}
+	if (f.signals?.has(path)) return f.signals.get(path);
 	const kept = f.waiting?.get(path);
 	if (kept) return suspend(f, node, kept);
 	if (!node.data) return suspend(f, node, newWait(f, node, undefined));

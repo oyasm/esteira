@@ -263,8 +263,10 @@ export interface Pipe<
 	 * Resumes a run from a snapshot taken by onSnapshot (0.2): the steps it holds are restored, not run again,
 	 * and the run keeps its runId. The pipe must have the same structure as when the snapshot was taken.
 	 * @throws EsteiraError "snapshot-mismatch" for a malformed snapshot, one of another pipe, one taken
-	 * before the structure of the pipe changed, or a signal for nothing waiting (reason "signal"); and whatever
-	 * run throws ("suspended" again when a wait still has no signal).
+	 * before the structure of the pipe changed, or a signal for nothing waiting (reason "signal"); the error of
+	 * the validate of a wait that refuses its payload (failureOf phase "signal", path of the wait), thrown before
+	 * any step runs, with every signal refused and the snapshot still valid; and whatever run throws
+	 * ("suspended" again when a wait still has no signal).
 	 * @example
 	 * try {
 	 *   await checkout.run(input, { onSnapshot: (s) => store.save(s) });
