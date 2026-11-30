@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased (0.9)
+
 ## 0.8.0 (2026-11-30)
 
 The first published version. The sections below it (0.7 and earlier) record the development before publishing: none of them was released.
@@ -27,7 +29,9 @@ The first published version. The sections below it (0.7 and earlier) record the 
 - `esteira-editor` example app: `bun run editor:dev` now runs `app/server.ts` (in-memory engine, `esteira-http` under `/api`, `POST /api/pipes` registers the spec with `pipe.fromJSON` and answers 422 with the issues of an invalid one). The page shows the editor next to the `esteira-dashboard` components over `httpTransport`: Run registers and starts the spec, a wait is approved from the UI and the tree follows live. `app/roundtrip.test.ts` (in `test:editor`) covers it over HTTP, including a refused signal that leaves the run suspended. `.drag-handle` has its style (`cursor: grab`). No change in the core.
 
 
-- `esteira-dashboard`: the components on one `Transport` share one live stream (a single unfiltered `subscribe`, routed by run on the client) and one feed per run (`get`, `history` and `describe` in a single pull per change); a page with the run list and a selected run opened about 6 SSE streams and now opens one, so HTTP/1.1 no longer queues the commands. `RunTree` folds only the new events onto the last tree. Without an `EventStore` in the engine, the tree of a stopped run comes from the trail of the snapshot of its record (it showed every node pending), with a notice; `useRunView` gains `fromSnapshot`. A failed `describe` shows its error (the tree said "Loading..." forever). A signal refused by the `validate` of the wait shows its message on the card of the wait and keeps the form (the core now refuses such a signal and keeps the run suspended). `useRuns` no longer listens again on "Load more".## Unreleased (0.7)
+- `esteira-dashboard`: the components on one `Transport` share one live stream (a single unfiltered `subscribe`, routed by run on the client) and one feed per run (`get`, `history` and `describe` in a single pull per change); a page with the run list and a selected run opened about 6 SSE streams and now opens one, so HTTP/1.1 no longer queues the commands. `RunTree` folds only the new events onto the last tree. Without an `EventStore` in the engine, the tree of a stopped run comes from the trail of the snapshot of its record (it showed every node pending), with a notice; `useRunView` gains `fromSnapshot`. A failed `describe` shows its error (the tree said "Loading..." forever). A signal refused by the `validate` of the wait shows its message on the card of the wait and keeps the form (the core now refuses such a signal and keeps the run suspended). `useRuns` no longer listens again on "Load more".
+
+## Unreleased (0.7)
 
 - New private package `esteira-dashboard` (`packages/dashboard`, script `test:dashboard`; peers `esteira`, `react` and `react-dom` ^19; no other UI library, own CSS with a light and a dark theme): React components that talk only to a `Transport` of `esteira/durable` (`httpTransport` from `esteira-http`, or any adapter over `engine.handle` and `engine.subscribe`). `<RunList transport filters? pageSize? onSelect? />` (filters by pipe and status, paging by cursor, follows runs that start and end), `<RunTree transport runId />` (the description of the pipe plus the events folded by `applyEvent`: the same symbols as `renderTree`, attempts, chosen case, `done/total` of a map, durations, errors and the captured values) and `<RunTimeline transport runId />`, `<RunActions transport runId schemas? approvePayload? rejectPayload? onChange? />` (Approve and Reject send a signal to each wait, with a form made from a JSON Schema of the answer when one is given by wait path, otherwise a JSON textarea; Retry for a failed run; Cancel with a confirmation, which compensates), with the hooks `useRuns`, `useRunRecord` and `useRunView` and `<DashboardStyles />`. The tree and the timeline need an `EventStore` in the engine. `bun run dashboard:dev` serves a standalone app (in-memory engine with three example pipes, `fetchHandler` under `/api`) with `Bun.serve` routes.
 
@@ -37,11 +41,13 @@ The first published version. The sections below it (0.7 and earlier) record the 
 - New private package `esteira-editor` (`packages/editor`, scripts `test:editor` and `editor:dev`; peers `esteira`, `react` and `react-dom` ^19, on `esteira-ui-model`): `<SpecEditor spec manifest onChange />`, a controlled React block editor whose state is the JSON spec. One block per node in a vertical column (use with a function picker and a `from` template, value, when, strategy and parallel with one lane per case or branch, map, wait, inline or registered pipe, undo on the step), an expression builder with a text field read by `parseExpr` (errors show their position) and `$path` suggestions from `scopeAt`, a policy panel (retry, timeout, capture, codec, snapshot), drag and drop to reorder and buttons to insert, remove, wrap in parallel, unwrap and convert to map, all through the operations of the model; renaming a step renames what reads it. The issues of `validateSpecWith` show on the block they point at, and an invalid spec stays editable. Its only output is the spec (`onChange`, copy JSON, download). The example app (`bun run editor:dev`) shows the live JSON and runs the spec with `pipe.fromJSON` over an in-memory registry, printing `renderTree`.
 
 - New private package `esteira-codegen` (`packages/codegen`, script `test:codegen`): `toTypeScript(spec, { imports, typeNames?, exportName?, style? })` gives the TypeScript source that declares the pipe of a JSON spec with `pipe<Entry, Output>(name, { version? })(...)` and node literals: a `use` calls the imported function with its `from` and the ctx, templates and expressions are inline code with the semantics of `fromJSON` (local helpers, nothing new in the core), registered pipes, codecs and retry conditions are imports and inline pipes consts. A spec of more than 12 stages is split in parts of at most 12 mounted in order, with the accumulated state passed from part to part. An equivalence test runs the generated module of every golden and example spec, type-checked by `tsc`, next to `fromJSON`. No change in the core.
+
 ## Unreleased (0.6)
 
 - New private package `esteira-http` (`packages/http`, script `test:http`): `fetchHandler(engine, { basePath?, maxBodyBytes?, heartbeatMs? })` serves an engine with Web APIs only (`POST /commands` answers the `Reply` of `engine.handle`, with the status mapped from the error: 404 missing, 409 revision or status, 422 snapshot-mismatch, 400 invalid input, 413 body too large, 500 otherwise; `GET /events?runId=&pipe=` is an SSE stream with a 15 s heartbeat), and `httpTransport(baseUrl, { fetch?, headers?, backoff? })` is a `Transport` over it (SSE read with `fetch`, reconnecting with backoff). No built-in authentication: the host puts it in front.
 
-- `esteira/testing` gains in-memory references of the durable ports, for tests and development only: `memoryStore()` (RunStore: atomic create over runId and idempotencyKey, compare-and-set update, `findWait` over suspended runs, `list` in creation order with an opaque cursor, copies in and out), `memoryEvents()` (EventStore) and `manualScheduler()` (`due(now)`, `fireDue(engine, now)`). New contract suites `runStoreContract(make, api?)` and `schedulerContract(make, api?)` for anyone implementing a store or scheduler; they take `{ describe, test, expect }` or use the runner's globals. Types `ManualScheduler` and `ContractApi`.- New entry `esteira/durable`: `createEngine({ pipes, store, events?, scheduler?, clock?, capture? })` runs pipes so that they survive the process, over ports the host implements (the library ships no database, queue or timer). Types `RunStore` (`create`, `get`, `update(record, expectedRevision)` as compare-and-set, `findWait`, `list`), `EventStore` (`append`, `read`), `Scheduler` (`schedule`, `cancel`), `Transport` (`request(command)`, `subscribe`) and `RunRecord`; `Trigger`, `Command` and `Reply` are reachable from them. The engine has `start` (with `idempotencyKey`), `signal` (by token or by run and path), `retry`, `cancel` (compensates), `fire(job)` (delivers a due `Scheduler` job; wait deadlines are scheduled as `"deadline"` jobs and cancel the run), `get`, `list`, `history`, `subscribe`, `connect(trigger)` and `handle(command)` (the server side of a `Transport`). Every write is a compare-and-set over the record revision, so engines may share a store: the loser stops without writing. Runs execute with `compensate: false`: a failed run stays `"error"` to be retried or cancelled. Steps run at least once; `${ctx.runId}:${ctx.path}` is their idempotency key. Recorded events carry errors as `{ name, code?, message }` and values only with `capture` (after its `redact`).
+- `esteira/testing` gains in-memory references of the durable ports, for tests and development only: `memoryStore()` (RunStore: atomic create over runId and idempotencyKey, compare-and-set update, `findWait` over suspended runs, `list` in creation order with an opaque cursor, copies in and out), `memoryEvents()` (EventStore) and `manualScheduler()` (`due(now)`, `fireDue(engine, now)`). New contract suites `runStoreContract(make, api?)` and `schedulerContract(make, api?)` for anyone implementing a store or scheduler; they take `{ describe, test, expect }` or use the runner's globals. Types `ManualScheduler` and `ContractApi`.
+- New entry `esteira/durable`: `createEngine({ pipes, store, events?, scheduler?, clock?, capture? })` runs pipes so that they survive the process, over ports the host implements (the library ships no database, queue or timer). Types `RunStore` (`create`, `get`, `update(record, expectedRevision)` as compare-and-set, `findWait`, `list`), `EventStore` (`append`, `read`), `Scheduler` (`schedule`, `cancel`), `Transport` (`request(command)`, `subscribe`) and `RunRecord`; `Trigger`, `Command` and `Reply` are reachable from them. The engine has `start` (with `idempotencyKey`), `signal` (by token or by run and path), `retry`, `cancel` (compensates), `fire(job)` (delivers a due `Scheduler` job; wait deadlines are scheduled as `"deadline"` jobs and cancel the run), `get`, `list`, `history`, `subscribe`, `connect(trigger)` and `handle(command)` (the server side of a `Transport`). Every write is a compare-and-set over the record revision, so engines may share a store: the loser stops without writing. Runs execute with `compensate: false`: a failed run stays `"error"` to be retried or cancelled. Steps run at least once; `${ctx.runId}:${ctx.path}` is their idempotency key. Recorded events carry errors as `{ name, code?, message }` and values only with `capture` (after its `redact`).
 - New `EsteiraError` code `"conflict"` (`details.reason`: `"missing"`, `"revision"` or `"status"`; `details.runId`, `token?`, `status?`), thrown by the durable engine. Code that switches exhaustively over `EsteiraError["code"]` sees the new member.
 
 ## Unreleased (0.5)
@@ -107,6 +113,21 @@ The first published version. The sections below it (0.7 and earlier) record the 
   `"run"`, except for a node read from a spec written with `"then"`, which is written back with `"then"` so that the
   spec round-trips.
 
+## 0.3.0 (unreleased)
+
+- Definition by JSON: `pipe.fromJSON(spec, registry)` with load-time validation (`InvalidSpec` with located
+  `issues`), `$paths` and templates (`$literal`), and `toJSON()` with opaque nodes. A pipe from JSON has no
+  static types.
+
+## 0.2.0 (unreleased)
+
+- Snapshots: `onSnapshot` is awaited after each completed step (at least once; steps with effects must be
+  idempotent), per-step `encode`/`decode`/`codec`, and `snapshot: false`. Snapshots hold values in the clear.
+- `pipe.resume(snapshot)`: skips completed nodes, keeps the chosen strategy case and completed parallel branches.
+  `SnapshotMismatch` when the structure changed; the `version` is a hash of the structure, so a changed function
+  body is not detected.
+- `toMermaid(description, run?)`: the diagram, with status when a run is given.
+
 ## 0.1.0 (unreleased)
 
 ### Declaration and types (part 1)
@@ -158,21 +179,6 @@ The first published version. The sections below it (0.7 and earlier) record the 
 - `esteira/testing`: `walker` (step through a pipe), `manualClock`, `deferred` and `recordEvents`; plain data, no
   matchers, usable from bun:test, vitest and jest. `pipe.runFrom(path, state)` and `run(input, { replace })` are
   typed by path.
-
-## 0.2.0 (unreleased)
-
-- Snapshots: `onSnapshot` is awaited after each completed step (at least once; steps with effects must be
-  idempotent), per-step `encode`/`decode`/`codec`, and `snapshot: false`. Snapshots hold values in the clear.
-- `pipe.resume(snapshot)`: skips completed nodes, keeps the chosen strategy case and completed parallel branches.
-  `SnapshotMismatch` when the structure changed; the `version` is a hash of the structure, so a changed function
-  body is not detected.
-- `toMermaid(description, run?)`: the diagram, with status when a run is given.
-
-## 0.3.0 (unreleased)
-
-- Definition by JSON: `pipe.fromJSON(spec, registry)` with load-time validation (`InvalidSpec` with located
-  `issues`), `$paths` and templates (`$literal`), and `toJSON()` with opaque nodes. A pipe from JSON has no
-  static types.
 
 ## Later
 
