@@ -25,9 +25,11 @@ value renderTree
 value toMermaid
 
 # esteira/spec
+type Expr
 type PipeSpec
 type Registry
 type SpecIssue
+value parseExpr
 value validateSpec
 
 # esteira/testing

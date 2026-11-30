@@ -21,7 +21,7 @@ import {
 	type Walker,
 	whenTargetKey,
 } from "./validate-shared";
-import { checkPath, checkTemplate } from "./validate-template";
+import { checkCondition, checkTemplate } from "./validate-template";
 
 /** Where a node sits: its JSON pointer, its path in the pipe, the steps it can read and its mode. */
 interface Site {
@@ -145,7 +145,7 @@ function checkCases(w: Walker, cases: unknown, site: Site): void {
 }
 
 function checkStrategyNode(w: Walker, node: Shape, site: Site): void {
-	checkPath(
+	checkCondition(
 		w,
 		node.strategy,
 		at(site.pointer, "strategy"),
@@ -211,7 +211,7 @@ function checkWhenPolicy(w: Walker, node: Shape, site: Site): void {
 }
 
 function checkWhenNode(w: Walker, node: Shape, site: Site): void {
-	checkPath(w, node.when, at(site.pointer, "when"), site.path, site.avail);
+	checkCondition(w, node.when, at(site.pointer, "when"), site.path, site.avail);
 	const target = whenTargetKey(node);
 	if (target === "both")
 		w.issue(

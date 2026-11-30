@@ -73,6 +73,7 @@ export interface SpecIssue {
 		| "unknown_codec"
 		| "unknown_retry_when"
 		| "invalid_path"
+		| "invalid_expr"
 		| "unknown_path"
 		| "invalid_policy"
 		| "mode_mismatch"

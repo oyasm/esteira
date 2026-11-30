@@ -1206,7 +1206,6 @@ describe("when in JSON: run, and the deprecated then", () => {
 	});
 });
 
-
 describe("when with policy on the node (JSON)", () => {
 	test("retry on the when node applies to its target and toJSON writes it inside run", async () => {
 		let calls = 0;

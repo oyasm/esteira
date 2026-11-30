@@ -2,6 +2,7 @@
  * The tags that tie a generated function to the spec it came from, so toJSON can write it back.
  * Layer: spec
  */
+import type { Expr } from "../domain/expr";
 import type { Context, InlinePipeSpec, SpecPath, Template } from "../types";
 
 /** What a function generated from a spec stands for (for toJSON). */
@@ -9,8 +10,8 @@ export type Tag =
 	| { kind: "use"; name: string; from?: Template }
 	| { kind: "value"; value: Template }
 	| { kind: "select"; pipe: string | InlinePipeSpec; from?: Template }
-	| { kind: "selector"; path: SpecPath }
-	| { kind: "predicate"; path: SpecPath }
+	| { kind: "selector"; source: SpecPath | Expr }
+	| { kind: "predicate"; source: SpecPath | Expr }
 	| { kind: "codec"; name: string }
 	| { kind: "retryWhen"; name: string };
 

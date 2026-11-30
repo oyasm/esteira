@@ -96,7 +96,7 @@ function strategyOf(node: StrategyNode): NodeSpec {
 	const tag = tags.get(node.selector);
 	if (tag?.kind !== "selector") return opaque(node, "selector");
 	return {
-		strategy: tag.path,
+		strategy: tag.source,
 		cases: Object.fromEntries(
 			Object.entries(node.cases).map(([name, c]) => [name, nodeOf(c)]),
 		),
@@ -109,8 +109,8 @@ function whenOf(node: WhenNode): NodeSpec {
 	if (tag?.kind !== "predicate") return opaque(node, "predicate");
 	const target = nodeOf(node.target);
 	return writtenWithThen.has(node.predicate)
-		? { when: tag.path, then: target }
-		: { when: tag.path, run: target };
+		? { when: tag.source, then: target }
+		: { when: tag.source, run: target };
 }
 
 /**
