@@ -1,0 +1,14 @@
+{
+	"id": "p1003",
+	"cliente": "c-carla",
+	"email": "carla@exemplo.com",
+	"metodo": "cartao",
+	"recusar": true,
+	"itens": [
+		{
+			"sku": "caneca",
+			"qtd": 2,
+			"preco": 45
+		}
+	]
+}

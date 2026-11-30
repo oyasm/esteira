@@ -4,6 +4,7 @@
  * Layer: cli
  */
 import { failureOf } from "@esteira/core";
+import { en, type Messages } from "./i18n/en";
 
 /** JSON that survives what JSON.stringify drops or throws on: errors, bigints, Maps, Sets, cycles. */
 /** pretty: indented (the default) or one line. */
@@ -49,29 +50,47 @@ function details(e: ErrorLike): string | undefined {
 	return Object.keys(rest).length > 0 ? toJSON(rest, false) : undefined;
 }
 
-/** The lines that tell what failed and where. */
-export function formatError(error: unknown, stack = false): string[] {
+/** What failed and where, in parts: the head ("Name: message") and the lines under it. */
+export function errorParts(
+	error: unknown,
+	m: Messages = en,
+): { head: string; lines: string[]; stack?: string } {
 	const e = (error && typeof error === "object" ? error : {}) as ErrorLike;
 	const head =
 		typeof e.message === "string"
 			? `${typeof e.name === "string" ? e.name : "Error"}: ${e.message}`
-			: `thrown: ${toJSON(error, false)}`;
-	const lines = [`✗ ${head}`];
+			: `${m.thrown}: ${toJSON(error, false)}`;
+	const lines: string[] = [];
 	if (isEsteiraError(e)) {
 		const more = details(e);
-		lines.push(`  code: ${String(e.code)}${more ? `  details: ${more}` : ""}`);
+		lines.push(
+			`${m.code}: ${String(e.code)}${more ? `  ${m.details}: ${more}` : ""}`,
+		);
 	}
 	const where = failureOf(error);
 	if (where) {
 		lines.push(
-			`  at: ${where.pipe} › ${where.path === "" ? "(root)" : where.path}  attempt ${where.attempt}  phase ${where.phase}`,
+			`${m.at}: ${where.pipe} › ${where.path === "" ? m.root : where.path}  ${m.attempt} ${where.attempt}  ${m.phase} ${where.phase}`,
 		);
 		for (const failed of where.compensation ?? [])
 			lines.push(
-				`  undo failed: ${failed.path}: ${formatError(failed.error)[0]?.slice(2)}`,
+				`${m.undoFailed}: ${failed.path}: ${errorParts(failed.error, m).head}`,
 			);
 	}
-	if (stack && typeof e.stack === "string") lines.push(e.stack);
+	return typeof e.stack === "string"
+		? { head, lines, stack: e.stack }
+		: { head, lines };
+}
+
+/** The lines that tell what failed and where. */
+export function formatError(
+	error: unknown,
+	stack = false,
+	m: Messages = en,
+): string[] {
+	const parts = errorParts(error, m);
+	const lines = [`✗ ${parts.head}`, ...parts.lines.map((line) => `  ${line}`)];
+	if (stack && parts.stack) lines.push(parts.stack);
 	return lines;
 }
 

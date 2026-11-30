@@ -1,137 +1,43 @@
 /**
- * The command line: parses argv (node:util parseArgs), dispatches to a command and turns what escapes into
- * an exit code: 2 for a mistake in the command line, 1 for an invalid spec or a failed run. Layer: cli
+ * The command line: parses argv (node:util parseArgs, from the command table), finds the language and the
+ * mode, dispatches to a command and turns what escapes into an exit code: 2 for a mistake in the command
+ * line (with "did you mean"), 1 for an invalid spec or a failed run. A bare `esteira` in an interactive
+ * terminal opens the home screen. Layer: cli
  */
 import { parseArgs } from "node:util";
 import * as commands from "./commands";
-import { formatError } from "./format";
+import {
+	accepts,
+	COMMANDS,
+	type Command,
+	FLAGS,
+	isCommand,
+	PARSE_OPTIONS,
+	takers,
+} from "./commands-table";
+import { completion, SHELLS, type Shell } from "./completion";
+import { help } from "./help";
+import { detectLocale, en, LOCALES, type Locale } from "./i18n";
 import { type Io, UsageError } from "./io";
+import { isJSON, loadTarget } from "./load";
+import { resolveMode } from "./mode";
+import { inputFiles, pipeFiles } from "./scan";
+import { Session } from "./session";
+import { suggest } from "./suggest";
+import { banner, painter } from "./ui/theme";
 
-/** The help text. */
-export const USAGE = `esteira: see, run and debug esteira pipes
-
-usage: esteira <command> [options]
-
-  list <module|spec.json>                  the pipes a module exports (or a spec builds)
-  tree <module|spec.json>                  the structure as a text tree (every pipe without --pipe)
-  mermaid <module|spec.json>               the Mermaid diagram: the code, or --out, --link, --open
-  run <module|spec.json>                   runs a pipe and draws how it went
-  resume <module|spec.json> --snapshot f   resumes a snapshot and draws how it went
-  snapshot <file> [module|spec.json]       what a snapshot holds; its tree when the pipe is given
-  validate <spec.json>                     every issue of a JSON spec
-  json <module|spec.json>                  the JSON spec of a pipe (pipe.toJSON), naming registered functions
-
-choosing the pipe
-  --pipe <name>          export name or pipe name (needed when a module exports several)
-  --registry <module>    for a spec.json: the module that exports its registry; without it a spec can be
-                         drawn (functions are stubs) but not run, and names are not checked
-
-drawing (mermaid, run, resume, snapshot)
-  --mermaid              print the Mermaid code (run, resume and snapshot paint the status of each node)
-  --link                 print a mermaid.live link (the diagram travels in the URL fragment)
-  --open                 write an HTML page to the temp dir and open it in the browser
-  --out <file>           write the diagram: .html (page), .md (fenced) or the plain code
-
-running (run, resume)
-  --input <json|@file>   the input of the run (run)
-  --parent <json|@file>  the parent state, for a pipe that declares one
-  --run-id <id>          the run id (run; default cli-<time>)
-  --watch                redraw the tree live while it runs (terminal only)
-  --events               print every event as a JSON line
-  --capture              put inputs and outputs in the events (with --events)
-  --save <file>          write the last snapshot (failed or suspended runs resume from it)
-  --no-output            do not print the output of a run that finished
-  --stack                print the stack of the error
-  --snapshot <file>      the snapshot to resume (resume)
-  --rerun <path>         run this path again although the snapshot holds it (repeatable)
-  --signal <path=json>   answer a wait, by path or token; path=@file reads a file (repeatable)
-
-snapshot
-  --state                print the state the snapshot holds
-
-json
-  --registry <module>    the registry whose functions, codecs and retry conditions are written by name
-                         (default: the registry export of the module, when it has one)
-  --out <file>           write the spec to a file
-  --strict               exit 1 when a node is left opaque (a spec pipe.fromJSON refuses)
-
-The module is imported, so its top-level code runs; export the pipes and keep side effects out of it.
-Exit codes: 0 ok (a suspended run too), 1 a failed run or an invalid spec, 2 a mistake in the command line.
-`;
-
-const options = {
-	pipe: { type: "string" },
-	registry: { type: "string" },
-	mermaid: { type: "boolean" },
-	link: { type: "boolean" },
-	open: { type: "boolean" },
-	out: { type: "string", short: "o" },
-	input: { type: "string", short: "i" },
-	parent: { type: "string" },
-	"run-id": { type: "string" },
-	watch: { type: "boolean", short: "w" },
-	events: { type: "boolean" },
-	capture: { type: "boolean" },
-	save: { type: "string" },
-	"no-output": { type: "boolean" },
-	stack: { type: "boolean" },
-	snapshot: { type: "string" },
-	rerun: { type: "string", multiple: true },
-	signal: { type: "string", multiple: true },
-	state: { type: "boolean" },
-	strict: { type: "boolean" },
-	help: { type: "boolean", short: "h" },
-} as const;
+/** The help text (English, plain). */
+export const USAGE: string = help(en, painter(0));
 
 type Values = ReturnType<typeof parse>["values"];
 
 const parse = (args: string[]) =>
-	parseArgs({ args, options, allowPositionals: true, strict: true });
-
-/** The flags each command accepts, besides --help. */
-const ACCEPTS: Record<string, readonly (keyof typeof options)[]> = {
-	list: ["registry"],
-	tree: ["pipe", "registry"],
-	mermaid: ["pipe", "registry", "mermaid", "link", "open", "out"],
-	run: [
-		"pipe",
-		"registry",
-		"mermaid",
-		"link",
-		"open",
-		"out",
-		"input",
-		"parent",
-		"run-id",
-		"watch",
-		"events",
-		"capture",
-		"save",
-		"no-output",
-		"stack",
-	],
-	resume: [
-		"pipe",
-		"registry",
-		"mermaid",
-		"link",
-		"open",
-		"out",
-		"parent",
-		"watch",
-		"events",
-		"capture",
-		"save",
-		"no-output",
-		"stack",
-		"snapshot",
-		"rerun",
-		"signal",
-	],
-	snapshot: ["pipe", "registry", "mermaid", "link", "open", "out", "state"],
-	validate: ["registry"],
-	json: ["pipe", "registry", "out", "strict"],
-};
+	parseArgs({
+		args,
+		options: PARSE_OPTIONS,
+		allowPositionals: true,
+		strict: true,
+	});
 
 function positionals(
 	command: string,
@@ -139,12 +45,15 @@ function positionals(
 	min: number,
 	max: number,
 ): string[] {
-	if (given.length < min || given.length > max) {
-		const what = min === max ? `${min}` : `${min} to ${max}`;
-		throw new UsageError(
-			`${command} takes ${what} argument${max === 1 ? "" : "s"}, got ${given.length}`,
+	if (given.length < min || given.length > max)
+		throw new UsageError((m) =>
+			m.takesArgs(
+				command,
+				min === max ? `${min}` : m.argRange(min, max),
+				max,
+				given.length,
+			),
 		);
-	}
 	return given;
 }
 
@@ -153,30 +62,43 @@ function draw(v: Values) {
 }
 
 async function dispatch(
-	io: Io,
+	s: Session,
 	command: string,
 	rest: string[],
 	v: Values,
 ): Promise<number> {
-	const accepted = ACCEPTS[command];
-	if (!accepted) throw new UsageError(`unknown command "${command}"`);
+	if (!isCommand(command))
+		throw new UsageError(
+			(m) => m.unknownCommand(command),
+			suggest(command, Object.keys(COMMANDS)),
+		);
 	for (const key of Object.keys(v))
-		if (key !== "help" && !accepted.includes(key as keyof typeof options))
-			throw new UsageError(`${command} does not take --${key}`);
+		if (!accepts(command, key)) {
+			const others = takers(key).join(", ");
+			throw new UsageError((m) =>
+				others
+					? `${m.doesNotTake(command, key)} (${m.takenBy(others)})`
+					: m.doesNotTake(command, key),
+			);
+		}
+	if (v.help) {
+		s.io.out(help(s.m, s.paint, { command, columns: s.columns }));
+		return 0;
+	}
 
 	switch (command) {
 		case "list": {
 			const [target] = positionals(command, rest, 1, 1) as [string];
-			return commands.list(io, { target, registry: v.registry });
+			return commands.list(s, { target, registry: v.registry });
 		}
 		case "tree": {
 			const [target] = positionals(command, rest, 1, 1) as [string];
-			return commands.tree(io, { target, registry: v.registry, pipe: v.pipe });
+			return commands.tree(s, { target, registry: v.registry, pipe: v.pipe });
 		}
 		case "mermaid": {
 			const [target] = positionals(command, rest, 1, 1) as [string];
 			return commands.mermaid(
-				io,
+				s,
 				{ target, registry: v.registry, pipe: v.pipe },
 				draw(v),
 			);
@@ -201,8 +123,8 @@ async function dispatch(
 			};
 			const source = { target, registry: v.registry, pipe: v.pipe };
 			return command === "run"
-				? commands.run(io, source, flags)
-				: commands.resume(io, source, flags);
+				? commands.run(s, source, flags)
+				: commands.resume(s, source, flags);
 		}
 		case "snapshot": {
 			const [file, target] = positionals(command, rest, 1, 2) as [
@@ -210,7 +132,7 @@ async function dispatch(
 				string | undefined,
 			];
 			return commands.inspect(
-				io,
+				s,
 				file,
 				{ target, registry: v.registry, pipe: v.pipe },
 				{ ...draw(v), state: v.state },
@@ -219,14 +141,24 @@ async function dispatch(
 		case "json": {
 			const [target] = positionals(command, rest, 1, 1) as [string];
 			return commands.json(
-				io,
+				s,
 				{ target, registry: v.registry, pipe: v.pipe },
 				{ out: v.out, strict: v.strict },
 			);
 		}
+		case "completion": {
+			const [shell] = positionals(command, rest, 1, 1) as [string];
+			if (!SHELLS.includes(shell as Shell))
+				throw new UsageError(
+					(m) => m.completionShell(shell),
+					suggest(shell, SHELLS),
+				);
+			s.io.raw(completion(shell as Shell, s.m));
+			return 0;
+		}
 		default: {
 			const [file] = positionals(command, rest, 1, 1) as [string];
-			return commands.validate(io, file, v.registry);
+			return commands.validate(s, file, v.registry);
 		}
 	}
 }
@@ -250,37 +182,238 @@ const invalidSpec = (e: unknown): SpecIssueLike[] | undefined => {
 		: undefined;
 };
 
+/** The flags read before parsing, so a mistake in the command line is told in the right language. */
+function early(argv: readonly string[]): {
+	lang?: string;
+	plain: boolean;
+	json: boolean;
+} {
+	let lang: string | undefined;
+	argv.forEach((arg, i) => {
+		if (arg === "--lang") lang = argv[i + 1];
+		else if (arg.startsWith("--lang=")) lang = arg.slice(7);
+	});
+	return {
+		lang,
+		plain: argv.includes("--plain"),
+		json: argv.includes("--json"),
+	};
+}
+
+/** A parseArgs error in the CLI's words: the unknown flag, with the closest one. */
+function parseError(error: { code?: string; message: string }): UsageError {
+	const flag = /'(-{1,2}[^']+)'/.exec(error.message)?.[1];
+	if (error.code === "ERR_PARSE_ARGS_UNKNOWN_OPTION" && flag) {
+		const near = suggest(flag.replace(/^-+/, ""), Object.keys(FLAGS));
+		return new UsageError(
+			(m) => m.unknownFlag(flag),
+			near ? `--${near}` : undefined,
+		);
+	}
+	return new UsageError(() => error.message);
+}
+
+/** The session of a command line: the language and the mode, from the flags and the Io. */
+function session(
+	io: Io,
+	flags: { lang?: string; plain?: boolean; json?: boolean; events?: boolean },
+): Session {
+	const locale: Locale = detectLocale(flags.lang, io.env ?? {}, io.locale);
+	const { mode, level } = resolveMode(io, flags);
+	return new Session(io, locale, mode, level, flags.json === true);
+}
+
 /** Runs the command line (argv without the runtime and the script) and resolves the exit code. */
 export async function cli(argv: readonly string[], io: Io): Promise<number> {
+	let s = session(io, early(argv));
 	try {
-		const { values, positionals: given } = parse([...argv]);
+		let parsed: ReturnType<typeof parse>;
+		try {
+			parsed = parse([...argv]);
+		} catch (error) {
+			const e = error as { code?: string; message: string };
+			throw e?.code?.startsWith?.("ERR_PARSE_ARGS") ? parseError(e) : error;
+		}
+		const { values, positionals: given } = parsed;
+		const lang = values.lang;
+		if (lang !== undefined && !/^(en|pt)([_.@-]|$)/i.test(lang))
+			throw new UsageError((m) => m.badLang(lang), suggest(lang, LOCALES));
+		s = session(io, values);
 		const [command, ...rest] = given;
+		if (command === "__complete") return await complete(s, rest);
 		if (!command || command === "help") {
-			io.out(USAGE);
+			if (!command && !values.help && s.mode === "rich") return await home(s);
+			io.out(s.classic ? USAGE : help(s.m, s.paint, { columns: s.columns }));
 			return command || values.help ? 0 : 2;
 		}
-		if (values.help) {
-			io.out(USAGE);
-			return 0;
-		}
-		return await dispatch(io, command, rest, values);
+		return await dispatch(s, command, rest, values);
 	} catch (error) {
-		if (
-			error instanceof UsageError ||
-			(error as { code?: string })?.code?.startsWith?.("ERR_PARSE_ARGS")
-		) {
-			io.err(`esteira: ${(error as Error).message}`);
-			io.err("run esteira --help for the commands and options");
-			return 2;
+		return report(s, error);
+	}
+}
+
+/** Prints what escaped a command and gives its exit code. */
+function report(s: Session, error: unknown): number {
+	const { io, m, paint: p } = s;
+	const plain = s.mode === "plain";
+	if (error instanceof UsageError) {
+		io.err(
+			plain
+				? `esteira: ${error.say(m)}`
+				: `${p.bold(p.tone("error", "✗ esteira:"))} ${error.say(m)}`,
+		);
+		if (error.suggestion) {
+			const what = `"${error.suggestion}"`;
+			io.err(
+				plain
+					? `  ${m.didYouMean(what)}`
+					: `  ${p.tone("info", "➜")} ${m.didYouMean(p.bold(p.tone("ok", what)))}`,
+			);
 		}
-		const issues = invalidSpec(error);
-		if (issues) {
-			io.err("esteira: invalid spec");
-			for (const issue of issues)
-				io.err(`  ✗ ${issue.pointer || "/"}  ${issue.code}  ${issue.message}`);
-			return 1;
-		}
-		for (const line of formatError(error, true)) io.err(line);
+		if (error.hint && !plain)
+			io.err(`  ${p.tone("info", `${m.hint}:`)} ${m.hints[error.hint]}`);
+		io.err(plain ? m.seeHelp : p.dim(m.seeHelp));
+		return 2;
+	}
+	const issues = invalidSpec(error);
+	if (issues) {
+		io.err(
+			plain
+				? `esteira: ${m.invalidSpec}`
+				: p.bold(p.tone("error", `✗ esteira: ${m.invalidSpec}`)),
+		);
+		for (const issue of issues)
+			io.err(
+				plain
+					? `  ✗ ${issue.pointer || "/"}  ${issue.code}  ${issue.message}`
+					: `  ${p.tone("error", "✗")} ${p.bold(issue.pointer || "/")}  ${p.tone("warn", issue.code)}  ${issue.message}`,
+			);
 		return 1;
 	}
+	for (const line of s.error(error, true)) io.err(line);
+	return 1;
+}
+
+/** The hidden completer of the shell scripts: "pipes <target>" prints the pipe names, one per line. */
+async function complete(s: Session, rest: string[]): Promise<number> {
+	const [what, target] = rest;
+	if (what !== "pipes" || !target) return 0;
+	try {
+		const loaded = await loadTarget(s.io.cwd, target);
+		for (const key of loaded.pipes.keys()) s.io.out(key);
+	} catch {
+		// nothing to complete
+	}
+	return 0;
+}
+
+const shellQuote = (text: string) =>
+	/^[\w./@:=-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
+
+/** The home screen of a bare `esteira`: the banner, then a module, a pipe and what to do with it. */
+async function home(s: Session): Promise<number> {
+	const { io, m, paint: p } = s;
+	const ui = await s.rich();
+	if (!ui) return 2;
+	io.out(`${banner(p, m.tagline).join("\n")}\n`);
+	const files = await pipeFiles(io.cwd);
+	if (files.length === 0) {
+		// Nothing here looks like it holds pipes: ask for a path instead of giving up.
+		io.out(p.dim(m.noTargets));
+		const typed = await ui.prompt(m.typeTarget, {
+			text: true,
+			allowEmpty: true,
+		});
+		if (typed === undefined || typed.empty) return 0;
+		files.push(String(typed.value));
+	}
+	const choices = files.map((f) => ({
+		value: f,
+		label: f,
+		hint: isJSON(f) ? "spec" : undefined,
+	}));
+	let target: string | undefined;
+	let loaded: Awaited<ReturnType<typeof loadTarget>> | undefined;
+	// A file that looked like it holds pipes but exports none (or fails to load): say so, drop it, ask again.
+	for (;;) {
+		if (choices.length === 0) {
+			io.out(p.dim(m.noTargets));
+			return 0;
+		}
+		target = await ui.select(m.pickTarget, choices);
+		if (target === undefined) return 0;
+		const picked = target;
+		try {
+			loaded = await loadTarget(io.cwd, picked);
+		} catch (error) {
+			for (const line of s.error(error)) io.err(line);
+			loaded = undefined;
+		}
+		if (loaded && loaded.pipes.size > 0) break;
+		if (loaded) io.out(p.tone("warn", `  ${m.exportsNoPipe(picked)}`));
+		choices.splice(
+			choices.findIndex((c) => c.value === picked),
+			1,
+		);
+	}
+	const pipe = await commands.choosePipe(s, loaded, undefined, target);
+	const key = [...loaded.pipes].find(([, v]) => v === pipe)?.[0] ?? pipe.name;
+	const actions: Command[] = loaded.stubbed
+		? ["tree", "mermaid", "json"]
+		: ["run", "tree", "mermaid", "json"];
+	const action = await ui.select(
+		m.pickAction,
+		actions.map((a) => ({ value: a, label: a, hint: m.actions[a] })),
+	);
+	if (action === undefined) return 0;
+	const argv = [action, target, "--pipe", key];
+	if (action === "mermaid") argv.push("--open");
+	if (action === "run") {
+		// The JSON files next to the module are offered as inputs (@file); or type JSON, or @file, by hand.
+		// Only the files that belong to this pipe (a folder or a name with its name), when there are any.
+		const all = await inputFiles(io.cwd, target);
+		const name = key.toLowerCase();
+		const parts = (f: string) => f.toLowerCase().split("/");
+		const inFolder = all.filter((f) => parts(f).slice(0, -1).includes(name));
+		const mine =
+			inFolder.length > 0
+				? inFolder
+				: all.filter((f) => (parts(f).at(-1) ?? "").startsWith(name));
+		const files = mine.length > 0 ? mine : all;
+		let input: string | undefined;
+		if (files.length > 0) {
+			const TYPE = "<type>";
+			const picked = await ui.select(m.inputFor(key), [
+				...files.map((f) => ({ value: f, label: f })),
+				{ value: TYPE, label: m.typeInput },
+			]);
+			if (picked === undefined) return 0;
+			if (picked !== TYPE) input = `@${picked}`;
+		}
+		if (input === undefined) {
+			const typed = await ui.prompt(m.inputFor(key), {
+				allowEmpty: true,
+				text: true,
+				check: (value) => {
+					const text = String(value).trim();
+					if (text.startsWith("@")) return undefined;
+					try {
+						JSON.parse(text);
+						return undefined;
+					} catch (error) {
+						return (error as Error).message;
+					}
+				},
+			});
+			if (typed === undefined) return 0;
+			if (!typed.empty) input = String(typed.value).trim();
+		}
+		if (input !== undefined) argv.push("--input", input);
+	}
+	io.out(p.dim(`${m.runs}: esteira ${argv.map(shellQuote).join(" ")}`));
+	const values: Values = { pipe: key };
+	if (action === "mermaid") values.open = true;
+	const at = argv.indexOf("--input");
+	if (at > 0) values.input = argv[at + 1];
+	return dispatch(s, action, [target], values);
 }

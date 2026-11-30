@@ -1,0 +1,18 @@
+{
+	"id": "p1002",
+	"cliente": "c-bruno",
+	"metodo": "cartao",
+	"instavel": true,
+	"itens": [
+		{
+			"sku": "moletom",
+			"qtd": 1,
+			"preco": 189.9
+		},
+		{
+			"sku": "adesivo",
+			"qtd": 10,
+			"preco": 3.5
+		}
+	]
+}

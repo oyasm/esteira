@@ -91,6 +91,7 @@
 		"test:editor": "bun test --cwd packages/editor",
 		"test:cli": "bun test --cwd packages/cli",
 		"esteira": "bun packages/cli/src/main.ts",
+		"demo": "cd examples/demo && bun ../../packages/cli/src/main.ts",
 		"build:packages": "bun run build && bun scripts/build-package.ts",
 		"pack:check:packages": "bun scripts/pack-check-packages.ts",
 		"smoke:packages": "bun scripts/tarball-smoke-packages.ts",

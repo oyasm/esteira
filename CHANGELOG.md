@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `@esteira/cli` talks in color and interactively in a terminal, and speaks English or Portuguese.
+  - **Modes.** Output piped, in CI, with `NO_COLOR`, `--plain`, `--json` or `--events` is plain text as before. In a terminal, trees, errors, help and JSON are colored; boxed errors carry a hint. In an interactive terminal, `run` and `resume` draw the run live (spinners, a progress bar on maps, elapsed time, a summary box, Ctrl+C aborts). A missing `--pipe` is picked from a list, a suspended run asks for the payload of each wait and resumes in the same session, and a bare `esteira` opens a home screen (module, pipe, action).
+  - **Language.** English or Portuguese, from `--lang`, `ESTEIRA_LANG`, `LC_ALL`/`LC_MESSAGES`/`LANG` or the system locale. JSON, events, Mermaid and command and flag names stay as they are.
+  - **New.** "Did you mean" for commands, flags and pipes; `esteira completion zsh|bash|fish`; `--json` on `list`, `tree`, `run`, `resume`, `snapshot` and `validate` (one JSON document on stdout).
+  - **Dependencies.** `@esteira/cli` now depends on `ink` and `react`, which load only for the interactive screens. `Io` gains optional `env`, `locale`, `stdin`, `stdout`, `stderr` and `columns`; an `Io` without them (tests, scripts) keeps the plain English output.
+
 ## 0.8.0 (2026-11-30)
 
 The first published version. The sections below it (0.7 and earlier) record the development before publishing: none of them was released.

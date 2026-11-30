@@ -1,0 +1,18 @@
+{
+	"id": "p1001",
+	"cliente": "c-ana",
+	"email": "ana@exemplo.com",
+	"metodo": "pix",
+	"itens": [
+		{
+			"sku": "camiseta",
+			"qtd": 2,
+			"preco": 79.9
+		},
+		{
+			"sku": "caneca",
+			"qtd": 1,
+			"preco": 45
+		}
+	]
+}

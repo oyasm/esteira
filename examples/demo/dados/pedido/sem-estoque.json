@@ -1,0 +1,12 @@
+{
+	"id": "p1004",
+	"cliente": "c-ana",
+	"metodo": "boleto",
+	"itens": [
+		{
+			"sku": "moletom",
+			"qtd": 10,
+			"preco": 189.9
+		}
+	]
+}

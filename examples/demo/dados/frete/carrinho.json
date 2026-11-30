@@ -1,0 +1,14 @@
+{
+	"itens": [
+		{
+			"sku": "camiseta",
+			"qtd": 3,
+			"preco": 79.9
+		},
+		{
+			"sku": "caneca",
+			"qtd": 2,
+			"preco": 45
+		}
+	]
+}

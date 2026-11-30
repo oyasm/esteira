@@ -1,8 +1,10 @@
 /**
- * The commands. Each one gets parsed options and an Io, prints, and resolves its exit code: 0 ok (a
- * suspended run included), 1 a failed run or an invalid spec. Mistakes in the command line throw
- * UsageError (exit 2, printed by cli.ts). Layer: cli
+ * The commands. Each one gets a Session (the Io, the language, the mode) and parsed options, prints, and
+ * resolves its exit code: 0 ok (a suspended run included), 1 a failed run or an invalid spec. Mistakes in the
+ * command line throw UsageError (exit 2, printed by cli.ts). In an interactive terminal a missing --pipe is
+ * picked from a list, a run is drawn live and a wait is answered at a prompt. Layer: cli
  */
+import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import {
 	monitor,
@@ -12,9 +14,10 @@ import {
 } from "@esteira/core/observe";
 import { validateSpec } from "@esteira/core/spec";
 import { type DrawOptions, emitDiagram } from "./draw";
-import { formatError, formatWait, toJSON } from "./format";
-import { type Io, UsageError } from "./io";
+import { formatWait, toJSON } from "./format";
+import { UsageError } from "./io";
 import {
+	type Loaded,
 	type LoadedPipe,
 	loadRegistry,
 	loadTarget,
@@ -26,6 +29,7 @@ import {
 	selectPipe,
 	stubRegistry,
 } from "./load";
+import { countStatuses, type Session, summaryLine } from "./session";
 import { snapshotStatus, snapshotView } from "./view";
 
 /** Where the pipes come from: a module or a spec, and the registry of a spec. */
@@ -37,47 +41,103 @@ export interface Source {
 
 const countStages = (pipe: LoadedPipe) => pipe.describe().children.length;
 
+/** The pipe a command works on: --pipe, the only one, or (in an interactive terminal) the one picked. */
+export async function choosePipe(
+	s: Session,
+	loaded: Loaded,
+	name: string | undefined,
+	target: string,
+): Promise<LoadedPipe> {
+	const rich =
+		name === undefined && loaded.pipes.size > 1 ? s.rich() : undefined;
+	if (!rich) return selectPipe(loaded, name, target);
+	const picked = await (await rich).select(
+		s.m.pickPipe,
+		[...loaded.pipes].map(([key, p]) => ({
+			value: key,
+			label: key,
+			hint: `${p.mode} · ${s.m.stages(countStages(p))}`,
+		})),
+	);
+	if (picked === undefined) throw new UsageError((m) => m.cancelled);
+	return selectPipe(loaded, picked, target);
+}
+
 /** esteira list: the pipes of a target, one per line. */
-export async function list(io: Io, source: Source): Promise<number> {
-	const loaded = await loadTarget(io.cwd, source.target, source.registry);
+export async function list(s: Session, source: Source): Promise<number> {
+	const loaded = await loadTarget(s.io.cwd, source.target, source.registry);
 	if (loaded.pipes.size === 0)
-		throw new UsageError(`${source.target} exports no pipe`);
-	for (const [key, p] of loaded.pipes) {
-		const alias = key === p.name ? "" : `  (pipe "${p.name}")`;
-		io.out(`${key}${alias}  ${p.mode}  ${countStages(p)} stages`);
+		throw new UsageError((m) => m.exportsNoPipe(source.target));
+	if (s.json) {
+		s.io.out(
+			toJSON(
+				[...loaded.pipes].map(([key, p]) => ({
+					key,
+					name: p.name,
+					mode: p.mode,
+					stages: countStages(p),
+				})),
+			),
+		);
+		return 0;
+	}
+	const p = s.paint;
+	const keys = [...loaded.pipes.keys()];
+	const pad = s.classic ? 0 : Math.max(...keys.map((k) => k.length));
+	for (const [key, pipe] of loaded.pipes) {
+		const alias = key === pipe.name ? "" : `  ${s.m.pipeAlias(pipe.name)}`;
+		const stages = s.m.stages(countStages(pipe));
+		if (s.classic) s.io.out(`${key}${alias}  ${pipe.mode}  ${stages}`);
+		else
+			s.io.out(
+				`${p.tone("accent", "◆")} ${p.bold(key.padEnd(pad))}${p.dim(alias)}  ${p.tone("tag", pipe.mode)}  ${p.tone("muted", stages)}`,
+			);
 	}
 	return 0;
 }
 
 /** esteira tree: the text tree of one pipe, or of every pipe of a module when none is chosen. */
-export async function tree(io: Io, source: Source): Promise<number> {
-	const loaded = await loadTarget(io.cwd, source.target, source.registry);
+export async function tree(s: Session, source: Source): Promise<number> {
+	const loaded = await loadTarget(s.io.cwd, source.target, source.registry);
 	const pipes =
 		source.pipe === undefined && loaded.pipes.size > 1
 			? [...loaded.pipes.values()]
 			: [selectPipe(loaded, source.pipe, source.target)];
-	io.out(pipes.map((p) => renderTree(p.describe())).join("\n\n"));
+	if (s.json) {
+		s.io.out(toJSON(pipes.map((p) => p.describe())));
+		return 0;
+	}
+	s.io.out(pipes.map((p) => s.tree(renderTree(p.describe()))).join("\n\n"));
 	return 0;
 }
 
-const withOut = (io: Io, draw: DrawOptions): DrawOptions =>
-	draw.out ? { ...draw, out: pathOf(io.cwd, draw.out) } : draw;
+const withOut = (s: Session, draw: DrawOptions): DrawOptions =>
+	draw.out ? { ...draw, out: pathOf(s.io.cwd, draw.out) } : draw;
+
+const said = (s: Session) => ({
+	wrote: (file: string) => s.note(s.m.wrote(file)),
+	opening: (file: string) => s.note(s.m.opening(file)),
+});
 
 /** esteira mermaid: the Mermaid diagram of a pipe; the code by default, or a file, a link, a page. */
 export async function mermaid(
-	io: Io,
+	s: Session,
 	source: Source,
 	draw: DrawOptions,
 ): Promise<number> {
-	const loaded = await loadTarget(io.cwd, source.target, source.registry);
-	const p = selectPipe(loaded, source.pipe, source.target);
+	const loaded = await loadTarget(s.io.cwd, source.target, source.registry);
+	const p = await choosePipe(s, loaded, source.pipe, source.target);
 	const description = p.describe();
 	const code = toMermaid(description);
 	const quiet = draw.out || draw.link || draw.open;
-	await emitDiagram(io, p.name, code, renderTree(description), {
-		...withOut(io, draw),
-		mermaid: draw.mermaid || !quiet,
-	});
+	await emitDiagram(
+		s.io,
+		p.name,
+		code,
+		renderTree(description),
+		{ ...withOut(s, draw), mermaid: draw.mermaid || !quiet },
+		said(s),
+	);
 	return 0;
 }
 
@@ -109,30 +169,25 @@ interface WaitLike {
 	deadline?: number;
 }
 
-async function runnable(io: Io, source: Source): Promise<LoadedPipe> {
-	const loaded = await loadTarget(io.cwd, source.target, source.registry);
+async function runnable(s: Session, source: Source): Promise<LoadedPipe> {
+	const loaded = await loadTarget(s.io.cwd, source.target, source.registry);
 	if (loaded.stubbed)
-		throw new UsageError(
-			`running a spec needs its functions: pass --registry <module exporting registry>`,
-		);
-	return selectPipe(loaded, source.pipe, source.target);
+		throw new UsageError((m) => m.runNeedsRegistry, undefined, "registry");
+	return choosePipe(s, loaded, source.pipe, source.target);
 }
 
 /** Splits "path=json" (or "path=@file") of --signal. */
 async function signalsOf(
-	io: Io,
+	s: Session,
 	values: readonly string[],
 ): Promise<Record<string, unknown>> {
 	const signals: Record<string, unknown> = {};
 	for (const value of values) {
 		const at = value.indexOf("=");
-		if (at <= 0)
-			throw new UsageError(
-				`--signal ${value}: expected path=json or path=@file`,
-			);
+		if (at <= 0) throw new UsageError((m) => m.signalFormat(value));
 		const key = value.slice(0, at);
 		signals[key] = await readJSON(
-			io.cwd,
+			s.io.cwd,
 			value.slice(at + 1),
 			`--signal ${key}`,
 		);
@@ -148,26 +203,20 @@ const isSuspension = (
 	(e as { name?: unknown }).name === "EsteiraError" &&
 	(e as { code?: unknown }).code === "suspended";
 
+type Go = (options: Record<string, unknown>) => Promise<Outcome>;
+
 /** Runs (or resumes) with a monitor, then prints the tree, the outcome and what the flags ask. */
 async function execute(
-	io: Io,
+	s: Session,
 	p: LoadedPipe,
 	flags: RunFlags,
-	go: (options: Record<string, unknown>) => Promise<Outcome>,
+	go: Go,
 	runId: string,
 ): Promise<number> {
+	const { io } = s;
 	const live = monitor();
 	const description = p.describe();
 	let last: SnapshotData | undefined;
-	let drawn = 0;
-	const draw = () => {
-		const text = renderTree(description, live.get(runId));
-		if (drawn > 0) io.raw(`\x1b[${drawn}A\x1b[J`);
-		io.raw(`${text}\n`);
-		drawn = text.split("\n").length;
-	};
-	const watching = flags.watch === true && io.isTTY && !flags.events;
-	const stop = watching ? live.subscribe(draw) : undefined;
 	const observers: unknown[] = [live];
 	if (flags.events)
 		observers.push((event: unknown) => io.out(toJSON(event, false)));
@@ -182,41 +231,177 @@ async function execute(
 		options.parent = await readJSON(io.cwd, flags.parent, "--parent");
 
 	let outcome: Outcome;
-	try {
-		outcome = await go(options);
-	} finally {
-		stop?.();
+	let view: RunView | undefined;
+	const rich = !flags.events && !s.json ? s.rich() : undefined;
+	if (rich) {
+		const result = await (await rich).runLive({
+			description,
+			monitor: live,
+			runId,
+			view: () => live.get(runId),
+			go: (signal) => go({ ...options, signal }),
+		});
+		outcome = result.outcome;
+		view = live.get(runId);
+		if (result.interrupted) s.note(s.m.interrupted);
+	} else {
+		let drawn = 0;
+		const draw = () => {
+			const text = s.tree(renderTree(description, live.get(runId)));
+			if (drawn > 0) io.raw(`\x1b[${drawn}A\x1b[J`);
+			io.raw(`${text}\n`);
+			drawn = text.split("\n").length;
+		};
+		const watching =
+			flags.watch === true && io.isTTY && !flags.events && !s.json;
+		const stop = watching ? live.subscribe(draw) : undefined;
+		try {
+			outcome = await go(options);
+		} finally {
+			stop?.();
+		}
+		view = live.get(runId);
+		if (!s.json) {
+			if (watching) draw();
+			else io.out(s.tree(renderTree(description, view)));
+			if (!s.classic) io.out(summaryLine(s, view));
+		}
 	}
-	const view = live.get(runId);
-	if (watching) draw();
-	else io.out(renderTree(description, view));
 
 	const snapshot = outcome.status === "ok" ? last : (outcome.snapshot ?? last);
+	let saved: string | undefined;
+	if (flags.save && snapshot) {
+		saved = pathOf(io.cwd, flags.save);
+		await writeFile(saved, `${toJSON(snapshot)}\n`);
+	}
+
+	if (s.json) {
+		io.out(toJSON(jsonOutcome(outcome, view, runId, saved)));
+		return outcome.status === "error" ? 1 : 0;
+	}
+
 	if (outcome.status === "ok") {
-		if (flags.output !== false) io.out(`output: ${toJSON(outcome.output)}`);
-	} else if (outcome.status === "suspended") {
-		io.out("suspended, waiting for:");
-		for (const wait of outcome.waits) io.out(`  ${formatWait(wait)}`);
-		if (!flags.save)
-			io.err(
-				"hint: --save <file> keeps the snapshot; then esteira resume ... --signal <path>=<json>",
+		if (flags.output !== false)
+			io.out(
+				`${s.label(`${s.m.output}:`)} ${s.highlight(toJSON(outcome.output))}`,
 			);
+	} else if (outcome.status === "suspended") {
+		io.out(s.label(s.m.suspendedWaiting));
+		for (const wait of outcome.waits)
+			io.out(`  ${paintWait(s, formatWait(wait))}`);
 	} else {
-		for (const line of formatError(outcome.error, flags.stack)) io.out(line);
+		for (const line of s.error(outcome.error, flags.stack)) io.out(line);
 	}
 	if (flags.save) {
-		if (snapshot) {
-			const file = pathOf(io.cwd, flags.save);
-			await writeFile(file, `${toJSON(snapshot)}\n`);
-			io.err(`snapshot saved to ${file}`);
-		} else io.err("no snapshot to save (the run took none)");
+		if (saved) s.note(s.m.snapshotSaved(saved));
+		else s.note(s.m.noSnapshot);
 	}
-	await drawRun(io, p.name, description, view, flags);
+	await drawRun(s, p.name, description, view, flags);
+
+	if (outcome.status === "suspended") {
+		const answered = await answerWaits(s, outcome.waits);
+		if (answered)
+			return execute(
+				s,
+				p,
+				flags,
+				(options) =>
+					settle(async () => ({
+						status: "ok",
+						output: await p.resume(outcome.snapshot, {
+							...options,
+							signals: answered,
+						}),
+					})),
+				outcome.snapshot.runId,
+			);
+		if (!flags.save) s.note(s.m.saveHint);
+	}
 	return outcome.status === "error" ? 1 : 0;
 }
 
+function paintWait(s: Session, text: string): string {
+	if (s.mode === "plain") return text;
+	const p = s.paint;
+	return text
+		.replace(/^⏸ (\S+)/, (_, path: string) =>
+			p.tone("suspended", `⏸ ${p.bold(path)}`),
+		)
+		.replace(/(token|deadline|data)=/g, (_, key: string) =>
+			p.tone("muted", `${key}=`),
+		);
+}
+
+/** In an interactive terminal, asks a JSON payload for each wait; undefined when every one is skipped. */
+async function answerWaits(
+	s: Session,
+	waits: readonly WaitLike[],
+): Promise<Record<string, unknown> | undefined> {
+	const rich = s.rich();
+	if (!rich || waits.length === 0) return undefined;
+	const ui = await rich;
+	const signals: Record<string, unknown> = {};
+	for (const wait of waits) {
+		// JSON, or @file (read now, so a missing file is said under the field).
+		let value: unknown;
+		const answer = await ui.prompt(s.m.answerWait(wait.path), {
+			text: true,
+			detail:
+				wait.data === undefined
+					? []
+					: [`${s.m.waitData}: ${toJSON(wait.data, false)}`],
+			check: (typed) => {
+				const text = String(typed).trim();
+				try {
+					value = text.startsWith("@")
+						? JSON.parse(readFileSync(pathOf(s.io.cwd, text.slice(1)), "utf8"))
+						: JSON.parse(text);
+					return undefined;
+				} catch (error) {
+					return (error as Error).message;
+				}
+			},
+		});
+		if (answer) signals[wait.path] = value;
+	}
+	return Object.keys(signals).length > 0 ? signals : undefined;
+}
+
+/** The outcome of a run as one JSON document (--json). */
+function jsonOutcome(
+	outcome: Outcome,
+	view: RunView | undefined,
+	runId: string,
+	saved?: string,
+) {
+	const base = {
+		status: outcome.status,
+		runId: view?.runId ?? runId,
+		durationMs: view?.duration,
+		counts: countStatuses(view),
+		...(saved ? { snapshot: saved } : {}),
+	};
+	if (outcome.status === "ok") return { ...base, output: outcome.output };
+	if (outcome.status === "suspended") return { ...base, waits: outcome.waits };
+	const e = outcome.error as {
+		name?: unknown;
+		message?: unknown;
+		code?: unknown;
+	} | null;
+	return {
+		...base,
+		error: {
+			name: typeof e?.name === "string" ? e.name : "Error",
+			message:
+				typeof e?.message === "string" ? e.message : String(outcome.error),
+			...(typeof e?.code === "string" ? { code: e.code } : {}),
+			...(view?.failedAt !== undefined ? { at: view.failedAt } : {}),
+		},
+	};
+}
+
 async function drawRun(
-	io: Io,
+	s: Session,
 	title: string,
 	description: ReturnType<LoadedPipe["describe"]>,
 	view: RunView | undefined,
@@ -224,11 +409,12 @@ async function drawRun(
 ): Promise<void> {
 	if (!flags.mermaid && !flags.link && !flags.open && !flags.out) return;
 	await emitDiagram(
-		io,
+		s.io,
 		title,
 		toMermaid(description, view),
 		renderTree(description, view),
-		withOut(io, flags),
+		withOut(s, flags),
+		said(s),
 	);
 }
 
@@ -250,18 +436,18 @@ async function settle(call: () => unknown): Promise<Outcome> {
 
 /** esteira run: runs a pipe with an input and shows how it went. */
 export async function run(
-	io: Io,
+	s: Session,
 	source: Source,
 	flags: RunFlags,
 ): Promise<number> {
-	const p = await runnable(io, source);
+	const p = await runnable(s, source);
 	const input =
 		flags.input === undefined
 			? undefined
-			: await readJSON(io.cwd, flags.input, "--input");
+			: await readJSON(s.io.cwd, flags.input, "--input");
 	const runId = flags.runId ?? `cli-${Date.now().toString(36)}`;
 	return execute(
-		io,
+		s,
 		p,
 		flags,
 		(options) => settle(() => p.start(input, { ...options, runId })),
@@ -271,17 +457,15 @@ export async function run(
 
 /** esteira resume: resumes a snapshot (with --rerun and --signal) and shows how it went. */
 export async function resume(
-	io: Io,
+	s: Session,
 	source: Source,
 	flags: RunFlags,
 ): Promise<number> {
-	if (!flags.snapshot) throw new UsageError("resume needs --snapshot <file>");
-	const snapshot = await readSnapshot(io.cwd, flags.snapshot);
-	const loaded = await loadTarget(io.cwd, source.target, source.registry);
+	if (!flags.snapshot) throw new UsageError((m) => m.resumeNeedsSnapshot);
+	const snapshot = await readSnapshot(s.io.cwd, flags.snapshot);
+	const loaded = await loadTarget(s.io.cwd, source.target, source.registry);
 	if (loaded.stubbed)
-		throw new UsageError(
-			`resuming a spec needs its functions: pass --registry <module exporting registry>`,
-		);
+		throw new UsageError((m) => m.resumeNeedsRegistry, undefined, "registry");
 	const p = selectPipe(
 		loaded,
 		source.pipe ?? (loaded.pipes.size > 1 ? snapshot.pipe : undefined),
@@ -290,9 +474,9 @@ export async function resume(
 	const extra: Record<string, unknown> = {};
 	if (flags.rerun && flags.rerun.length > 0) extra.rerun = flags.rerun;
 	if (flags.signal && flags.signal.length > 0)
-		extra.signals = await signalsOf(io, flags.signal);
+		extra.signals = await signalsOf(s, flags.signal);
 	return execute(
-		io,
+		s,
 		p,
 		flags,
 		(options) =>
@@ -306,78 +490,133 @@ export async function resume(
 
 /** esteira snapshot: what a snapshot holds, and its tree when the pipe is given. */
 export async function inspect(
-	io: Io,
+	s: Session,
 	file: string,
 	source: Partial<Source>,
 	flags: DrawOptions & { state?: boolean },
 ): Promise<number> {
+	const { io, m, paint: p } = s;
 	const snapshot = await readSnapshot(io.cwd, file);
 	const status = snapshotStatus(snapshot);
-	io.out(
-		`${snapshot.pipe}  run ${snapshot.runId}  version ${snapshot.version}${snapshot.format ? `  ${snapshot.format}` : ""}`,
+	const drawing = flags.mermaid || flags.link || flags.open || flags.out;
+	if (!source.target && drawing)
+		throw new UsageError((m) => m.drawingNeedsPipe);
+	if (s.json) {
+		io.out(
+			toJSON({
+				pipe: snapshot.pipe,
+				runId: snapshot.runId,
+				version: snapshot.version,
+				status,
+				at: snapshot.at,
+				waits: snapshot.suspended ?? {},
+				statePaths: Object.keys(snapshot.state),
+				...(flags.state ? { state: snapshot.state } : {}),
+				trail: snapshot.trail,
+			}),
+		);
+		return 0;
+	}
+	const head = m.snapshotHead(
+		snapshot.pipe,
+		snapshot.runId,
+		String(snapshot.version),
+		snapshot.format,
 	);
-	io.out(
+	io.out(s.classic ? head : p.bold(head));
+	const where =
 		status === "ok"
-			? "finished"
+			? m.finished
 			: status === "suspended"
-				? `suspended at ${snapshot.at}`
-				: `stopped before ${snapshot.at}${status === "error" ? " (a node failed)" : ""}`,
+				? m.suspendedAt(String(snapshot.at))
+				: m.stoppedBefore(String(snapshot.at), status === "error");
+	io.out(
+		s.mode === "plain"
+			? where
+			: p.tone(
+					status === "ok"
+						? "ok"
+						: status === "suspended"
+							? "suspended"
+							: "error",
+					where,
+				),
 	);
 	for (const [path, wait] of Object.entries(snapshot.suspended ?? {}))
-		io.out(`  ${formatWait({ ...(wait as Omit<WaitLike, "path">), path })}`);
+		io.out(
+			`  ${paintWait(s, formatWait({ ...(wait as Omit<WaitLike, "path">), path }))}`,
+		);
 	const paths = Object.keys(snapshot.state);
-	io.out(
-		`state: ${paths.length} paths${paths.length > 0 ? ` (${paths.join(", ")})` : ""}`,
-	);
-	if (flags.state) io.out(toJSON(snapshot.state));
+	io.out(m.statePaths(paths.length, paths.join(", ")));
+	if (flags.state) io.out(s.highlight(toJSON(snapshot.state)));
 
 	if (!source.target) {
-		io.out("trail:");
-		for (const e of snapshot.trail)
+		io.out(m.trail);
+		for (const e of snapshot.trail) {
+			const status =
+				s.mode === "plain"
+					? s.classic
+						? e.status
+						: (m.status[e.status] ?? e.status)
+					: p.tone(
+							e.status === "ok"
+								? "ok"
+								: e.status === "error" || e.status === "timeout"
+									? "error"
+									: "muted",
+							m.status[e.status] ?? e.status,
+						);
 			io.out(
-				`  ${e.path}  ${e.status}  ${e.duration}ms${e.attempts > 1 ? `  attempts=${e.attempts}` : ""}${e.choice ? `  → ${e.choice}` : ""}`,
+				`  ${e.path}  ${status}  ${e.duration}ms${e.attempts > 1 ? `  attempts=${e.attempts}` : ""}${e.choice ? `  → ${e.choice}` : ""}`,
 			);
-		if (flags.mermaid || flags.link || flags.open || flags.out)
-			throw new UsageError(
-				"drawing a snapshot needs its pipe: esteira snapshot <file> <module|spec.json>",
-			);
+		}
 		return 0;
 	}
 	const loaded = await loadTarget(io.cwd, source.target, source.registry);
-	const p = selectPipe(
+	const pipe = selectPipe(
 		loaded,
 		source.pipe ?? (loaded.pipes.size > 1 ? snapshot.pipe : undefined),
 		source.target,
 	);
-	if (p.name !== snapshot.pipe)
-		io.err(
-			`warning: the snapshot is of "${snapshot.pipe}", the pipe is "${p.name}"`,
-		);
-	const description = p.describe();
+	if (pipe.name !== snapshot.pipe)
+		s.note(m.snapshotOtherPipe(snapshot.pipe, pipe.name));
+	const description = pipe.describe();
 	const view = snapshotView(description, snapshot);
-	io.out(renderTree(description, view));
-	await drawRun(io, p.name, description, view, flags);
+	io.out(s.tree(renderTree(description, view)));
+	await drawRun(s, pipe.name, description, view, flags);
 	return 0;
 }
 
 /** esteira validate: every issue of a spec; names are checked only against a real registry. */
 export async function validate(
-	io: Io,
+	s: Session,
 	file: string,
 	registryFile?: string,
 ): Promise<number> {
-	const spec = await readSpec(io.cwd, file);
+	const spec = await readSpec(s.io.cwd, file);
 	const registry = registryFile
-		? await loadRegistry(io.cwd, registryFile)
+		? await loadRegistry(s.io.cwd, registryFile)
 		: stubRegistry();
 	const issues = validateSpec(spec, registry);
-	for (const issue of issues)
-		io.out(`✗ ${issue.pointer || "/"}  ${issue.code}  ${issue.message}`);
-	if (issues.length === 0) io.out("✓ valid");
-	if (!registryFile)
-		io.err(
-			"names of functions, codecs and retry conditions not checked: pass --registry",
+	if (s.json) {
+		s.io.out(
+			toJSON({
+				valid: issues.length === 0,
+				namesChecked: !!registryFile,
+				issues,
+			}),
 		);
+		return issues.length === 0 ? 0 : 1;
+	}
+	const p = s.paint;
+	for (const issue of issues)
+		s.io.out(
+			s.mode === "plain"
+				? `✗ ${issue.pointer || "/"}  ${issue.code}  ${issue.message}`
+				: `${p.tone("error", "✗")} ${p.bold(issue.pointer || "/")}  ${p.tone("warn", issue.code)}  ${issue.message}`,
+		);
+	if (issues.length === 0) s.io.out(s.ok(s.m.valid));
+	if (!registryFile) s.note(s.m.namesNotChecked);
 	return issues.length === 0 ? 0 : 1;
 }
 
@@ -403,34 +642,18 @@ function opaqueNodes(value: unknown, found: Opaque[] = []): Opaque[] {
 	return found;
 }
 
-/** Why toJSON left a node opaque, in words, by its reason. */
-const WHY: Record<string, string> = {
-	function: "its function is inline, or the registry does not hold it",
-	undo: "its undo is not in the registry, or takes the state (JSON calls an undo with the output and the ctx)",
-	selector:
-		"its selector is a function: JSON writes it as a path or an expression",
-	predicate:
-		"its predicate is a function: JSON writes it as a path or an expression",
-	map: "its list is a function: JSON writes it as a path or an expression",
-	from: "its from is a function: JSON writes it as a template",
-	wait: "its data is a function, or its validate is not in the registry",
-	codec: "its codec is not in the registry",
-	"retry.when": "its retry condition is not in the registry",
-	"retry.delay": "its retry delay is a function: JSON takes a number",
-	capture: "its capture is a function: JSON takes only false",
-};
-
 /**
  * esteira json: the JSON spec of a pipe (pipe.toJSON), with the functions of a registry written by name:
  * --registry, or the `registry` export of the module. Lists the nodes left opaque; --strict exits 1 for them.
  */
 export async function json(
-	io: Io,
+	s: Session,
 	source: Source,
 	flags: { out?: string; strict?: boolean },
 ): Promise<number> {
+	const { io, m } = s;
 	const loaded = await loadTarget(io.cwd, source.target, source.registry);
-	const p = selectPipe(loaded, source.pipe, source.target);
+	const p = await choosePipe(s, loaded, source.pipe, source.target);
 	const registry = source.registry
 		? await loadRegistry(io.cwd, source.registry)
 		: loaded.registry;
@@ -439,21 +662,25 @@ export async function json(
 	if (flags.out) {
 		const file = pathOf(io.cwd, flags.out);
 		await writeFile(file, `${text}\n`);
-		io.err(`wrote ${file}`);
-	} else io.out(text);
+		s.note(m.wrote(file));
+	} else io.out(io.isTTY ? s.highlight(text) : text);
 	const opaque = opaqueNodes(spec);
-	for (const node of opaque)
-		io.err(
-			`opaque: ${node.path} (${node.kind}): ${WHY[node.reason] ?? node.reason}`,
+	const paint = s.paint;
+	for (const node of opaque) {
+		const line = m.opaque(
+			node.path,
+			node.kind,
+			m.why[node.reason] ?? node.reason,
 		);
+		io.err(s.mode === "plain" ? line : paint.tone("warn", line));
+	}
 	if (opaque.length > 0) {
 		io.err(
-			`${opaque.length} node${opaque.length === 1 ? " is" : "s are"} opaque: pipe.fromJSON refuses this spec`,
+			s.mode === "plain"
+				? m.opaqueCount(opaque.length)
+				: paint.bold(paint.tone("warn", m.opaqueCount(opaque.length))),
 		);
-		if (!registry)
-			io.err(
-				"no registry: pass --registry <module>, or export a registry from the module, to name its functions",
-			);
+		if (!registry) s.note(m.opaqueNoRegistry);
 	}
 	return flags.strict && opaque.length > 0 ? 1 : 0;
 }

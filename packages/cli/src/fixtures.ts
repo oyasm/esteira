@@ -68,6 +68,18 @@ export const registered = pipe<number, number>("registered")(
 	{ plusOne: { run: plusOne, retry: { times: 1 } } },
 );
 
+/** A map over a list: each item waits its value in ms (the live screen shows its progress bar). */
+export const batch = pipe<number[], number[]>("batch")({
+	items: {
+		map: (s) => s.input,
+		run: async (s: { input: number }) => {
+			await new Promise((done) => setTimeout(done, s.input));
+			return s.input * 2;
+		},
+		concurrency: 2,
+	},
+});
+
 export const registry: Registry = {
 	functions: {
 		double: (n: number) => n * 2,

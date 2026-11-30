@@ -104,11 +104,15 @@ export async function emitDiagram(
 	code: string,
 	tree: string | undefined,
 	options: DrawOptions,
+	say: { wrote(file: string): void; opening(file: string): void } = {
+		wrote: (file) => io.err(`wrote ${file}`),
+		opening: (file) => io.err(`opening ${file}`),
+	},
 ): Promise<void> {
 	if (options.mermaid) io.out(code);
 	if (options.out) {
 		await writeFile(options.out, fileContent(options.out, title, code, tree));
-		io.err(`wrote ${options.out}`);
+		say.wrote(options.out);
 	}
 	if (options.link) io.out(await mermaidLiveLink(code));
 	if (options.open) {
@@ -117,7 +121,7 @@ export async function emitDiagram(
 			`esteira-${safeName(title)}-${Date.now().toString(36)}.html`,
 		);
 		await writeFile(file, mermaidPage(title, code, tree));
-		io.err(`opening ${file}`);
+		say.opening(file);
 		io.open(file);
 	}
 }

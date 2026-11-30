@@ -1,0 +1,3 @@
+# snapshots que o roteiro salva com --save
+*.snapshot.json
+frete.spec.json

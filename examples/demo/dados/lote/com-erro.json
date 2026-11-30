@@ -1,0 +1,63 @@
+[
+	{
+		"id": "e01",
+		"cidade": "São Paulo",
+		"ms": 600
+	},
+	{
+		"id": "e02",
+		"cidade": "Recife",
+		"ms": 900
+	},
+	{
+		"id": "e03",
+		"cidade": "Curitiba",
+		"ms": 450
+	},
+	{
+		"id": "e04",
+		"cidade": "Manaus",
+		"ms": 1200
+	},
+	{
+		"id": "e05",
+		"cidade": "Salvador",
+		"ms": 700
+	},
+	{
+		"id": "e06",
+		"cidade": "Porto Alegre",
+		"ms": 500
+	},
+	{
+		"id": "e07",
+		"cidade": "Belém",
+		"ms": 1000,
+		"falhar": true
+	},
+	{
+		"id": "e08",
+		"cidade": "Fortaleza",
+		"ms": 650
+	},
+	{
+		"id": "e09",
+		"cidade": "Goiânia",
+		"ms": 800
+	},
+	{
+		"id": "e10",
+		"cidade": "Natal",
+		"ms": 550
+	},
+	{
+		"id": "e11",
+		"cidade": "Vitória",
+		"ms": 950
+	},
+	{
+		"id": "e12",
+		"cidade": "Florianópolis",
+		"ms": 700
+	}
+]

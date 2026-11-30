@@ -1,6 +1,7 @@
 {
 	"extends": "../../tsconfig.json",
 	"compilerOptions": {
+		"jsx": "react-jsx",
 		"paths": {
 			"@esteira/core": ["../../src/index.ts"],
 			"@esteira/core/durable": ["../../src/durable/index.ts"],

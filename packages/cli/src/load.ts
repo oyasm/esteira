@@ -12,6 +12,7 @@ import type { RunRecord } from "@esteira/core/durable";
 import type { Description } from "@esteira/core/observe";
 import type { PipeSpec, Registry } from "@esteira/core/spec";
 import { UsageError } from "./io";
+import { suggest } from "./suggest";
 
 /** A pipe as the CLI uses it: only what it calls, with loose types (the pipe comes from user code). */
 export interface LoadedPipe {
@@ -60,7 +61,7 @@ export function isPipe(value: unknown): value is LoadedPipe {
 export const pathOf = (cwd: string, path: string): string =>
 	isAbsolute(path) ? path : resolve(cwd, path);
 
-const isJSON = (path: string) => extname(path).toLowerCase() === ".json";
+export const isJSON = (path: string) => extname(path).toLowerCase() === ".json";
 
 /** Reads a JSON file, or the JSON text itself; "@file" reads a file. Used by --input, --parent and --signal. */
 export async function readJSON(
@@ -75,7 +76,9 @@ export async function readJSON(
 		return JSON.parse(text);
 	} catch (error) {
 		throw new UsageError(
-			`${what}: not valid JSON (${(error as Error).message}); pass JSON or @file.json`,
+			(m) => m.notJSON(what, (error as Error).message),
+			undefined,
+			"json",
 		);
 	}
 }
@@ -84,7 +87,11 @@ async function readText(path: string, what: string): Promise<string> {
 	try {
 		return await readFile(path, "utf8");
 	} catch {
-		throw new UsageError(`${what}: cannot read ${path}`);
+		throw new UsageError(
+			(m) => m.cannotReadAs(what, path),
+			undefined,
+			"notFound",
+		);
 	}
 }
 
@@ -101,9 +108,7 @@ export async function readSnapshot(
 		typeof s.pipe !== "string" ||
 		!Array.isArray(s.trail)
 	)
-		throw new UsageError(
-			`snapshot: ${file} is not an esteira snapshot (no pipe or trail)`,
-		);
+		throw new UsageError((m) => m.notSnapshot(file));
 	return data as SnapshotData;
 }
 
@@ -116,7 +121,7 @@ async function importModule(
 	try {
 		await access(path);
 	} catch {
-		throw new UsageError(`cannot read ${file}`);
+		throw new UsageError((m) => m.cannotRead(file), undefined, "notFound");
 	}
 	return (await import(pathToFileURL(path).href)) as Record<string, unknown>;
 }
@@ -129,9 +134,7 @@ export async function loadRegistry(
 	const mod = await importModule(cwd, file);
 	const registry = (mod.registry ?? mod.default) as Registry | undefined;
 	if (!registry || typeof registry !== "object")
-		throw new UsageError(
-			`${file} exports no registry (export const registry = { functions, pipes, ... })`,
-		);
+		throw new UsageError((m) => m.noRegistryExport(file));
 	return registry;
 }
 
@@ -218,17 +221,22 @@ export function selectPipe(
 	target: string,
 ): LoadedPipe {
 	const names = [...loaded.pipes.keys()];
-	if (names.length === 0) throw new UsageError(`${target} exports no pipe`);
+	if (names.length === 0) throw new UsageError((m) => m.exportsNoPipe(target));
 	if (name === undefined) {
 		const [only] = loaded.pipes.values();
 		if (names.length === 1 && only) return only;
 		throw new UsageError(
-			`${target} exports ${names.length} pipes; choose one with --pipe (${names.join(", ")})`,
+			(m) => m.exportsSeveral(target, names.length, names.join(", ")),
+			undefined,
+			"pickPipe",
 		);
 	}
 	const byKey = loaded.pipes.get(name);
 	if (byKey) return byKey;
 	const byName = [...loaded.pipes.values()].find((p) => p.name === name);
 	if (byName) return byName;
-	throw new UsageError(`${target} has no pipe "${name}" (${names.join(", ")})`);
+	throw new UsageError(
+		(m) => m.hasNoPipe(target, name, names.join(", ")),
+		suggest(name, names),
+	);
 }
