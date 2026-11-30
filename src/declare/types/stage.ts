@@ -117,7 +117,11 @@ export type Run<S, M extends Mode> = {
 	 * Compensates the step when the run fails after it completed (saga): called with the step output, the state
 	 * and a ctx, in reverse order of completion, before the run rejects with the original error. Annotate the
 	 * output (`(c: Charge) => refund(c)`) or pass a declared function: it is checked against the output of run.
-	 * Synchronous in a sync pipe. RunOptions.compensate: false turns it off; pipe.cancel(snapshot) calls it too.
+	 * A completion that arrives late (a member still running when the run failed, or a retry attempt that finishes
+	 * after its timeout) is compensated too, once it lands. A retried step is compensated before the next attempt.
+	 * A member that ignores abort and never finishes holds the failure: the run cannot reject before it settles, so
+	 * honor ctx.signal in long steps. Synchronous in a sync pipe. RunOptions.compensate: false turns it off;
+	 * pipe.cancel(snapshot) calls it too.
 	 * @example { charge: { run: chargeCard, undo: (c: Charge, s) => refund(c.id, s.input.reason) } }
 	 */
 	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
@@ -168,7 +172,11 @@ export type When<S, M extends Mode> = {
 	 * Compensates the step when the run fails after it completed (saga): called with the step output, the state
 	 * and a ctx, in reverse order of completion, before the run rejects with the original error. Annotate the
 	 * output (`(c: Charge) => refund(c)`) or pass a declared function: it is checked against the output of run.
-	 * Synchronous in a sync pipe. RunOptions.compensate: false turns it off; pipe.cancel(snapshot) calls it too.
+	 * A completion that arrives late (a member still running when the run failed, or a retry attempt that finishes
+	 * after its timeout) is compensated too, once it lands. A retried step is compensated before the next attempt.
+	 * A member that ignores abort and never finishes holds the failure: the run cannot reject before it settles, so
+	 * honor ctx.signal in long steps. Synchronous in a sync pipe. RunOptions.compensate: false turns it off;
+	 * pipe.cancel(snapshot) calls it too.
 	 * @example { charge: { run: chargeCard, undo: (c: Charge, s) => refund(c.id, s.input.reason) } }
 	 */
 	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
@@ -238,7 +246,8 @@ export type ItemRun<S, M extends Mode> = {
 	capture?: false | Redact;
 	/**
 	 * Compensates each item that completed when the run fails later (see Run.undo): called with the item output,
-	 * the item state ({ input: item }) and a ctx whose index is the item's. Annotate its parameters, as those of
+	 * the item state ({ input: item }) and a ctx whose index is the item's. An item completing late is compensated
+	 * once it lands (see Step.undo); honor ctx.signal so a stuck item does not hold the failure. Annotate its parameters, as those of
 	 * the run of an item: `undo: (paid: Receipt, s: { input: Order }) => refund(paid)`.
 	 */
 	undo?: (output: never, state: never, ctx: Ctx<ItemState<S>>) => Ret<M>;

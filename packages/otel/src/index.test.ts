@@ -449,6 +449,41 @@ describe("otelObserver", () => {
 		expect(JSON.stringify(failed.attributes)).not.toContain("secret");
 	});
 
+	test("an undo span has the duration of the undo", async () => {
+		const { exporter, observer } = setup();
+		const p = pipe<number>("saga")(
+			{
+				a: {
+					run: (s) => s.input,
+					undo: () => new Promise<void>((r) => setTimeout(r, 30)),
+				},
+			},
+			{
+				b: () => {
+					throw new Error("x");
+				},
+			},
+		);
+		await p.run(1, { observers: [observer] }).catch(() => {});
+		const undo = byName(exporter.getFinishedSpans(), "undo a");
+		const [s, n] = undo.duration;
+		expect(s * 1000 + n / 1e6).toBeGreaterThanOrEqual(20);
+	});
+
+	test("the undos of pipe.cancel appear under a resumed run span", async () => {
+		const { exporter, observer } = setup();
+		const p = pipe<number>("book")(
+			{ a: { run: (s) => s.input, undo: () => undefined } },
+			{ approval: { wait: {} } },
+		);
+		const outcome = await p.start(1);
+		if (outcome.status !== "suspended") throw new Error("expected suspended");
+		await p.cancel(outcome.snapshot, { observers: [observer] });
+		const spans = exporter.getFinishedSpans();
+		expect(tree(spans)).toEqual(["pipe book", "undo a < pipe book"]);
+		expect(byName(spans, "pipe book").attributes["esteira.resumed"]).toBe(true);
+	});
+
 	test("an observer fed a broken sequence never throws", () => {
 		const { observer } = setup();
 		expect(() =>

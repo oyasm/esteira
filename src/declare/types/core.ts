@@ -281,7 +281,8 @@ export interface Pipe<
 	 * Compensates a run from its snapshot (saga), without running any step: calls the undo of each node the
 	 * snapshot holds as completed, last completed first, with its output decoded by its codec. For a run that
 	 * suspended and will not be resumed, or one that failed with `compensate: false` (a failed run otherwise
-	 * compensated itself already: cancelling its snapshot would undo twice). A failed undo does not stop the
+	 * compensated itself already, and cancelling its snapshot again is safe: nodes whose last entry is "undone"
+	 * are skipped, so nothing is undone twice). A failed undo does not stop the
 	 * others. Gives the paths undone and the undos that failed; a sync pipe returns it directly, and its undos
 	 * must be synchronous. Observers get node:undo; options.parent is the ctx.parent of top-level undos.
 	 * @throws EsteiraError "snapshot-mismatch" for a snapshot this pipe cannot resume (rejected, in an async pipe).
