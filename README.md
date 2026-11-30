@@ -570,6 +570,15 @@ await checkout.runFrom("payment", state);
 
 Unlike `resume`, it needs no snapshot, checks no version and applies no codec. A parallel branch starts its whole group.
 
+**Durable references and contract suites.** For tests and development of `esteira/durable` (never production: nothing survives the process), `memoryStore()` (RunStore), `memoryEvents()` (EventStore) and `manualScheduler()` (Scheduler, with `due(now)` and `fireDue(engine, now)`, which can deliver a job twice) implement the ports. `runStoreContract(make, api?)` and `schedulerContract(make, api?)` register the cases a real store or scheduler must pass (create, idempotency key, compare-and-set under two concurrent updates, findWait, pagination, defensive copies); `api` is `{ describe, test, expect }` of your runner, or omitted to use its globals (vitest with globals, jest).
+
+```ts
+import { describe, expect, test } from "bun:test";
+import { runStoreContract } from "esteira/testing";
+
+runStoreContract(() => new PostgresRunStore(pool), { describe, test, expect });
+```
+
 **`replace`** swaps nodes by path, with typed paths:
 
 ```ts

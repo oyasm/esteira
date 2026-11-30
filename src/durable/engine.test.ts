@@ -2,104 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import { manualClock } from "../exec/clock";
+import { manualScheduler, memoryEvents, memoryStore } from "../testing";
 import { createEngine } from "./engine";
-import type {
-	EventStore,
-	Job,
-	RunEvent,
-	RunRecord,
-	RunStore,
-	Scheduler,
-	Trigger,
-} from "./ports";
-
-// Minimal fakes of the ports, kept here on purpose: the reference implementations live in esteira/testing.
-// Every record crosses the port as JSON, as a real store would carry it.
-const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-
-function fakeStore(): RunStore & { runs: Map<string, RunRecord> } {
-	const runs = new Map<string, RunRecord>();
-	return {
-		runs,
-		async create(record) {
-			await undefined;
-			const existing =
-				runs.get(record.runId) ??
-				[...runs.values()].find(
-					(r) =>
-						record.idempotencyKey !== undefined &&
-						r.idempotencyKey === record.idempotencyKey,
-				);
-			if (existing) return { created: false, record: copy(existing) };
-			runs.set(record.runId, copy(record));
-			return { created: true, record: copy(record) };
-		},
-		async get(runId) {
-			await undefined;
-			const found = runs.get(runId);
-			return found && copy(found);
-		},
-		async update(record, expected) {
-			await undefined;
-			if (runs.get(record.runId)?.revision !== expected) return false;
-			runs.set(record.runId, copy(record));
-			return true;
-		},
-		async findWait(token) {
-			await undefined;
-			const found = [...runs.values()].find(
-				(r) =>
-					r.status === "suspended" && r.waits.some((w) => w.token === token),
-			);
-			return found && copy(found);
-		},
-		async list({ pipe, status, cursor, limit = 50 }) {
-			const all = [...runs.values()].filter(
-				(r) =>
-					(pipe === undefined || r.pipe === pipe) &&
-					(status === undefined || r.status === status),
-			);
-			const from = Number(cursor ?? 0);
-			const page = all.slice(from, from + limit).map(copy);
-			return from + limit < all.length
-				? { runs: page, cursor: String(from + limit) }
-				: { runs: page };
-		},
-	};
-}
-
-function fakeEvents(): EventStore {
-	const byRun = new Map<string, RunEvent[]>();
-	return {
-		async append(runId, events) {
-			byRun.set(runId, [...(byRun.get(runId) ?? []), ...copy(events)]);
-		},
-		async read(runId, after = 0) {
-			return copy((byRun.get(runId) ?? []).slice(after));
-		},
-	};
-}
-
-function fakeScheduler(): Scheduler & { jobs: Job[] } {
-	const jobs: Job[] = [];
-	return {
-		jobs,
-		async schedule(job) {
-			jobs.push(job);
-			return String(jobs.length);
-		},
-		async cancel() {},
-	};
-}
+import type { Job, RunEvent, Trigger } from "./ports";
 
 type Decision = { approved: boolean };
 
 function setup() {
 	const effects: string[] = [];
 	const clock = manualClock(1000);
-	const store = fakeStore();
-	const events = fakeEvents();
-	const scheduler = fakeScheduler();
+	const store = memoryStore();
+	const events = memoryEvents();
+	const scheduler = manualScheduler();
 	const simple = pipe<number, number>("simple")(
 		{ double: (s) => s.input * 2 },
 		{ plus: (s) => s.double + 1 },
@@ -167,7 +81,7 @@ describe("createEngine", () => {
 		expect(run.snapshot?.at).toBeNull();
 		expect(run.revision).toBeGreaterThan(0);
 		expect(await engine.get("r1")).toEqual(run);
-		expect(copy(store.runs.get("r1"))).toEqual(run);
+		expect(await store.get("r1")).toEqual(run);
 	});
 
 	test("start suspends at a wait, signal resumes it to its end", async () => {
@@ -225,10 +139,10 @@ describe("createEngine", () => {
 	test("a wait deadline becomes a job; a due job cancels the run (compensating it)", async () => {
 		const { engine, scheduler, clock, effects } = setup();
 		const run = await engine.start("refunds", { orderId: "o1" });
-		expect(scheduler.jobs).toEqual([
+		expect(scheduler.due(Infinity)).toEqual([
 			{ at: 1500, runId: run.runId, reason: "deadline" },
 		]);
-		const job = scheduler.jobs[0] as Job;
+		const job = scheduler.due(Infinity)[0] as Job;
 		expect((await engine.fire(job))?.status).toBe("suspended"); // not due yet
 		await clock.advance(500);
 		const cancelled = await engine.fire(job);
@@ -278,7 +192,7 @@ describe("createEngine", () => {
 	});
 
 	test("a worker that loses the compare-and-set at a checkpoint stops without running more", async () => {
-		const store = fakeStore();
+		const store = memoryStore();
 		const counts = { slow: 0, next: 0 };
 		let release = () => {};
 		const gate = new Promise<void>((resolve) => {
@@ -302,7 +216,7 @@ describe("createEngine", () => {
 		const first = createEngine({ pipes: { flow }, store });
 		const second = createEngine({ pipes: { flow }, store });
 		const hung = first.start("flow", 1, { runId: "r" });
-		while (!store.runs.has("r")) await undefined;
+		while (!(await store.get("r"))) await undefined;
 		// The first worker looks dead: another one takes the "running" run over.
 		const taken = await second.retry("r");
 		expect(taken).toMatchObject({ status: "ok", output: 2 });
@@ -328,7 +242,7 @@ describe("createEngine", () => {
 	});
 
 	test("retry resumes a failed run from its last checkpoint", async () => {
-		const store = fakeStore();
+		const store = memoryStore();
 		const calls: string[] = [];
 		let fail = true;
 		const flaky = pipe<string, string>("flaky")(
@@ -380,8 +294,8 @@ describe("createEngine", () => {
 	});
 
 	test("events keep errors as plain data, and capture with redact governs values", async () => {
-		const store = fakeStore();
-		const events = fakeEvents();
+		const store = memoryStore();
+		const events = memoryEvents();
 		const boom = pipe<number, number>("boom")(
 			{ secret: (s) => s.input },
 			{
@@ -458,7 +372,7 @@ describe("createEngine", () => {
 	});
 
 	test("a trigger starts runs with its key; a sync pipe runs too", async () => {
-		const store = fakeStore();
+		const store = memoryStore();
 		const sum = pipe.sync<number, number>("sum")(
 			{ a: (s) => s.input + 1 },
 			{ b: (s) => s.a * 10 },
