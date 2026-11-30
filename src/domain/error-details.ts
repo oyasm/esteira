@@ -134,6 +134,21 @@ export interface EsteiraErrorDetails {
 		/** The waits the run stopped at, in the order they suspended. */
 		readonly waits: readonly WaitInfo[];
 	};
+	/**
+	 * A durable engine (esteira/durable) cannot apply a command to a run: there is no such run or wait
+	 * ("missing"), another worker wrote the run first ("revision": the compare-and-set of the store lost), or
+	 * the status of the run does not accept the command ("status").
+	 */
+	conflict: {
+		/** Why the command does not apply. */
+		readonly reason: "missing" | "revision" | "status";
+		/** The run ("" when a signal named only a token nobody waits on). */
+		readonly runId: string;
+		/** For "missing" by token: the token of the signal. */
+		readonly token?: string;
+		/** For "status": the status the run has. */
+		readonly status?: string;
+	};
 }
 
 /** The code of an EsteiraError: which failure of the library it is. */
@@ -166,6 +181,12 @@ const MESSAGES: {
 		`esteira: snapshot cannot be resumed (${d.reason})`,
 	suspended: (d) =>
 		`esteira: the run is suspended, waiting at ${d.waits.map((w) => `"${w.path}"`).join(", ")}`,
+	conflict: (d) =>
+		d.reason === "missing"
+			? `esteira: no run ${d.token === undefined ? `"${d.runId}"` : `waits on token "${d.token}"`}`
+			: d.reason === "revision"
+				? `esteira: run "${d.runId}" was written by another worker first`
+				: `esteira: run "${d.runId}" is ${d.status}, which does not accept this command`,
 };
 
 /** @internal The default message of an EsteiraError code. */

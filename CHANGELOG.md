@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (0.6)
+
+- New entry `esteira/durable`: `createEngine({ pipes, store, events?, scheduler?, clock?, capture? })` runs pipes so that they survive the process, over ports the host implements (the library ships no database, queue or timer). Types `RunStore` (`create`, `get`, `update(record, expectedRevision)` as compare-and-set, `findWait`, `list`), `EventStore` (`append`, `read`), `Scheduler` (`schedule`, `cancel`), `Transport` (`request(command)`, `subscribe`) and `RunRecord`; `Trigger`, `Command` and `Reply` are reachable from them. The engine has `start` (with `idempotencyKey`), `signal` (by token or by run and path), `retry`, `cancel` (compensates), `fire(job)` (delivers a due `Scheduler` job; wait deadlines are scheduled as `"deadline"` jobs and cancel the run), `get`, `list`, `history`, `subscribe`, `connect(trigger)` and `handle(command)` (the server side of a `Transport`). Every write is a compare-and-set over the record revision, so engines may share a store: the loser stops without writing. Runs execute with `compensate: false`: a failed run stays `"error"` to be retried or cancelled. Steps run at least once; `${ctx.runId}:${ctx.path}` is their idempotency key. Recorded events carry errors as `{ name, code?, message }` and values only with `capture` (after its `redact`).
+- New `EsteiraError` code `"conflict"` (`details.reason`: `"missing"`, `"revision"` or `"status"`; `details.runId`, `token?`, `status?`), thrown by the durable engine. Code that switches exhaustively over `EsteiraError["code"]` sees the new member.
+
 ## Unreleased (0.5)
 
 - esteira-otel: `undo <path>` spans now last as long as the undo (they were zero-length), and the undos of `pipe.cancel` appear under a `pipe <name>` span with `esteira.resumed = true`.

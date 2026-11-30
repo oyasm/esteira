@@ -11,6 +11,7 @@ export const ENTRIES: Record<string, string> = {
 	esteira: "src/index.ts",
 	"esteira/observe": "src/observe/index.ts",
 	"esteira/spec": "src/spec/index.ts",
+	"esteira/durable": "src/durable/index.ts",
 	"esteira/testing": "src/testing/index.ts",
 };
 

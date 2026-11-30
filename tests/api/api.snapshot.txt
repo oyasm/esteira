@@ -32,6 +32,14 @@ type SpecIssue
 value parseExpr
 value validateSpec
 
+# esteira/durable
+type EventStore
+type RunRecord
+type RunStore
+type Scheduler
+type Transport
+value createEngine
+
 # esteira/testing
 type Deferred
 type EventRecorder

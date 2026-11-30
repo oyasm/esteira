@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { codec, EsteiraError, failureOf, pipe } from "../dist/index.js";
+import { createEngine } from "../dist/durable/index.js";
 import { monitor, renderTree, toMermaid } from "../dist/observe/index.js";
 import { validateSpec } from "../dist/spec/index.js";
 import {
@@ -119,6 +120,41 @@ assert.throws(
 	() => pipe.fromJSON({ name: "j", stages: [{ a: { use: "f" } }] }, {}),
 	(error) => error instanceof EsteiraError && error.code === "invalid-spec",
 );
+
+// esteira/durable: an engine over a store of the smoke itself (the library ships none).
+const runs = new Map();
+const store = {
+	async create(record) {
+		const existing = runs.get(record.runId);
+		if (existing) return { created: false, record: existing };
+		runs.set(record.runId, structuredClone(record));
+		return { created: true, record };
+	},
+	async get(runId) {
+		return runs.get(runId);
+	},
+	async update(record, expected) {
+		if (runs.get(record.runId)?.revision !== expected) return false;
+		runs.set(record.runId, structuredClone(record));
+		return true;
+	},
+	async findWait(token) {
+		return [...runs.values()].find((r) =>
+			r.waits.some((w) => w.token === token),
+		);
+	},
+	async list() {
+		return { runs: [...runs.values()] };
+	},
+};
+const approve = pipe("approve")({ ask: { wait: {} } }, { done: (s) => s.ask });
+const engine = createEngine({ pipes: { approve, sync }, store });
+const waiting = await engine.start("approve", 0, { runId: "d1" });
+assert.equal(waiting.status, "suspended");
+const answered = await engine.signal({ token: waiting.waits[0].token }, "yes");
+assert.equal(answered.status, "ok");
+assert.equal(answered.output, "yes");
+assert.equal((await engine.start("sync", 1)).output, 4);
 
 // esteira/testing
 const clock = manualClock();

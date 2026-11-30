@@ -25,6 +25,11 @@
 			"import": "./dist/spec/index.js",
 			"default": "./dist/spec/index.js"
 		},
+		"./durable": {
+			"types": "./dist/durable/index.d.ts",
+			"import": "./dist/durable/index.js",
+			"default": "./dist/durable/index.js"
+		},
 		"./testing": {
 			"types": "./dist/testing/index.d.ts",
 			"import": "./dist/testing/index.js",

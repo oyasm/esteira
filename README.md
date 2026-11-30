@@ -466,6 +466,29 @@ if (outcome.status === "suspended" && expired(outcome.waits)) {
 - **JSON:** `"undo": { "use": "refund" }` on a `use`, `pipe`, `value` or `when` node (on a `when` it goes on its `run`, like the rest of its policy), also inside the `run` of a map. The registered function gets `(output, ctx)`, as any registered function gets `(value, ctx)`; it does not get the state. `toJSON()` writes it back; an undo written as a TypeScript function makes the node opaque (reason `"undo"`).
 - **Limits:** a strategy restored by an earlier resume does not say which case it chose, so `cancel` of a later snapshot skips the undo of that case itself (the undos inside the case still run). A step whose own function completes after its `timeout` is not undone (it ended `"timeout"`, so it never completed); the nodes inside it are. Late completions are undone only when the run fails: a timed-out attempt that completes after a successful retry is not.
 
+## Durable runs (ports)
+
+`esteira/durable` keeps runs across processes. The library implements no database, queue or timer: you give the engine your own implementations of a few small interfaces (ports), and it runs pipes over them. Everything that crosses a port is JSON data, and every method is async.
+
+```ts
+import { createEngine } from "esteira/durable";
+
+const engine = createEngine({ pipes: { refunds }, store, events, scheduler }); // events, scheduler, clock, capture: optional
+const run = await engine.start("refunds", { orderId: "o1" }, { idempotencyKey: "order-o1" });
+if (run.status === "suspended") {
+	// later, from a webhook or a UI: by token, or by { runId, path }
+	await engine.signal({ token: run.waits[0].token }, { approved: true, by: "ana" });
+}
+```
+
+- **Ports:** `RunStore` (`create`, `get`, `update(record, expectedRevision)`, `findWait(token)`, `list({ pipe?, status?, cursor?, limit? })`), `EventStore` (`append`, `read(runId, after?)`), `Scheduler` (`schedule({ at, runId, reason })`, `cancel(id)`), `Trigger` (`engine.connect(trigger)`) and `Transport` (`request(command)`, `subscribe(filter, onEvent)`), whose server side is `engine.handle(command)` and `engine.subscribe`. A `RunRecord` is `{ runId, pipe, version, status, input, idempotencyKey?, snapshot?, waits, error?, output?, revision, createdAt, updatedAt }`, with `status` `"running" | "ok" | "error" | "suspended" | "cancelled"`.
+- **Compare-and-set is the lease:** every command reads the run, claims it with `update(record, expectedRevision)` and writes a checkpoint the same way after each step (`onSnapshot`). Two engines may share a store: the one whose write loses stops without running anything more and without writing, and a command that loses its claim rejects with `EsteiraError` `"conflict"` (`details.reason`: `"missing"`, `"revision"` or `"status"`).
+- **At least once per step:** a step whose effect happened before its checkpoint was written runs again when the run is retried. `ctx.runId` and `ctx.path` do not change across retries, so `${ctx.runId}:${ctx.path}` is the idempotency key to hand to the system the step calls.
+- **Failures are kept, not compensated:** runs execute with `compensate: false`, so a failed run stays `"error"` with its last snapshot. `engine.retry(runId)` resumes it (also a `"running"` run whose worker died); `engine.cancel(runId)` compensates a suspended or failed run (`pipe.cancel`) and marks it `"cancelled"`.
+- **Deadlines:** a wait with `deadline` becomes a `Scheduler` job (`reason: "deadline"`); when it is due, the host calls `engine.fire(job)`, which cancels the run if it still waits there. A job that no longer applies does nothing, so a scheduler may deliver twice. `"retry"` and `"resume"` jobs are for hosts (a later retry, a watchdog).
+- **Events:** each turn appends its events to the `EventStore` after each successful write (errors as `{ name, code?, message }`, without the description of `run:start`); `engine.history(runId, after?)` reads them. Inputs and outputs are recorded only with `createEngine({ capture })`, after its `redact`, exactly as an observer would see them.
+- A sync pipe runs too; it cannot await a store, so its run is written once, at the end.
+
 ## JSON definitions (0.3)
 
 `pipe.fromJSON(spec, registry)` builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are a path into the state (`"$orders.method"`) or a safe expression written as a JSON tree (no `eval`, no dependencies); see below.
@@ -592,6 +615,7 @@ Each entry exports only what a user needs to name; everything else is an option 
 | `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
 | `esteira/observe` | `monitor`, `renderTree`, `toMermaid`                                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
 | `esteira/spec`    | `validateSpec`, `parseExpr`                                                                                                                               | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
+| `esteira/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
 | `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
 
 Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`, and `EsteiraError["code"]` for the union of the error codes.
@@ -609,11 +633,11 @@ Pipes declare at most 12 stages; nest pipes for more.
 
 ## Out of scope / roadmap
 
-Since 0.5: iteration over a collection (`map`), a parallel stage that keeps partial results (`settle`), suspension until a signal (`wait`, `pipe.start`) and compensation (`undo`, `pipe.cancel`).
+Since 0.5: iteration over a collection (`map`), a parallel stage that keeps partial results (`settle`), suspension until a signal (`wait`, `pipe.start`) and compensation (`undo`, `pipe.cancel`). Since 0.6: ports for durable runs and an engine over them (`esteira/durable`).
 
-Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres) and a durable engine (ports with an in-memory reference are planned for 0.6), a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
+Not in this version: going back to an earlier step, storage adapters (SQLite, Postgres: the ports are the extension point; in-memory references for tests are planned for 0.6), a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
 
-Later: ports for durable runs with an in-memory reference (0.6), then a dashboard and a block editor as separate packages (0.7). `esteira-otel` (packages/otel), an OpenTelemetry observer with one span per node that never exports values, is already there.
+Later: in-memory references of the ports and an HTTP transport (0.6), then a dashboard and a block editor as separate packages (0.7). `esteira-otel` (packages/otel), an OpenTelemetry observer with one span per node that never exports values, is already there.
 
 ## License
 

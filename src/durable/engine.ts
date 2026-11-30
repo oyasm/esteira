@@ -1,0 +1,299 @@
+/**
+ * The durable engine: the use cases of durable runs (start, signal, retry, cancel, fire, get, list, history)
+ * over the ports of ports.ts. Every command reads the run, claims it with a compare-and-set write, runs one
+ * turn (turn.ts) and writes how it ended; the store's revision check is the only lease, so any number of
+ * engines may share a store. Delivery is at least once per step: a step whose effect happened before its
+ * checkpoint was written runs again on retry, with the same ctx.runId and ctx.path, so
+ * `${ctx.runId}:${ctx.path}` is its idempotency key. Layer: durable.
+ */
+import { compiledOf } from "../declare/pipe";
+import { EsteiraError } from "../domain/errors";
+import { versionOf } from "../domain/version";
+import { systemClock } from "../exec/clock";
+import type { AnyPipe, Clock, RunOptions } from "../types";
+import { handleCommand, pipeNamed } from "./handle";
+import type {
+	EventFilter,
+	EventStore,
+	Job,
+	RunEvent,
+	RunPage,
+	RunQuery,
+	RunRecord,
+	RunStatus,
+	RunStore,
+	Scheduler,
+	Trigger,
+} from "./ports";
+import type { Command, Reply, SignalTarget } from "./protocol";
+import {
+	cancelTurn,
+	claim,
+	type Deps,
+	type DurablePipe,
+	runTurn,
+} from "./turn";
+
+/** What createEngine needs: the pipes it runs, by name, and the ports it runs them over. */
+export interface EngineOptions {
+	/** The pipes the engine runs, by the name commands use (usually pipe.name). */
+	pipes: Readonly<Record<string, AnyPipe>>;
+	/** Where runs are kept. */
+	store: RunStore;
+	/** Where events are kept (history); without it, history is empty and only live listeners see events. */
+	events?: EventStore;
+	/** Where the deadlines of waits are scheduled; without it, nothing is scheduled. */
+	scheduler?: Scheduler;
+	/** The time source of the engine and of its runs (timestamps, deadlines, retry delays); the system clock by default. */
+	clock?: Clock;
+	/**
+	 * Puts inputs and outputs in the recorded events, as RunOptions.capture does for observers; off by default.
+	 * `{ redact }` runs before anything is stored or published.
+	 */
+	capture?: RunOptions<AnyPipe>["capture"];
+}
+
+/** A durable engine: runs pipes so that they survive the process, over the ports it was given. */
+export interface Engine {
+	/**
+	 * Starts a run and resolves it once it ends or suspends. With an idempotencyKey (or a runId) that a run
+	 * already has, nothing starts: that run is given back as it is.
+	 * @throws TypeError when the engine has no pipe of that name.
+	 */
+	start(
+		pipe: string,
+		input: unknown,
+		options?: { runId?: string; idempotencyKey?: string },
+	): Promise<RunRecord>;
+	/**
+	 * Answers a wait of a suspended run (by token, or by runId and path) and resumes it.
+	 * @throws EsteiraError "conflict" (no such run or token, the run is not suspended, or another worker took
+	 * it first) or "snapshot-mismatch" with reason "signal" (the run does not wait at that path or token).
+	 */
+	signal(target: SignalTarget, payload: unknown): Promise<RunRecord>;
+	/**
+	 * Resumes a failed run from its last snapshot (or starts it again from its input), as the same run. Also
+	 * takes a "running" run whose worker died: if that worker is alive after all, its next checkpoint loses.
+	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it.
+	 */
+	retry(runId: string): Promise<RunRecord>;
+	/**
+	 * Compensates a suspended or failed run (pipe.cancel of its last snapshot) and marks it "cancelled".
+	 * @throws EsteiraError "conflict" when the run is missing, has another status, or another worker took it.
+	 */
+	cancel(runId: string): Promise<RunRecord>;
+	/**
+	 * Delivers a due job of the Scheduler. "deadline": cancels the run if it is still suspended at a wait whose
+	 * deadline has passed; "retry": retries a failed run; "resume": takes over a "running" run. A job that no
+	 * longer applies does nothing; resolves the run as it is now (undefined when it does not exist).
+	 */
+	fire(job: Job): Promise<RunRecord | undefined>;
+	/** The run with this id, or undefined. */
+	get(runId: string): Promise<RunRecord | undefined>;
+	/** A page of runs, filtered by pipe and status. */
+	list(query?: RunQuery): Promise<RunPage>;
+	/** The recorded events of a run, skipping the first `after` (empty without an EventStore). */
+	history(runId: string, after?: number): Promise<RunEvent[]>;
+	/** Calls listener with each event as it is recorded, for runs matching filter; returns the function that stops it. */
+	subscribe(
+		filter: EventFilter,
+		listener: (event: RunEvent) => void,
+	): () => void;
+	/** Starts a run (with the key as idempotencyKey) for each start the trigger asks for; returns the function that stops it. */
+	connect(trigger: Trigger): () => void;
+	/** Applies a Command and gives its Reply; never rejects (a failure is a reply of type "error"). The server side of a Transport. */
+	handle(command: Command): Promise<Reply>;
+}
+
+const conflict = (
+	reason: "missing" | "status",
+	runId: string,
+	status?: RunStatus,
+) =>
+	new EsteiraError(
+		"conflict",
+		status === undefined ? { reason, runId } : { reason, runId, status },
+	);
+
+/**
+ * Creates a durable engine over the given ports. The library implements no store, queue or timer: give it
+ * your own (or the in-memory references of esteira/testing). Runs execute with compensate: false: a failed run
+ * stays "error", to be retried (engine.retry) or compensated (engine.cancel).
+ * @throws TypeError when a pipe is not a pipe of esteira.
+ * @example
+ * const engine = createEngine({ pipes: { refunds }, store, events, scheduler });
+ * const run = await engine.start("refunds", { orderId: "o1" }, { idempotencyKey: "order-o1" });
+ * if (run.status === "suspended") {
+ *   // later, from a webhook or a UI:
+ *   await engine.signal({ token: run.waits[0].token }, { approved: true, by: "ana" });
+ * }
+ * // when a job of your scheduler is due, the host delivers it:
+ * await engine.fire(job);
+ * @see README "Durable runs (ports)"
+ */
+export function createEngine(options: EngineOptions): Engine {
+	const { pipes, store, events } = options;
+	const versions = new Map<string, string>();
+	for (const [name, pipe] of Object.entries(pipes))
+		versions.set(name, versionOf(compiledOf(pipe)));
+	const listeners = new Set<{
+		filter: EventFilter;
+		listener: (event: RunEvent) => void;
+	}>();
+	const deps: Deps = {
+		store,
+		events,
+		scheduler: options.scheduler,
+		clock: options.clock ?? systemClock,
+		capture: options.capture,
+		publish(event, pipe) {
+			for (const { filter, listener } of listeners) {
+				if (filter.runId !== undefined && filter.runId !== event.runId)
+					continue;
+				if (filter.pipe !== undefined && filter.pipe !== pipe) continue;
+				try {
+					listener(event);
+				} catch {
+					// A listener that throws is ignored, as an observer is.
+				}
+			}
+		},
+	};
+
+	const pipeOf = (name: string): DurablePipe => pipeNamed(pipes, name);
+
+	const load = async (runId: string, accepts: readonly RunStatus[]) => {
+		const record = await store.get(runId);
+		if (!record) throw conflict("missing", runId);
+		if (!accepts.includes(record.status))
+			throw conflict("status", runId, record.status);
+		return record;
+	};
+
+	const engine: Engine = {
+		async start(name, input, start = {}) {
+			const pipe = pipeOf(name);
+			const now = deps.clock.now();
+			const record: RunRecord = {
+				runId: start.runId ?? crypto.randomUUID(),
+				pipe: name,
+				version: versions.get(name) ?? "",
+				status: "running",
+				input,
+				waits: [],
+				revision: 0,
+				createdAt: now,
+				updatedAt: now,
+			};
+			if (start.idempotencyKey !== undefined)
+				record.idempotencyKey = start.idempotencyKey;
+			const created = await store.create(record);
+			if (!created.created) return created.record;
+			return runTurn(deps, record, pipe, (o) => pipe.run(input, o));
+		},
+
+		async signal(target, payload) {
+			const record =
+				"token" in target
+					? await store.findWait(target.token)
+					: await store.get(target.runId);
+			if (!record)
+				throw "token" in target
+					? new EsteiraError("conflict", {
+							reason: "missing",
+							runId: "",
+							token: target.token,
+						})
+					: conflict("missing", target.runId);
+			if (record.status !== "suspended" || !record.snapshot)
+				throw conflict("status", record.runId, record.status);
+			const key = "token" in target ? target.token : target.path;
+			if (!record.waits.some((w) => w.token === key || w.path === key))
+				throw new EsteiraError("snapshot-mismatch", {
+					reason: "signal",
+					path: key,
+				});
+			const pipe = pipeOf(record.pipe);
+			const snapshot = record.snapshot;
+			// The claimed record keeps its waits, so that the turn schedules deadlines only for new ones.
+			const claimed = await claim(deps, record, { status: "running" });
+			return runTurn(deps, claimed, pipe, (o) =>
+				pipe.resume(snapshot, { ...o, signals: { [key]: payload } }),
+			);
+		},
+
+		async retry(runId) {
+			const record = await load(runId, ["error", "running"]);
+			const pipe = pipeOf(record.pipe);
+			const claimed = await claim(deps, record, {
+				status: "running",
+				error: undefined,
+			});
+			const { snapshot, input } = record;
+			return runTurn(deps, claimed, pipe, (o) =>
+				snapshot ? pipe.resume(snapshot, o) : pipe.run(input, o),
+			);
+		},
+
+		async cancel(runId) {
+			const record = await load(runId, ["suspended", "error"]);
+			const pipe = pipeOf(record.pipe);
+			const claimed = await claim(deps, record, { status: "running" });
+			return cancelTurn(deps, claimed, record.status, pipe);
+		},
+
+		async fire(job) {
+			const record = await store.get(job.runId);
+			if (!record || !applies(job, record, deps.clock.now())) return record;
+			try {
+				return job.reason === "deadline"
+					? await engine.cancel(job.runId)
+					: await engine.retry(job.runId);
+			} catch (error) {
+				if (error instanceof EsteiraError && error.code === "conflict")
+					return store.get(job.runId);
+				throw error;
+			}
+		},
+
+		get: (runId) => store.get(runId),
+		list: (query = {}) => store.list(query),
+		history: async (runId, after) => (events ? events.read(runId, after) : []),
+
+		subscribe(filter, listener) {
+			const entry = { filter, listener };
+			listeners.add(entry);
+			return () => {
+				listeners.delete(entry);
+			};
+		},
+
+		connect(trigger) {
+			return trigger.subscribe(async (pipe, input, key) => {
+				await engine.start(
+					pipe,
+					input,
+					key === undefined ? {} : { idempotencyKey: key },
+				);
+			});
+		},
+
+		handle: (command) => handleCommand(engine, pipes, command),
+	};
+	return Object.freeze(engine);
+}
+
+/** Whether a due job still applies to the run as it is now. */
+function applies(job: Job, record: RunRecord, now: number): boolean {
+	switch (job.reason) {
+		case "deadline":
+			return (
+				record.status === "suspended" &&
+				record.waits.some((w) => w.deadline !== undefined && w.deadline <= now)
+			);
+		case "retry":
+			return record.status === "error";
+		case "resume":
+			return record.status === "running";
+	}
+}

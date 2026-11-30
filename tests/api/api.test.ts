@@ -8,11 +8,15 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
  * commit saying why it cannot be an option of an export that already exists.
  * 0.5: RunOutcome (what start() gives) took the place of EsteiraErrorCode in the root, which is
  * `EsteiraError["code"]` for whoever needs to name it.
+ * 0.6: esteira/durable, as section 2b planned it: createEngine and the five port types a host implements or
+ * reads. Engine, Trigger, Command and Reply stay reachable (ReturnType<typeof createEngine>,
+ * Parameters<Transport["request"]>[0]) rather than take a slot.
  */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },
 	"esteira/observe": { values: 3, types: 3 },
 	"esteira/spec": { values: 2, types: 4 },
+	"esteira/durable": { values: 1, types: 5 },
 	"esteira/testing": { values: 4, types: 7 },
 };
 

@@ -81,7 +81,8 @@ interface EsteiraErrorOf<C extends EsteiraErrorCode> extends Error {
  * - "declaration": a pipe declaration cannot run (`details.code`, `details.pipe`, `details.path`);
  * - "invalid-spec": pipe.fromJSON got a spec it cannot load (`details.issues`);
  * - "snapshot-mismatch": resume got a snapshot this pipe cannot resume (`details.reason`);
- * - "suspended": the run reached a wait without its signal (`details.snapshot`, `details.waits`).
+ * - "suspended": the run reached a wait without its signal (`details.snapshot`, `details.waits`);
+ * - "conflict": a durable engine cannot apply a command to a run (`details.reason`, `details.runId`).
  *
  * @example
  * try {
