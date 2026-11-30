@@ -306,16 +306,28 @@ function compileRun(value: Record<string, unknown>, at: At): StepNode {
 	);
 }
 
-function compileWhen(
-	value: { when: unknown; then: unknown },
-	at: At,
-): WhenNode {
+/**
+ * The target of a when, as a node value: { when, run } targets run, { when, run, ...policy } targets
+ * { run, ...policy } (the shape { when, then: { run, ...policy } } had), and the deprecated { when, then }
+ * targets then. Both spellings compile to the same tree, so describe, version and snapshots agree.
+ */
+function whenTarget(value: Record<string, unknown>, at: At): unknown {
+	if (Object.hasOwn(value, "then")) {
+		if (value.then === undefined)
+			throw new DeclarationError("invalid-node", "when needs run", at);
+		return value.then;
+	}
+	const { when: _predicate, ...run } = value;
+	if (run.run === undefined)
+		throw new DeclarationError("invalid-node", "when needs run", at);
+	return Object.keys(run).length === 1 ? run.run : run;
+}
+
+function compileWhen(value: Record<string, unknown>, at: At): WhenNode {
 	const predicate = value.when;
 	needFunction<boolean>(predicate, at, "when");
 	noAsyncInSync(predicate, at, "when predicate");
-	if (value.then === undefined)
-		throw new DeclarationError("invalid-node", "when needs then", at);
-	const target = compileValue(value.then, at);
+	const target = compileValue(whenTarget(value, at), at);
 	return finish(
 		{
 			kind: "when",
@@ -402,7 +414,7 @@ function compileValue(value: unknown, at: At): CompiledNode {
 		case "run":
 			return compileRun(value as Record<string, unknown>, at);
 		case "when":
-			return compileWhen(value as { when: unknown; then: unknown }, at);
+			return compileWhen(value as Record<string, unknown>, at);
 		case "strategy":
 			return compileStrategy(
 				value as { strategy: unknown; cases: unknown; otherwise?: unknown },

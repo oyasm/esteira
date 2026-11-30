@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (0.4)
+
+- Conditional: `{ when, run, ...policy }` is the canonical form, a `{ run, ...policy }` with a predicate. `s` and
+  `ctx` are inferred in `when` and `run`, the policy keys apply to `run`, and the output stays `T | undefined`. Unlike
+  `{ when, then }`, it is not a thenable, so `await` or `Promise.resolve` on a node calls nothing. `run` and
+  `then` together are a type error and a `DeclarationError` (`invalid-node`).
+- **Deprecated:** `{ when, then }` (marked `@deprecated` in the types). It is still accepted and compiles to the same
+  node as `{ when, run }` with the same target (same path, `describe()`, events and snapshot `version`), so snapshots
+  taken before keep resuming. Migrate `{ when, then: fn }` to `{ when, run: fn }` and
+  `{ when, then: { run, ...policy } }` to `{ when, run, ...policy }`.
+- JSON: a `when` node is `{ "when": "$path", "run": node }`; `"then"` is still read (deprecated). `toJSON()` writes
+  `"run"`, except for a node read from a spec written with `"then"`, which is written back with `"then"` so that the
+  spec round-trips.
+
 ## 0.1.0 (unreleased)
 
 ### Declaration and types (part 1)

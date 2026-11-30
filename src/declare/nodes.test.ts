@@ -45,7 +45,9 @@ describe("shapeOf", () => {
 		expect(shapeOf({ run: () => 1, then: () => 1 })).toMatchObject({
 			code: "invalid-option",
 		});
-		expect(shapeOf({ run: () => 1, when: () => true })).toMatchObject({
+		expect(
+			shapeOf({ run: () => 1, when: () => true, then: () => 1 }),
+		).toMatchObject({
 			code: "invalid-node",
 		});
 	});

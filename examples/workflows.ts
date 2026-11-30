@@ -96,7 +96,7 @@ const onboarding = pipe<Applicant, { account: string | undefined }>(
 	{
 		account: {
 			when: (s) => s.decision.approved,
-			then: async (s) => {
+			run: async (s) => {
 				await wait(15);
 				return `acc-${s.validate.document.slice(-4)}`;
 			},
@@ -208,7 +208,7 @@ const importFile = pipe.sync<
 	{
 		rejected: {
 			when: (s) => s.valid.length < s.rows.length,
-			then: (s) => s.rows.length - s.valid.length,
+			run: (s) => s.rows.length - s.valid.length,
 		},
 	},
 	{
@@ -246,7 +246,7 @@ const report = pipe<
 	{
 		alert: {
 			when: (s) => s.refunds.value / s.sales.value > 0.2,
-			then: async (s) => {
+			run: async (s) => {
 				await wait(10);
 				return (
 					"refund rate " +

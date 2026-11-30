@@ -25,9 +25,18 @@ export const ALLOWED: {
 	use: ["use", "from", ...POLICY],
 	pipe: ["pipe", "from", ...POLICY],
 	strategy: ["strategy", "cases", "otherwise"],
-	when: ["when", "then"],
+	when: ["when", "run", "then"],
 	value: ["value", "capture", "codec", "snapshot"],
 };
+/** Which key holds the target of a when spec: run, the deprecated then, both (invalid) or none (invalid). */
+export function whenTargetKey(
+	node: Record<string, unknown>,
+): "run" | "then" | "both" | undefined {
+	const run = Object.hasOwn(node, "run");
+	const then = Object.hasOwn(node, "then");
+	if (run && then) return "both";
+	return run ? "run" : then ? "then" : undefined;
+}
 export const STEP_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 export const RESERVED = new Set(["input", "parent", "parallel", ...FORBIDDEN]);
 export const CASE_FORBIDDEN = /[/:+()]/;

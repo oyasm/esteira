@@ -15,6 +15,7 @@ import {
 	POLICY,
 	RESERVED,
 	STEP_NAME,
+	whenTargetKey,
 } from "./validate-shared";
 import { checkPath, checkTemplate } from "./validate-template";
 
@@ -308,9 +309,17 @@ class Checker {
 			}
 			case "when": {
 				checkPath(this, node.when, at(pointer, "when"), path, avail);
-				if (!Object.hasOwn(node, "then"))
-					this.issue("invalid_shape", pointer, "when needs then", path);
-				else this.node(node.then, at(pointer, "then"), path, avail, mode);
+				const target = whenTargetKey(node);
+				if (target === "both")
+					this.issue(
+						"invalid_shape",
+						pointer,
+						"a when has run or then, not both (then is deprecated: use run)",
+						path,
+					);
+				else if (target === undefined)
+					this.issue("invalid_shape", pointer, "when needs run", path);
+				else this.node(node[target], at(pointer, target), path, avail, mode);
 				break;
 			}
 			case "value":

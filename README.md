@@ -52,7 +52,7 @@ const checkout = pipe<Input, Receipt>("checkout")(
 		},
 		concurrency: 2,
 	},
-	{ review: { when: (s) => s.profile.score < 50, then: awaitReview } }, // Review | undefined
+	{ review: { when: (s) => s.profile.score < 50, run: awaitReview } }, // Review | undefined
 	{
 		payment: {
 			strategy: (s) => s.orders.method,
@@ -124,13 +124,11 @@ Nodes are **object literals**. There are no helper functions such as `step()` or
 | Function       | `(s, ctx) => value` (sync or async)                                          | the awaited value             |
 | Policy         | `{ run, retry?, timeout?, capture?, encode?, decode?, codec?, snapshot? }`   | the output of `run`           |
 | Nested pipe    | `{ pipe, from? }`, or a pipe directly when its entry accepts the whole state | the pipe output               |
-| Conditional    | `{ when, then }`                                                             | `T \| undefined`              |
+| Conditional    | `{ when, run, ...policy }`                                                   | `T \| undefined`              |
 | Strategy       | `{ strategy, cases, otherwise? }`                                            | the union of the case outputs |
 | Parallel stage | `{ parallel: { a, b }, concurrency? }`                                       | one key per branch            |
 
-`run` is a function or a mounted pipe (`{ pipe, from }`). A node is recognized by the keys `run`, `when`, `strategy` or `pipe`.
-
-> **Warning:** `{ when, then }` has a `then` key, so it is a **thenable**. Never `await` a declaration value, pass it to `Promise.resolve`, or return it from an `async` function: the runtime would call `then` as if it were a promise. Write nodes inline in the declaration, or keep them in plain (non-async) variables.
+`run` is a function or a mounted pipe (`{ pipe, from }`). A node is recognized by the keys `run`, `when`, `strategy` or `pipe` (in a conditional, `run` is the target of `when`).
 
 ### Parallel
 
@@ -151,10 +149,13 @@ The selector returns a key; `cases` must cover the whole union of its type. When
 ### When
 
 ```ts
-{ review: { when: (s) => s.profile.score < 50, then: awaitReview } }
+{ review: { when: (s) => s.profile.score < 50, run: awaitReview } }
+{ notify: { when: (s) => s.review?.by === "bot", run: sendMail, retry: { times: 2 }, timeout: 5_000 } }
 ```
 
-When the predicate is false the step ends `skipped` and its value is `undefined`.
+A conditional is a `{ run, ...policy }` with a predicate: `run` is a function or a mounted pipe, and the policy keys (`retry`, `timeout`, `capture`, `encode`, `decode`, `codec`, `snapshot`) apply to it. `s` and `ctx` are inferred in `when` and in `run`. When the predicate is false the step ends `skipped` and its value is `undefined`, so the output in the state is `T | undefined`.
+
+> **Deprecated:** `{ when, then }` (with `{ when, then: { run, ...policy } }` for a policy) is still accepted and compiles to the same tree, with the same paths, events and snapshot `version`, so snapshots taken before keep resuming. It has a `then` key, so it is a **thenable**: `await`, `Promise.resolve` or returning it from an `async` function calls `then` as if it were a promise. Write `{ when, run }` instead; `run` and `then` together are an error.
 
 ### Nested pipes and the parent state
 
@@ -330,7 +331,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 			"concurrency": 2
 		},
 		{
-			"review": { "when": "$profile.flagged", "then": { "use": "awaitReview" } }
+			"review": { "when": "$profile.flagged", "run": { "use": "awaitReview" } }
 		},
 		{
 			"payment": {
@@ -351,6 +352,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 ```
 
 - The registry is `{ functions?, pipes?, codecs?, retryWhen? }`, each a record by name. A `use` node without `from` gets `(state, ctx)`; with `from` (a path or a template with `$paths` and `{ "$literal": x }`) it gets the resolved value.
+- A `when` node is `{ "when": "$path", "run": node }`; the policy goes on the inner node. The deprecated `"then"` is still read, and `toJSON()` writes it back as `"then"` for a spec read that way (so it round-trips); every other `when` is written with `"run"`.
 - The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `InvalidSpec`, whose `issues` lists every problem found.
 - `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node, `{ "opaque": "step", "path": "a", "reason": "function" }`, which `fromJSON` rejects.
 - A pipe built from JSON has **no static types**: its state, entry and output are `unknown`. It has no 12-stage limit.

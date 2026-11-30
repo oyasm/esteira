@@ -203,6 +203,55 @@ function typeCases() {
 		{ b: (s) => s.a + 1 },
 	);
 
+	// ---- { when, run, ...policy } ----
+	pipe<{ o: Orders; k: string }, unknown, { tenant: string }>("whenRun")(
+		{ orders: (s) => s.input.o },
+		{
+			// s and ctx are inferred in the predicate and in run; the policy sits on the same object
+			w: {
+				when: (s, ctx) => s.orders.total > 0 && ctx.parent.tenant !== "",
+				run: (s) => s.orders.method,
+				retry: { times: 2, delay: 10 },
+				timeout: 100,
+			},
+		},
+		{ m: { when: (s) => s.w === "pix", run: { pipe: pay, from: (s) => s.orders } } },
+		{ d: { when: (s) => s.input.k !== "", run: (s) => new Date(), encode: (v: Date) => v.getTime(), decode: (x: number) => new Date(x) } },
+		{
+			check: (s) => {
+				const notAny: IsAny<typeof s> = false;
+				const w: Equal<typeof s.w, "pix" | "card" | undefined> = true;
+				const m: Equal<typeof s.m, Payment | undefined> = true;
+				const d: Equal<typeof s.d, Date | undefined> = true;
+				return 1;
+			},
+		},
+	);
+	const whenSnap = pipe<number>("whenSnap")({
+		d: { when: (s) => s.input > 0, run: (s) => new Date(), codec: codec((v: Date) => v.getTime(), (x) => new Date(x)) },
+	});
+	const ws = value<Snapshot<typeof whenSnap>>();
+	if (ws.at === null) {
+		const enc: Equal<typeof ws.state.d, number | undefined> = true;
+	}
+	pipe<number>("whenCase")({
+		z: { strategy: (s) => (s.input > 0 ? "a" : "b"), cases: { a: { when: (s) => s.input > 1, run: (s) => s.input }, b: () => "b" } },
+	});
+	// @ts-expect-error run and then together in a when
+	pipe<number>("e20")({ w: { when: () => true, run: () => 1, then: () => 2 } });
+	// @ts-expect-error timeout on a when in pipe.sync
+	pipe.sync<number>("e20b")({ w: { when: () => true, run: () => 1, timeout: 5 } });
+	// @ts-expect-error retry.delay on a when in pipe.sync
+	pipe.sync<number>("e20c")({ w: { when: () => true, run: () => 1, retry: { times: 1, delay: 3 } } });
+	pipe<number>("e20d")({
+		// @ts-expect-error the codec of a when does not match the output of run
+		w: { when: () => true, run: () => new Date(), codec: codec((v: number) => String(v), (x) => Number(x)) },
+	});
+	// @ts-expect-error the predicate returns a boolean
+	pipe<number>("e20e")({ w: { when: (s) => s.input, run: () => 1 } });
+	// @ts-expect-error run reads a step that has not run
+	pipe<number>("e20f")({ w: { when: () => true, run: (s) => s.nope } });
+
 	// ---- derived types ----
 	const steps: Equal<StepsOf<P>, "user" | "profile" | "orders" | "review" | "payment" | "stamp" | "secret" | "receipt"> =
 		true;

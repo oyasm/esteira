@@ -126,7 +126,7 @@ const checkout = pipe<Input, Receipt>("checkout")(
 	{
 		review: {
 			when: (s) => s.profile.score < 50,
-			then: async () => {
+			run: async () => {
 				await delay(100);
 				return "approved";
 			},
