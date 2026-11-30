@@ -48,7 +48,10 @@ export function toRunEvent(event: PipeEvent): RunEvent {
 
 /** Fields of a record that a write may set or clear (undefined clears). */
 export type RecordChange = Partial<
-	Pick<RunRecord, "status" | "snapshot" | "waits" | "error" | "output">
+	Pick<
+		RunRecord,
+		"status" | "version" | "snapshot" | "waits" | "error" | "output"
+	>
 >;
 
 /** The next revision of record: change applied, keys set to undefined removed, revision and updatedAt moved. */

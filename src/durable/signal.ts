@@ -1,6 +1,7 @@
 /**
- * What engine.signal does before it claims a run: finds the run and the wait a signal targets, checks its
- * snapshot against the pipe (as resume would) and admits the payload through the validate of that wait, so
+ * What engine.signal does before it claims a run: finds the run and the wait a signal targets, picks the
+ * version of the pipe that goes on with it (versions.ts), checks its snapshot against that pipe (as resume
+ * would, migrating it) and admits the payload through the validate of that wait, so
  * that a snapshot the pipe cannot resume, or a refused signal, rejects and writes nothing (the run stays
  * suspended, at the same revision). Layer: durable.
  */
@@ -9,17 +10,18 @@ import { EsteiraError } from "../domain/errors";
 import type { SnapshotData } from "../domain/snapshot";
 import { validateMarked } from "../persist/resume";
 import { admitAhead, signalsOf } from "../persist/signals";
-import type { AnyPipe } from "../types";
-import { pipeNamed } from "./handle";
 import type { RunRecord, RunStore } from "./ports";
 import type { SignalTarget } from "./protocol";
 import type { DurablePipe } from "./turn";
+import { type PipeTable, pipeFor } from "./versions";
 
 /** A suspended run a signal targets, and what to resume it with. */
 export interface SignalTurn {
 	readonly record: RunRecord;
-	/** The pipe that resumes the run. */
+	/** The pipe that resumes the run (see pipeFor). */
 	readonly pipe: DurablePipe;
+	/** The version of pipe. */
+	readonly version: string;
 	/** The snapshot the run is suspended with, validated against pipe. */
 	readonly snapshot: SnapshotData;
 	/** options.signals of the resume, already admitted: resume does not validate it again. */
@@ -57,7 +59,7 @@ async function targetOf(
  */
 export async function admitSignal(
 	store: RunStore,
-	pipes: Readonly<Record<string, AnyPipe>>,
+	pipes: PipeTable,
 	target: SignalTarget,
 	payload: unknown,
 ): Promise<SignalTurn> {
@@ -75,7 +77,7 @@ export async function admitSignal(
 			reason: "signal",
 			path: key,
 		});
-	const pipe = pipeNamed(pipes, record.pipe);
+	const { pipe, version } = pipeFor(pipes, record);
 	const compiled = compiledOf(pipe);
 	// Validated before the payload: the validate of a wait must not run against a snapshot of another structure.
 	const snapshot = validateMarked(compiled, record.snapshot);
@@ -83,5 +85,5 @@ export async function admitSignal(
 	const byPath =
 		signalsOf(snapshot, signals) ?? new Map([[wait.path, payload]]);
 	await admitAhead(compiled, signals, byPath);
-	return { record, pipe, snapshot, signals };
+	return { record, pipe, version, snapshot, signals };
 }

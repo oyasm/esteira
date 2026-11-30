@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
+import { compiledOf } from "../declare/pipe";
 import { EsteiraError, failureOf } from "../domain/errors";
+import type { SnapshotData } from "../domain/snapshot";
+import { versionOf } from "../domain/version";
 import { memoryEvents, memoryStore } from "../testing";
 import { createEngine } from "./engine";
 
@@ -160,5 +163,238 @@ describe("a run of another version is refused before it is claimed", () => {
 			},
 		});
 		expect(await store.get("r")).toEqual(run);
+	});
+});
+
+/** Versions of pipe "flow": v1, v2 (a new step) and v2 with migrations (manual version "2"). */
+function versions() {
+	const store = memoryStore();
+	const events = memoryEvents();
+	const ran: string[] = [];
+	const approval = { wait: { validate: (raw: unknown) => String(raw) } };
+	const hold = {
+		run: (s: { input: string }) => s.input,
+		undo: (held: string) => {
+			ran.push(`release ${held}`);
+		},
+	};
+	const v1 = pipe<string, string>("flow")(
+		{ hold },
+		{ approval },
+		{
+			finish: (s) => {
+				ran.push("v1");
+				return `v1 ${s.hold}:${s.approval}`;
+			},
+		},
+	);
+	const from = versionOf(compiledOf(v1));
+	const newStep = { check: (s: { hold: string }) => s.hold.length };
+	const v2 = pipe<string, string>("flow")(
+		{ hold },
+		newStep,
+		{ approval },
+		{
+			finish: (s) => {
+				ran.push("v2");
+				return `v2 ${s.hold}:${s.check}:${s.approval}`;
+			},
+		},
+	);
+	// The new step has nothing to restore in an old snapshot: it runs on resume, as any step not done.
+	const migrated = pipe<string, string>("flow", {
+		version: "2",
+		migrate: { [from]: (s) => ({ ...s, version: "2" }) },
+	})(
+		{ hold },
+		newStep,
+		{ approval },
+		{
+			finish: (s) => {
+				ran.push("v2m");
+				return `v2m ${s.hold}:${s.check}:${s.approval}`;
+			},
+		},
+	);
+	return { store, events, ran, v1, v2, migrated, from };
+}
+
+/** The wait "approval" renamed "review", in a snapshot of v1. */
+function renameWait(s: SnapshotData): SnapshotData {
+	const { approval, ...rest } = s.suspended ?? {};
+	return {
+		...s,
+		version: "2",
+		at: s.at === "approval" ? "review" : s.at,
+		suspended: approval ? { ...rest, review: approval } : rest,
+		trail: s.trail.map((t) =>
+			t.path === "approval" ? { ...t, path: "review" } : t,
+		),
+	};
+}
+
+describe("several versions of a pipe in one engine", () => {
+	test("[v2, v1]: a run suspended in v1 ends in v1, a new run starts in v2", async () => {
+		const { store, events, ran, v1, v2 } = versions();
+		const old = createEngine({ pipes: { flow: v1 }, store, events });
+		const both = createEngine({ pipes: { flow: [v2, v1] }, store, events });
+		const run = await old.start("flow", "x", { runId: "old" });
+		const fresh = await both.start("flow", "y", { runId: "new" });
+		expect(fresh.version).toBe(versionOf(compiledOf(v2)));
+		expect(fresh.version).not.toBe(run.version);
+
+		const done = await both.signal({ token: run.waits[0]?.token ?? "" }, "ok");
+		expect(done).toMatchObject({
+			status: "ok",
+			output: "v1 x:ok",
+			version: run.version,
+		});
+		const next = await both.signal({ runId: "new", path: "approval" }, "ok");
+		expect(next).toMatchObject({
+			status: "ok",
+			output: "v2 y:1:ok",
+			version: fresh.version,
+		});
+		expect(ran).toEqual(["v1", "v2"]);
+		// describe and spec are of the current version.
+		expect(await both.handle({ type: "describe", pipe: "flow" })).toEqual({
+			type: "description",
+			description: v2.describe(),
+		});
+		expect(await both.handle({ type: "spec", pipe: "flow" })).toEqual({
+			type: "spec",
+			spec: v2.toJSON(),
+		});
+	});
+
+	test("[v2, v1]: retry and cancel of a v1 run go on in v1", async () => {
+		const { store, ran, v1, v2 } = versions();
+		const old = createEngine({ pipes: { flow: v1 }, store });
+		const both = createEngine({ pipes: { flow: [v2, v1] }, store });
+		const run = await old.start("flow", "x", { runId: "r" });
+		expect(await both.cancel("r")).toMatchObject({
+			status: "cancelled",
+			version: run.version,
+		});
+		expect(ran).toEqual(["release x"]);
+
+		const other = await old.start("flow", "z", { runId: "s" });
+		const running = {
+			...other,
+			status: "running" as const,
+			revision: other.revision + 1,
+		};
+		await store.update(running, other.revision);
+		// A "running" run is retried from its snapshot, which still waits: it suspends again, in v1.
+		expect(await both.retry("s")).toMatchObject({
+			status: "suspended",
+			version: run.version,
+		});
+	});
+
+	test("a current version with migrate resumes a v1 run migrated and records version 2", async () => {
+		const { store, events, ran, v1, migrated } = versions();
+		const old = createEngine({ pipes: { flow: v1 }, store, events });
+		const next = createEngine({ pipes: { flow: migrated }, store, events });
+		const run = await old.start("flow", "x", { runId: "r" });
+		const done = await next.signal({ token: run.waits[0]?.token ?? "" }, "ok");
+		expect(done).toMatchObject({
+			status: "ok",
+			output: "v2m x:1:ok",
+			version: "2",
+		});
+		expect(done.snapshot?.version).toBe("2");
+		expect(ran).toEqual(["v2m"]);
+	});
+
+	test("a signal by token works after a migration that renames the wait; by the old path it is refused", async () => {
+		const { store, ran, v1, from } = versions();
+		const renamed = pipe<string, string>("flow", {
+			version: "2",
+			migrate: { [from]: renameWait },
+		})(
+			{ hold: (s) => s.input },
+			{ review: { wait: { validate: (raw: unknown) => String(raw) } } },
+			{
+				finish: (s) => {
+					ran.push("renamed");
+					return `${s.hold}:${s.review}`;
+				},
+			},
+		);
+		const old = createEngine({ pipes: { flow: v1 }, store });
+		const next = createEngine({ pipes: { flow: renamed }, store });
+		const run = await old.start("flow", "x", { runId: "r" });
+		expect(
+			await reasonOf(next.signal({ runId: "r", path: "approval" }, "ok")),
+		).toBe("snapshot-mismatch:signal");
+		expect(await store.get("r")).toEqual(run);
+		const done = await next.signal({ token: run.waits[0]?.token ?? "" }, "ok");
+		expect(done).toMatchObject({ status: "ok", output: "x:ok", version: "2" });
+	});
+
+	test("the exact version wins over a migration of the current one", async () => {
+		const { store, v1, migrated } = versions();
+		const old = createEngine({ pipes: { flow: v1 }, store });
+		const both = createEngine({ pipes: { flow: [migrated, v1] }, store });
+		const run = await old.start("flow", "x");
+		expect(
+			await both.signal({ token: run.waits[0]?.token ?? "" }, "ok"),
+		).toMatchObject({ output: "v1 x:ok", version: run.version });
+		expect((await both.start("flow", "y")).version).toBe("2");
+	});
+
+	test("a list of versions must be non-empty, of one pipe, without a version twice", () => {
+		const { v1, v2 } = versions();
+		const other = pipe<string, string>("other")({ a: (s) => s.input });
+		const store = memoryStore();
+		const make = (pipes: Record<string, unknown>) => () =>
+			createEngine({ pipes: pipes as never, store });
+		expect(make({ flow: [] })).toThrow(TypeError);
+		expect(make({ flow: [v2, other] })).toThrow(TypeError);
+		expect(make({ flow: [v1, v1] })).toThrow(TypeError);
+		expect(make({ flow: [v2, {}] })).toThrow(TypeError);
+		expect(make({ flow: [v2, v1], other })).not.toThrow();
+	});
+
+	test("deploy end to end: drain on [v2, v1], migrate with v2 alone, refuse without migrate", async () => {
+		const { store, events, v1, v2, migrated } = versions();
+		const before = createEngine({ pipes: { flow: v1 }, store, events });
+		const tokenOf = async (runId: string) =>
+			(await before.start("flow", runId, { runId })).waits[0]?.token ?? "";
+		// 1. Runs start and suspend in v1.
+		const drained = await tokenOf("a");
+		const carried = await tokenOf("b");
+		const stuck = await tokenOf("c");
+
+		// 2. Deployed with both versions: the old run ends in v1.
+		const draining = createEngine({ pipes: { flow: [v2, v1] }, store, events });
+		expect(await draining.signal({ token: drained }, "ok")).toMatchObject({
+			status: "ok",
+			output: "v1 a:ok",
+		});
+
+		// 3. Only v2, with migrate: the old run is carried forward.
+		const migrating = createEngine({
+			pipes: { flow: migrated },
+			store,
+			events,
+		});
+		expect(await migrating.signal({ token: carried }, "ok")).toMatchObject({
+			status: "ok",
+			output: "v2m b:1:ok",
+			version: "2",
+		});
+
+		// 4. Only v2, without migrate: refused, the record is left as it was.
+		const strict = createEngine({ pipes: { flow: v2 }, store, events });
+		const record = await store.get("c");
+		const history = await events.read("c");
+		expect(await reasonOf(strict.signal({ token: stuck }, "ok"))).toBe(
+			"snapshot-mismatch:version",
+		);
+		expect(await store.get("c")).toEqual(record);
+		expect(await events.read("c")).toEqual(history);
+		expect(record?.status).toBe("suspended");
 	});
 });
