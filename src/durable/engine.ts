@@ -102,7 +102,12 @@ export interface Engine {
 	/**
 	 * Delivers a due job of the Scheduler. "deadline": cancels the run if it is still suspended at a wait whose
 	 * deadline has passed; "retry": retries a failed run; "resume": takes over a "running" run. A job that no
-	 * longer applies does nothing; resolves the run as it is now (undefined when it does not exist).
+	 * longer applies does nothing; resolves the run as it is now (undefined when it does not exist). A run
+	 * that another worker took first ("conflict"), or that no version of the pipe can resume
+	 * ("snapshot-mismatch": the cancel or retry is refused before the claim), is left as it is and resolved,
+	 * so that one such job does not stop a scheduler that delivers its due jobs one after another; the job can
+	 * be delivered again once a version or a migration that takes the run is deployed.
+	 * @throws what else cancel or retry threw (such as what a migration threw).
 	 */
 	fire(job: Job): Promise<RunRecord | undefined>;
 	/** The run with this id, or undefined. */
@@ -252,7 +257,11 @@ export function createEngine(options: EngineOptions): Engine {
 					? await engine.cancel(job.runId)
 					: await engine.retry(job.runId);
 			} catch (error) {
-				if (error instanceof EsteiraError && error.code === "conflict")
+				// Refused before the claim, or lost to another worker: the record is as the store has it.
+				if (
+					error instanceof EsteiraError &&
+					(error.code === "conflict" || error.code === "snapshot-mismatch")
+				)
 					return store.get(job.runId);
 				throw error;
 			}

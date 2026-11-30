@@ -4,7 +4,8 @@ import { compiledOf } from "../declare/pipe";
 import { EsteiraError, failureOf } from "../domain/errors";
 import type { SnapshotData } from "../domain/snapshot";
 import { versionOf } from "../domain/version";
-import { memoryEvents, memoryStore } from "../testing";
+import { manualClock } from "../exec/clock";
+import { manualScheduler, memoryEvents, memoryStore } from "../testing";
 import { createEngine } from "./engine";
 
 /**
@@ -480,5 +481,52 @@ describe("a migration that throws, through engine.handle", () => {
 		await store.update(failed, run.revision);
 		expect(await next.handle({ type: "retry", runId: "r" })).toEqual(expected);
 		expect(await store.get("r")).toEqual(failed);
+	});
+});
+
+describe("fire leaves a run no version can resume as it is", () => {
+	test("deadline and retry jobs resolve the run untouched, and fireDue goes on to the next job", async () => {
+		const store = memoryStore();
+		const scheduler = manualScheduler();
+		const clock = manualClock(0);
+		const steps = {
+			first: (s: { input: string }) => s.input,
+			second: (s: { input: string }) => {
+				if (s.input === "fail") throw new TypeError("down");
+				return s.input;
+			},
+		};
+		const approval = { wait: { deadline: 100 } };
+		const v1 = pipe<string, unknown>("timed", { version: "1" })(
+			{ first: steps.first },
+			{ second: steps.second },
+			{ approval },
+		);
+		const v2 = pipe<string, unknown>("timed", { version: "2" })(
+			{ first: steps.first },
+			{ second: steps.second },
+			{ approval },
+		);
+		const ports = { store, scheduler, clock };
+		const old = createEngine({ pipes: { timed: v1 }, ...ports });
+		const next = createEngine({ pipes: { timed: v2 }, ...ports });
+		const waiting = await old.start("timed", "a", { runId: "a" });
+		const failed = await old.start("timed", "fail", { runId: "b" });
+		expect(failed).toMatchObject({ status: "error", version: "1" });
+		await scheduler.schedule({ at: 0, runId: "b", reason: "retry" });
+		await next.start("timed", "c", { runId: "c" });
+		await clock.advance(100);
+		const [deadline, retry] = scheduler.due(clock.now());
+
+		expect(
+			await next.fire(deadline ?? { at: 0, runId: "", reason: "deadline" }),
+		).toEqual(waiting);
+		expect(
+			await next.fire(retry ?? { at: 0, runId: "", reason: "retry" }),
+		).toEqual(failed);
+		await scheduler.fireDue(next, clock.now());
+		expect(await store.get("a")).toEqual(waiting);
+		expect(await store.get("b")).toEqual(failed);
+		expect(await store.get("c")).toMatchObject({ status: "cancelled" });
 	});
 });
