@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { makeCheckout, order, pay } from "../checkout.fixtures";
-import { pipe } from "../declare/pipe";
+import { pipe } from "../compose";
 import type { Description } from "./node";
 
 describe("describe()", () => {

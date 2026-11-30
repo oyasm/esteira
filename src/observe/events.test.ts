@@ -1,6 +1,6 @@
-import "../compose";
 import { describe, expect, test } from "bun:test";
-import { compiledOf, pipe } from "../declare/pipe";
+import { pipe } from "../compose";
+import { compiledOf } from "../declare/pipe";
 import type { CompiledNode } from "../domain/node";
 import { recordEvents } from "../testing/record";
 import type { PipeEvent } from "../types";

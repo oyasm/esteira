@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { compiledOf, pipe } from "../declare/pipe";
+import { pipe } from "../compose";
+import { compiledOf } from "../declare/pipe";
 import { failureOf } from "../domain/errors";
 import type { Context, PipeEvent } from "../types";
 import { execute } from "./driver-async";

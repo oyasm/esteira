@@ -1,7 +1,7 @@
-import "../compose";
 import { describe, expect, test } from "bun:test";
+import { pipe } from "../compose";
 import { codec } from "../declare/nodes";
-import { compiledOf, pipe } from "../declare/pipe";
+import { compiledOf } from "../declare/pipe";
 import { EsteiraError, failureOf } from "../domain/errors";
 import type { FnStep } from "../domain/node";
 import { versionOf } from "../domain/version";
@@ -15,10 +15,13 @@ import type {
 	SpecIssue,
 	Template,
 } from "../types";
-import { fromJSON } from "./build";
 import { compileTemplate, parsePath } from "./paths";
 import { toJSON } from "./serialize";
 import { validateSpec } from "./validate";
+
+/** pipe.fromJSON with the loose signature of spec/build's fromJSON. */
+const fromJSON = (spec: unknown, registry: Registry) =>
+	pipe.fromJSON(spec as PipeSpec, registry);
 
 const ctx = (parent: unknown) => ({ parent }) as Context<unknown>;
 

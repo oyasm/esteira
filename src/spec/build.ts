@@ -1,5 +1,12 @@
+/**
+ * Builds a pipe from a validated JSON spec: each spec node becomes the declaration node it stands for, with
+ * functions resolved by name in the registry and tagged so toJSON can write them back. The pipe itself is
+ * declared by the DeclarePipe the caller hands in (the composition root's), so its methods run with the same
+ * use cases as every other pipe.
+ * Layer: spec.
+ */
 import { isPlainObject, setRef } from "../declare/nodes";
-import { pipe } from "../declare/pipe";
+import type { DeclarePipe } from "../declare/pipe";
 import type {
 	Context,
 	InlinePipeSpec,
@@ -19,15 +26,45 @@ import { NO_CTX, tagged } from "./tags";
 import { validateSpec } from "./validate";
 import { whenTargetKey } from "./validate-shared";
 
-type Declare = (name: string) => (...stages: unknown[]) => UntypedPipe;
+type Spec = Record<string, unknown>;
+type Fn = (value: unknown, ctx: unknown) => unknown;
+type Codec = { encode(v: unknown): unknown; decode(v: unknown): unknown };
+
+/** The selector of a strategy: the value at text, as a string; an object, function, symbol or bigint throws. */
+function selectorOf(text: SpecPath, path: string) {
+	const resolve = pathResolver(text);
+	return tagged(
+		(state: State, ctx = NO_CTX) => {
+			const value = resolve(state, ctx);
+			const type = typeof value;
+			if (
+				value !== null &&
+				(type === "object" ||
+					type === "function" ||
+					type === "symbol" ||
+					type === "bigint")
+			) {
+				throw new TypeError(
+					`esteira: the selector "${text}" of "${path}" resolved to ${type === "object" ? "an object" : `a ${type}`}; it must resolve to a string, number, boolean, null or undefined`,
+				);
+			}
+			return String(value);
+		},
+		{ kind: "selector", path: text },
+	);
+}
 
 class Builder {
-	constructor(readonly registry: Registry) {}
+	constructor(
+		readonly registry: Registry,
+		readonly declare: DeclarePipe,
+	) {}
 
 	pipe(spec: PipeSpec | InlinePipeSpec, mode: Mode): UntypedPipe {
-		const declare = (mode === "sync" ? pipe.sync : pipe) as unknown as Declare;
-		return declare(spec.name)(
-			...spec.stages.map((stage) => this.stage(stage, mode)),
+		return this.declare(
+			spec.name,
+			mode,
+			spec.stages.map((stage) => this.stage(stage, mode)),
 		);
 	}
 
@@ -38,12 +75,7 @@ class Builder {
 				concurrency?: number;
 			};
 			return {
-				parallel: Object.fromEntries(
-					Object.entries(parallel).map(([name, node]) => [
-						name,
-						this.node(node, name, mode),
-					]),
-				),
+				parallel: this.nodes(parallel, "", mode),
 				...(concurrency !== undefined ? { concurrency } : {}),
 			};
 		}
@@ -51,110 +83,95 @@ class Builder {
 		return Object.fromEntries([[name, this.node(node, name, mode)]]);
 	}
 
+	/** Builds each node of a record; the path of each is prefix + its name. */
+	nodes(specs: Record<string, NodeSpec>, prefix: string, mode: Mode) {
+		return Object.fromEntries(
+			Object.entries(specs).map(([name, node]) => [
+				name,
+				this.node(node, `${prefix}${name}`, mode),
+			]),
+		);
+	}
+
 	node(spec: NodeSpec, path: string, mode: Mode): unknown {
-		const s = spec as Record<string, unknown>;
-		const registry = this.registry;
-		if (typeof s.use === "string") {
-			const name = s.use;
-			const fn = (
-				registry.functions as Record<
-					string,
-					(v: unknown, c: unknown) => unknown
-				>
-			)[name] as (value: unknown, ctx: unknown) => unknown;
-			const hasFrom = Object.hasOwn(s, "from");
-			const from = hasFrom ? compileTemplate(s.from as Template) : undefined;
-			const step =
-				fn.length >= 2
-					? (state: State, ctx: Context<unknown>) =>
-							fn(from ? from(state, ctx) : state, ctx)
-					: (state: State, ctx = NO_CTX) =>
-							fn(from ? from(state, ctx) : state, ctx);
-			tagged(
-				step,
-				hasFrom
-					? { kind: "use", name, from: s.from as Template }
-					: { kind: "use", name },
-			);
-			return setRef(this.policy(step, s) as object, name);
-		}
-		if (Object.hasOwn(s, "value")) {
-			const resolve = compileTemplate(s.value as Template);
-			const step = tagged((state: State, ctx = NO_CTX) => resolve(state, ctx), {
-				kind: "value",
-				value: s.value as Template,
-			});
-			return this.policy(step, s);
-		}
-		if (Object.hasOwn(s, "pipe")) {
-			const ref = s.pipe as string | InlinePipeSpec;
-			const target =
-				typeof ref === "string"
-					? (registry.pipes as Record<string, UntypedPipe>)[ref]
-					: this.pipe(ref, ref.mode ?? mode);
-			const hasFrom = Object.hasOwn(s, "from");
-			const from = hasFrom ? compileTemplate(s.from as Template) : undefined;
-			const select = tagged(
-				from
-					? (state: State, ctx = NO_CTX) => from(state, ctx)
-					: (state: State) => state,
-				hasFrom
-					? { kind: "select", pipe: ref, from: s.from as Template }
-					: { kind: "select", pipe: ref },
-			);
-			const mount = this.policy({ pipe: target, from: select }, s) as object;
-			return typeof ref === "string" ? setRef(mount, ref) : mount;
-		}
-		if (typeof s.strategy === "string") {
-			const text = s.strategy as SpecPath;
-			const resolve = pathResolver(text);
-			const selector = tagged(
-				(state: State, ctx = NO_CTX) => {
-					const value = resolve(state, ctx);
-					const type = typeof value;
-					if (
-						value !== null &&
-						(type === "object" ||
-							type === "function" ||
-							type === "symbol" ||
-							type === "bigint")
-					) {
-						throw new TypeError(
-							`esteira: the selector "${text}" of "${path}" resolved to ${type === "object" ? "an object" : `a ${type}`}; it must resolve to a string, number, boolean, null or undefined`,
-						);
+		const s = spec as Spec;
+		if (typeof s.use === "string") return this.use(s, s.use);
+		if (Object.hasOwn(s, "value")) return this.value(s);
+		if (Object.hasOwn(s, "pipe")) return this.mount(s, mode);
+		if (typeof s.strategy === "string") return this.strategy(s, path, mode);
+		return this.when(s, path, mode);
+	}
+
+	use(s: Spec, name: string): unknown {
+		const fn = (this.registry.functions as Record<string, Fn>)[name] as Fn;
+		const hasFrom = Object.hasOwn(s, "from");
+		const from = hasFrom ? compileTemplate(s.from as Template) : undefined;
+		const step =
+			fn.length >= 2
+				? (state: State, ctx: Context<unknown>) =>
+						fn(from ? from(state, ctx) : state, ctx)
+				: (state: State, ctx = NO_CTX) =>
+						fn(from ? from(state, ctx) : state, ctx);
+		tagged(
+			step,
+			hasFrom
+				? { kind: "use", name, from: s.from as Template }
+				: { kind: "use", name },
+		);
+		return setRef(this.policy(step, s) as object, name);
+	}
+
+	value(s: Spec): unknown {
+		const resolve = compileTemplate(s.value as Template);
+		const step = tagged((state: State, ctx = NO_CTX) => resolve(state, ctx), {
+			kind: "value",
+			value: s.value as Template,
+		});
+		return this.policy(step, s);
+	}
+
+	mount(s: Spec, mode: Mode): unknown {
+		const ref = s.pipe as string | InlinePipeSpec;
+		const target =
+			typeof ref === "string"
+				? (this.registry.pipes as Record<string, UntypedPipe>)[ref]
+				: this.pipe(ref, ref.mode ?? mode);
+		const hasFrom = Object.hasOwn(s, "from");
+		const from = hasFrom ? compileTemplate(s.from as Template) : undefined;
+		const select = tagged(
+			from
+				? (state: State, ctx = NO_CTX) => from(state, ctx)
+				: (state: State) => state,
+			hasFrom
+				? { kind: "select", pipe: ref, from: s.from as Template }
+				: { kind: "select", pipe: ref },
+		);
+		const mount = this.policy({ pipe: target, from: select }, s) as object;
+		return typeof ref === "string" ? setRef(mount, ref) : mount;
+	}
+
+	strategy(s: Spec, path: string, mode: Mode): unknown {
+		return {
+			strategy: selectorOf(s.strategy as SpecPath, path),
+			cases: this.nodes(s.cases as Record<string, NodeSpec>, `${path}:`, mode),
+			...(Object.hasOwn(s, "otherwise")
+				? {
+						otherwise: this.node(
+							s.otherwise as NodeSpec,
+							`${path}:otherwise`,
+							mode,
+						),
 					}
-					return String(value);
-				},
-				{ kind: "selector", path: text },
-			);
-			const cases = s.cases as Record<string, NodeSpec>;
-			return {
-				strategy: selector,
-				cases: Object.fromEntries(
-					Object.entries(cases).map(([name, node]) => [
-						name,
-						this.node(node, `${path}:${name}`, mode),
-					]),
-				),
-				...(Object.hasOwn(s, "otherwise")
-					? {
-							otherwise: this.node(
-								s.otherwise as NodeSpec,
-								`${path}:otherwise`,
-								mode,
-							),
-						}
-					: {}),
-			};
-		}
+				: {}),
+		};
+	}
+
+	when(s: Spec, path: string, mode: Mode): unknown {
 		const text = s.when as SpecPath;
 		const resolve = pathResolver(text);
 		const predicate = tagged(
 			(state: State, ctx = NO_CTX) => Boolean(resolve(state, ctx)),
-			{
-				kind: "predicate",
-				path: text,
-			},
+			{ kind: "predicate", path: text },
 		);
 		// A spec written with the deprecated "then" is serialized back with "then", so it round-trips.
 		const legacy = whenTargetKey(s) === "then";
@@ -165,59 +182,64 @@ class Builder {
 	}
 
 	/** Wraps target in { run, ...policy } when the spec node has policy keys. */
-	policy(target: unknown, s: Record<string, unknown>): unknown {
-		const registry = this.registry;
-		const policy: Record<string, unknown> = {};
-		const retry = s.retry as
-			| { times: number; delay?: number; when?: string }
-			| undefined;
-		if (retry) {
-			const name = retry.when;
-			const when =
-				name === undefined
-					? undefined
-					: tagged(
-							(error: unknown) =>
-								(registry.retryWhen as Record<string, (e: unknown) => boolean>)[
-									name
-								]?.(error) === true,
-							{ kind: "retryWhen", name },
-						);
-			policy.retry = {
-				times: retry.times,
-				...(retry.delay !== undefined ? { delay: retry.delay } : {}),
-				...(when ? { when } : {}),
-			};
-		}
+	policy(target: unknown, s: Spec): unknown {
+		const policy: Spec = {};
+		if (s.retry) policy.retry = this.retry(s.retry as RetrySpec);
 		if (s.timeout !== undefined) policy.timeout = s.timeout;
 		if (s.capture === false) policy.capture = false;
-		if (typeof s.codec === "string") {
-			const name = s.codec;
-			const codec = (
-				registry.codecs as Record<
-					string,
-					{ encode(v: unknown): unknown; decode(v: unknown): unknown }
-				>
-			)[name] as {
-				encode(v: unknown): unknown;
-				decode(v: unknown): unknown;
-			};
-			policy.encode = tagged((value: unknown) => codec.encode(value), {
-				kind: "codec",
-				name,
-			});
-			policy.decode = tagged((data: unknown) => codec.decode(data), {
-				kind: "codec",
-				name,
-			});
-		}
+		if (typeof s.codec === "string") Object.assign(policy, this.codec(s.codec));
 		if (s.snapshot === false) policy.snapshot = false;
 		return Object.keys(policy).length > 0 ? { run: target, ...policy } : target;
 	}
+
+	retry(retry: RetrySpec): Spec {
+		const name = retry.when;
+		const registry = this.registry;
+		const when =
+			name === undefined
+				? undefined
+				: tagged(
+						(error: unknown) =>
+							(registry.retryWhen as Record<string, (e: unknown) => boolean>)[
+								name
+							]?.(error) === true,
+						{ kind: "retryWhen", name },
+					);
+		return {
+			times: retry.times,
+			...(retry.delay !== undefined ? { delay: retry.delay } : {}),
+			...(when ? { when } : {}),
+		};
+	}
+
+	codec(name: string): Spec {
+		const codec = (this.registry.codecs as Record<string, Codec>)[
+			name
+		] as Codec;
+		return {
+			encode: tagged((value: unknown) => codec.encode(value), {
+				kind: "codec",
+				name,
+			}),
+			decode: tagged((data: unknown) => codec.decode(data), {
+				kind: "codec",
+				name,
+			}),
+		};
+	}
 }
 
-/** runtime.fromJSON: validates spec against registry (throws EsteiraError "invalid-spec") and builds the pipe. */
-export function fromJSON(spec: unknown, registry: Registry): UntypedPipe {
+type RetrySpec = { times: number; delay?: number; when?: string };
+
+/**
+ * pipe.fromJSON: validates spec against registry (throws EsteiraError "invalid-spec") and builds the pipe
+ * with declare.
+ */
+export function fromJSON(
+	spec: unknown,
+	registry: Registry,
+	declare: DeclarePipe,
+): UntypedPipe {
 	const issues = validateSpec(spec, registry);
 	if (issues.length > 0) {
 		const name =
@@ -225,5 +247,5 @@ export function fromJSON(spec: unknown, registry: Registry): UntypedPipe {
 		throw invalidSpec(issues, name);
 	}
 	const s = spec as PipeSpec;
-	return new Builder(registry ?? {}).pipe(s, s.mode ?? "async");
+	return new Builder(registry ?? {}, declare).pipe(s, s.mode ?? "async");
 }

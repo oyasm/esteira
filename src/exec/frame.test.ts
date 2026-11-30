@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { compiledOf, pipe } from "../declare/pipe";
+import { pipe } from "../compose";
+import { compiledOf } from "../declare/pipe";
 import { EsteiraError } from "../domain/errors";
 import type { CompiledNode, FnStep } from "../domain/node";
 import type { PipeEvent } from "../types";
