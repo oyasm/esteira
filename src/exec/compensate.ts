@@ -2,16 +2,22 @@
  * Compensation (saga): the nodes with an undo that completed in a run, remembered in the order they completed,
  * and the undo calls when the run fails (or when pipe.cancel compensates a snapshot). The undos run one at a
  * time, in reverse order of completion; one that fails is recorded and the others still run. Each undo gets a
- * signal of its own that is never aborted, so an aborted run is compensated too. Layer: exec.
+ * signal of its own that is never aborted, so an aborted run is compensated too.
+ * Late completions: a member of a failed group or the work of a timed-out attempt may ignore its abort and
+ * complete after its scope closed. Its result is dropped, but its effect happened, so it is remembered apart
+ * (late), and a failing run waits for the work already started under a closed scope before compensating.
+ * A retry undoes what the failed attempt completed below the node before the next attempt. Layer: exec.
  */
 import { type CompensationFailure, EsteiraError } from "../domain/errors";
+import { hasUndo } from "../domain/facts";
 import {
 	type CompiledNode,
 	type Mode,
 	type UndoFn,
 	undoOf,
 } from "../domain/node";
-import type { Clock, Context, TrailEntry } from "../types";
+import { isWithin } from "../domain/path";
+import type { Clock, Context, PipeEvent, TrailEntry } from "../types";
 import type { Sink } from "./hooks";
 import { isClosed, type Scope } from "./scope";
 import type { Frame } from "./state";
@@ -52,10 +58,32 @@ export interface Compensation {
 	readonly failed: CompensationFailure[];
 }
 
+/** What compensation keeps for a run besides f.done, created only when a run needs it. */
+interface Saga {
+	/** Completions under a closed scope, in the order they came: undone, never returned. */
+	readonly late: Done[];
+	/** Work started under a scope that closed, still running: a failing run waits for it. */
+	readonly pending: Set<Promise<void>>;
+	/** Undos that failed before the end of the run (a retry undoing its failed attempt); set by the first such undo. */
+	failed: CompensationFailure[] | undefined;
+}
+
+const sagas = new WeakMap<Frame, Saga>();
+
+function sagaOf(f: Frame): Saga {
+	let saga = sagas.get(f);
+	if (saga === undefined) {
+		saga = { late: [], pending: new Set(), failed: undefined };
+		sagas.set(f, saga);
+	}
+	return saga;
+}
+
 /**
  * Remembers a node that completed with out, when the run compensates and the node has an undo. A node that
- * completes again (a retried parent, a node a resumed run ran again) keeps only its last completion, which
- * moves to the end of the order. Nothing is remembered from a closed scope: its late results are dropped.
+ * completes again (a node a resumed run ran again) keeps only its last completion, which moves to the end of
+ * the order. A completion under a closed scope (a late one: its result is dropped) is remembered apart, so its
+ * effect is undone too when the run fails.
  */
 export function remember(
 	f: Frame,
@@ -67,15 +95,88 @@ export function remember(
 	const done = f.done;
 	if (done === undefined) return;
 	const undo = undoOf(node);
-	if (undo === undefined || isClosed(scope)) return;
+	if (undo === undefined) return;
+	const entry: Done = { path: node.path, node, undo, level, output: () => out };
+	if (isClosed(scope)) {
+		sagaOf(f).late.push(entry);
+		return;
+	}
 	done.delete(node.path);
-	done.set(node.path, {
-		path: node.path,
-		node,
-		undo,
-		level,
-		output: () => out,
+	done.set(node.path, entry);
+}
+
+/**
+ * Keeps work that node started under a scope that just closed (a member of a failed group, a timed-out
+ * attempt), so a failing run waits for it before compensating. Only when the node may complete something with
+ * an undo: a hung node without any does not hold the failure back.
+ */
+export function awaitLate(
+	f: Frame,
+	node: CompiledNode,
+	work: PromiseLike<unknown>,
+): void {
+	if (f.done === undefined || (!hasUndo(node) && f.replace === undefined))
+		return;
+	const pending = sagaOf(f).pending;
+	const settled: Promise<void> = Promise.resolve(work).then(noop, noop);
+	pending.add(settled);
+	settled.then(() => pending.delete(settled));
+}
+
+/** Resolves once the late work kept by awaitLate has settled (including work it started meanwhile). */
+export function settleLate(f: Frame): Maybe<void> {
+	const pending = sagas.get(f)?.pending;
+	if (pending === undefined || pending.size === 0) return undefined;
+	return Promise.all([...pending]).then(() => settleLate(f));
+}
+
+/** Everything a failing run compensates: f.done, then the late completions; empty when it does not compensate. */
+export function remembered(f: Frame): Done[] {
+	const done = f.done;
+	if (done === undefined) return [];
+	const late = sagas.get(f)?.late ?? [];
+	return late.length === 0 ? [...done.values()] : [...done.values(), ...late];
+}
+
+/**
+ * The undos that failed before the end of the run (a retry that undid its failed attempt): empty when they all
+ * succeeded, undefined when nothing was undone before.
+ */
+export function earlierFailures(
+	f: Frame,
+): readonly CompensationFailure[] | undefined {
+	return sagas.get(f)?.failed;
+}
+
+/**
+ * Before attempt n + 1 of node: undoes what the failed attempt completed below it (late completions included),
+ * last first, and forgets it, so the next attempt starts from a clean slate. Failed undos are kept for
+ * failureOf(error).compensation of the run.
+ */
+export function compensateBelow(f: Frame, node: CompiledNode): Maybe<void> {
+	const done = f.done;
+	if (done === undefined) return undefined;
+	const below = (entry: Done) =>
+		entry.path !== node.path && isWithin(entry.path, node.path);
+	const list = [...done.values()].filter(below);
+	const saga = sagas.get(f);
+	if (saga) list.push(...takeWhere(saga.late, below));
+	if (list.length === 0) return undefined;
+	for (const entry of list) done.delete(entry.path);
+	return chain(compensate(f, list), ({ failed }) => {
+		const saga = sagaOf(f);
+		saga.failed = [...(saga.failed ?? []), ...failed];
 	});
+}
+
+/** Removes from list the entries that match, and returns them. */
+function takeWhere(list: Done[], match: (entry: Done) => boolean): Done[] {
+	const taken = list.filter(match);
+	if (taken.length > 0) {
+		const kept = list.filter((entry) => !match(entry));
+		list.splice(0, list.length, ...kept);
+	}
+	return taken;
 }
 
 /** A never aborted signal for the undos: the compensation of an aborted run must still run. */
@@ -161,26 +262,14 @@ function emitUndo(
 ): void {
 	const sink = env.sink;
 	if (!sink) return;
-	sink.emit(
-		status === "ok"
-			? {
-					type: "node:undo",
-					runId: env.runId,
-					path: entry.path,
-					status,
-					duration,
-					at: env.clock.now(),
-				}
-			: {
-					type: "node:undo",
-					runId: env.runId,
-					path: entry.path,
-					status,
-					duration,
-					error,
-					at: env.clock.now(),
-				},
-		undefined,
-		entry.node,
-	);
+	const event: Extract<PipeEvent, { type: "node:undo" }> = {
+		type: "node:undo",
+		runId: env.runId,
+		path: entry.path,
+		status,
+		duration,
+		at: env.clock.now(),
+	};
+	if (status === "error") event.error = error;
+	sink.emit(event, undefined, entry.node);
 }

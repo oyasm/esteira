@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
 import { EsteiraError, failureOf } from "../domain/errors";
-import { monitor } from "../observe/monitor";
 import { toMermaid } from "../observe/mermaid";
+import { monitor } from "../observe/monitor";
 import { renderTree } from "../observe/render";
-import type { PipeEvent } from "../types";
+import type { PipeEvent, SnapshotData } from "../types";
 
 class Boom extends Error {
 	override name = "Boom";
@@ -277,11 +277,19 @@ describe("compensation (saga)", () => {
 		).toBe(true);
 	});
 
-	test("a node a retry of its parent ran again is undone once, with its last output", async () => {
+	test("a retry of its parent undoes the failed attempt before the next one; the last output is undone at the end", async () => {
 		const { calls, undo } = journal();
 		let attempt = 0;
 		const inner = pipe<number, number>("inner")(
-			{ a: { run: () => ++attempt, undo: undo("a") } },
+			{
+				a: {
+					run: () => {
+						calls.push(`run:${++attempt}`);
+						return attempt;
+					},
+					undo: undo("a"),
+				},
+			},
 			{
 				b: (s) => {
 					if (s.a < 2) throw new Boom("again");
@@ -298,8 +306,179 @@ describe("compensation (saga)", () => {
 			},
 			{ ship: fail },
 		);
-		await flow.run(0).catch(() => undefined);
-		expect(calls).toEqual(["a:2"]);
+		const events: PipeEvent[] = [];
+		const error = await flow
+			.run(0, { observers: [(e) => events.push(e)] })
+			.catch((e: unknown) => e);
+		expect(calls).toEqual(["run:1", "a:1", "run:2", "a:2"]);
+		expect(failureOf(error)?.compensation).toEqual([]);
+		expect(
+			events.some((e) => e.type === "node:undo" && e.path === "sub/a"),
+		).toBe(true);
+		const order = events.map((e) =>
+			e.type === "node:retry" || e.type === "node:undo" ? e.type : "",
+		);
+		expect(order.filter(Boolean).slice(0, 2)).toEqual([
+			"node:retry",
+			"node:undo",
+		]);
+	});
+
+	test("an undo that fails while a retry undoes its attempt goes to the compensation of the run", async () => {
+		const refund = new Error("refund down");
+		let attempt = 0;
+		const inner = pipe<number, number>("inner")(
+			{
+				a: {
+					run: () => ++attempt,
+					undo: (a: number) => {
+						if (a === 1) throw refund;
+					},
+				},
+			},
+			{
+				b: (s) => {
+					if (s.a < 2) throw new Boom("again");
+					return s.a;
+				},
+			},
+		);
+		const flow = pipe<number>("retry-fail")(
+			{
+				sub: {
+					run: { pipe: inner, from: (s) => s.input },
+					retry: { times: 1 },
+				},
+			},
+			{ ship: fail },
+		);
+		const error = await flow.run(0).catch((e: unknown) => e);
+		expect(failureOf(error)?.compensation).toEqual([
+			{ path: "sub/a", error: refund },
+		]);
+		expect(
+			await pipe<number>("ok")({
+				sub: { pipe: inner, from: (s) => s.input },
+			}).run(0),
+		).toBe(3);
+	});
+
+	test("the snapshot of a compensated run marks the undone nodes: cancel undoes nothing, resume runs them again", async () => {
+		const { calls, undo } = journal();
+		let shipped = false;
+		let runs = 0;
+		const flow = pipe<number>("again")(
+			{
+				a: {
+					run: (s) => {
+						runs++;
+						return s.input + 1;
+					},
+					undo: undo("a"),
+				},
+			},
+			{ plain: (s) => s.a * 2 },
+			{
+				pay: {
+					strategy: () => "card" as const,
+					cases: { card: { run: () => "paid", undo: undo("card") } },
+				},
+			},
+			{
+				ship: () => {
+					if (!shipped) throw new Boom("ship");
+					return "shipped";
+				},
+			},
+		);
+		const snapshots: SnapshotData[] = [];
+		const onSnapshot = (s: SnapshotData) => {
+			snapshots.push(s);
+		};
+		const error = await flow.run(1, { onSnapshot }).catch((e: unknown) => e);
+		expect(calls).toEqual(['card:"paid"', "a:2"]);
+		const snapshot = failureOf(error)?.snapshot as SnapshotData;
+		expect(snapshot).toBe(snapshots.at(-1) as SnapshotData);
+		expect(snapshot.trail.slice(-2)).toMatchObject([
+			{ path: "pay:card", status: "undone" },
+			{ path: "a", status: "undone" },
+		]);
+		const stored = JSON.parse(JSON.stringify(snapshot)) as never;
+		calls.length = 0;
+		expect(await flow.cancel(stored)).toEqual({ compensated: [], failed: [] });
+		expect(calls).toEqual([]);
+		// A resume runs a and the case again, and a new failure undoes them once.
+		const again = await flow.resume(stored).catch((e: unknown) => e);
+		expect(again).toBeInstanceOf(Boom);
+		expect(runs).toBe(2);
+		expect(calls).toEqual(['card:"paid"', "a:2"]);
+		shipped = true;
+		calls.length = 0;
+		expect(await flow.resume(stored)).toBe("shipped");
+		expect(runs).toBe(3);
+		expect(calls).toEqual([]);
+	});
+
+	test("a branch that ignores the abort and completes after its sibling failed is undone too", async () => {
+		const { calls, undo } = journal();
+		const flow = pipe<number>("late")({
+			parallel: {
+				slow: {
+					run: () =>
+						new Promise<string>((resolve) =>
+							setTimeout(() => resolve("slow"), 15),
+						),
+					undo: undo("slow"),
+				},
+				bad: async () => {
+					await Promise.resolve();
+					throw new Boom("bad");
+				},
+			},
+		});
+		const error = await flow.run(0).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Boom);
+		expect(calls).toEqual(['slow:"slow"']);
+	});
+
+	test("an item of a concurrent map that completes after another item failed is undone too", async () => {
+		const { calls, undo } = journal();
+		const flow = pipe<number>("late-items")({
+			items: {
+				map: () => [1, 2, 3],
+				concurrency: 2,
+				run: {
+					run: (s: { input: number }): Promise<number> =>
+						s.input === 2
+							? Promise.reject(new Boom("item"))
+							: new Promise<number>((resolve) =>
+									setTimeout(() => resolve(s.input * 10), 15),
+								),
+					undo: undo("item"),
+				},
+			},
+		});
+		const error = await flow.run(0).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Boom);
+		// Item 3 never started: only item 1 had an effect.
+		expect(calls).toEqual(["item:10"]);
+	});
+
+	test("a node inside a timed-out attempt that completes after the timeout is undone too", async () => {
+		const { calls, undo } = journal();
+		const inner = pipe<number, string>("inner")({
+			a: {
+				run: () =>
+					new Promise<string>((resolve) => setTimeout(() => resolve("a"), 20)),
+				undo: undo("a"),
+			},
+		});
+		const flow = pipe<number>("late-timeout")({
+			sub: { run: { pipe: inner, from: (s) => s.input }, timeout: 5 },
+		});
+		const error = await flow.run(0).catch((e: unknown) => e);
+		expect(error instanceof EsteiraError && error.code).toBe("timeout");
+		expect(calls).toEqual(['a:"a"']);
 	});
 
 	test("an undo that is not a function, or async in a sync pipe, is refused where the pipe is declared", () => {

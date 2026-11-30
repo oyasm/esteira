@@ -856,4 +856,55 @@ describe("types", () => {
 		// @ts-expect-error a snapshot of a pipe with another entry
 		p.resume(otherSnapshot).catch(() => {});
 	});
+	test("an undone node inside a nested pipe runs again on resume, with the steps around it restored", async () => {
+		let runsX = 0;
+		let runsY = 0;
+		let shipped = false;
+		const undone: number[] = [];
+		const inner = pipe<number, number>("inner")(
+			{
+				x: (s) => {
+					runsX++;
+					return s.input * 2;
+				},
+			},
+			{
+				y: {
+					run: (s) => {
+						runsY++;
+						return s.x + 1;
+					},
+					undo: (y: number) => {
+						undone.push(y);
+					},
+				},
+			},
+		);
+		const flow = pipe<number>("outer")(
+			{ sub: { pipe: inner, from: (s) => s.input } },
+			{
+				ship: () => {
+					if (!shipped) throw new Error("ship");
+					return "shipped";
+				},
+			},
+		);
+		const error = await flow
+			.run(5, { onSnapshot: () => undefined })
+			.catch((e: unknown) => e);
+		expect(undone).toEqual([11]);
+		const snapshot = failureOf(error)?.snapshot as Snapshot<typeof flow>;
+		shipped = true;
+		const events: PipeEvent[] = [];
+		expect(
+			await flow.resume(snapshot, { observers: [(e) => events.push(e)] }),
+		).toBe("shipped");
+		expect([runsX, runsY]).toEqual([1, 2]);
+		const ends = events.flatMap((e) =>
+			e.type === "node:end" ? [`${e.path} ${e.status}`] : [],
+		);
+		expect(ends).toContain("sub/x restored");
+		expect(ends).toContain("sub/y ok");
+		expect(ends).toContain("sub ok");
+	});
 });

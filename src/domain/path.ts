@@ -65,6 +65,31 @@ export function normalizePath(path: string): string {
 	return path.includes(ITEM) ? path.replace(ITEM_SEGMENT, `$1${ITEM}`) : path;
 }
 
+const ITEM_END = new RegExp(`(^|/)${ITEM}\\d+$`);
+const ITEM_INDEX = new RegExp(`(?:^|/)${ITEM}(\\d+)(?=$|[/:])`, "g");
+
+/** True for the path of a map item ("items/~3"), not for paths below it ("items/~3/x"). */
+export function isItemPath(path: string): boolean {
+	return ITEM_END.test(path);
+}
+
+/** The index of the innermost map item a path lies in ("a/~1/b/~2/x" -> 2), or undefined outside items. */
+export function itemIndexOf(path: string): number | undefined {
+	const found = [...path.matchAll(ITEM_INDEX)].at(-1);
+	return found ? Number(found[1]) : undefined;
+}
+
+/**
+ * The prefix of the level a node at path runs in: its path up to the last "/" ("a/b" -> "a", "a" -> ""). A
+ * case runs in the level of its strategy ("pay:card" -> ""), and an item is a level of its own ("items/~3").
+ */
+export function levelPrefix(path: string): string {
+	const base = path.replace(/:[^/:]*$/, "");
+	if (isItemPath(base)) return base;
+	const cut = base.lastIndexOf("/");
+	return cut < 0 ? "" : base.slice(0, cut);
+}
+
 /** "payment:card/auth" -> "payment:card" -> "payment" -> "" -> undefined; a group "(a+b)" -> "". */
 export function parentPath(path: string): string | undefined {
 	if (path === "") return undefined;

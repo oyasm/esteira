@@ -11,8 +11,9 @@ import {
 } from "../domain/errors";
 import type { CompiledNode } from "../domain/node";
 import { isAborted, isClosed, type Scope } from "./scope";
-import type { Frame } from "./state";
+import { EMPTY_TRAIL, type Frame } from "./state";
 import { isSuspension } from "./suspension";
+import { chain, type Maybe, noop, recover } from "./util";
 
 /** The status a node ends with when it fails with error. */
 export function statusOf(
@@ -57,6 +58,32 @@ export function fail(
 		});
 	}
 	return error;
+}
+
+/**
+ * After the compensation of a failed run: the snapshot taken once more, with the "undone" entries in its trail,
+ * handed to onSnapshot as the last one and kept for failureOf(error).snapshot, so that neither cancel nor
+ * resume of it undoes those nodes again. What this checkpoint throws is dropped (the run fails with its own
+ * error), and the snapshot before it stays. last: the path of the last undo.
+ */
+export function snapshotUndone(f: Frame, last: string): Maybe<void> {
+	const checkpoint = f.checkpoint;
+	if (!checkpoint) return undefined;
+	const point = {
+		runId: f.runId,
+		pipe: f.pipe,
+		input: f.input,
+		completed: last,
+		outputs: f.outputs ?? new Map(),
+		trail: f.trail ?? EMPTY_TRAIL,
+	};
+	return recover(
+		() =>
+			chain(checkpoint(point), (snapshot) => {
+				if (snapshot !== undefined) f.lastSnapshot = snapshot;
+			}),
+		noop,
+	);
 }
 
 /** Puts the last snapshot in failureOf(error).snapshot (0.2). */

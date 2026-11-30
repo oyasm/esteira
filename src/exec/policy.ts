@@ -4,13 +4,17 @@
  * suspension (a wait without its signal).
  * Timeout: the attempt gets a child signal that aborts with EsteiraError "timeout", and the node rejects without
  * waiting for it; with settle, a retry starts only once the timed-out attempt has settled, so attempts never
- * overlap. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
+ * overlap. A driver without timers (sync) refuses a timeout and retries at once.
+ * Compensation: before the next attempt, the nodes with an undo that the failed attempt completed below the
+ * node are undone, last first; a timed-out attempt that completes later is undone if the run fails
+ * (compensate.ts). Layer: exec.
  */
 
 import { EsteiraError } from "../domain/errors";
 import type { CompiledNode } from "../domain/node";
 import type { StepOptions } from "../types";
 import { clearBelow } from "./checkpoint";
+import { awaitLate, compensateBelow } from "./compensate";
 import type { Driver } from "./driver";
 import { closeScope, dropActive, emitRetry, emitStart } from "./emit";
 import { fail } from "./failure";
@@ -148,8 +152,12 @@ export function runWithPolicy(
 					emitRetry(f, scope, node, n, wait, error);
 					dropActive(f, counter.token);
 					counter.token = undefined;
-					if (wait === 0) return run(n + 1);
-					return chain(sleep(f, node, scope, n, wait), () => run(n + 1));
+					// The effects of the failed attempt are undone before the next one starts.
+					return chain(compensateBelow(f, node), () =>
+						wait === 0
+							? run(n + 1)
+							: chain(sleep(f, node, scope, n, wait), () => run(n + 1)),
+					);
 				};
 				if (policy.settle && isThenable(work))
 					return chain(settled(work, scope.signal), next);
@@ -220,6 +228,7 @@ export function withTimeout(
 	const timer = new AbortController();
 	return new Promise<unknown>((resolve, reject) => {
 		let settled = false;
+		let result: unknown;
 		const done = () => {
 			settled = true;
 			timer.abort();
@@ -233,10 +242,10 @@ export function withTimeout(
 			});
 			done();
 			closeScope(f, inner);
+			if (isThenable(result)) awaitLate(f, node, result);
 			ac.abort(error);
 			reject(fail(f, error, node, attemptNo, "step", scope));
 		}, noop);
-		let result: unknown;
 		try {
 			result = work(inner);
 		} catch (error) {

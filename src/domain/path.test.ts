@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
 	ancestorPaths,
+	isItemPath,
 	isWithin,
+	itemIndexOf,
 	itemPath,
+	levelPrefix,
 	normalizePath,
 	parentPath,
 } from "./path";
@@ -44,5 +47,31 @@ describe("path", () => {
 		expect(normalizePath("items/~")).toBe("items/~");
 		expect(normalizePath("payment:card/auth")).toBe("payment:card/auth");
 		expect(parentPath("items/~3/x")).toBe("items/~3");
+	});
+
+	test("isItemPath matches an item, not what lies below it nor a template", () => {
+		expect(isItemPath("items/~3")).toBe(true);
+		expect(isItemPath("~0")).toBe(true);
+		expect(isItemPath("a/items/~12")).toBe(true);
+		expect(isItemPath("items/~3/x")).toBe(false);
+		expect(isItemPath("items/~")).toBe(false);
+		expect(isItemPath("items")).toBe(false);
+	});
+
+	test("itemIndexOf gives the innermost item index", () => {
+		expect(itemIndexOf("items/~3")).toBe(3);
+		expect(itemIndexOf("a/~1/b/~2/x")).toBe(2);
+		expect(itemIndexOf("a/~1/pay:card")).toBe(1);
+		expect(itemIndexOf("a/b")).toBeUndefined();
+		expect(itemIndexOf("items/~")).toBeUndefined();
+	});
+
+	test("levelPrefix gives the level a node runs in", () => {
+		expect(levelPrefix("a")).toBe("");
+		expect(levelPrefix("sub/a")).toBe("sub");
+		expect(levelPrefix("pay:card")).toBe("");
+		expect(levelPrefix("sub/pay:card")).toBe("sub");
+		expect(levelPrefix("items/~3")).toBe("items/~3");
+		expect(levelPrefix("items/~3/x")).toBe("items/~3");
 	});
 });

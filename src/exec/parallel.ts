@@ -9,6 +9,7 @@
  * member comes from the engine, so this module does not import it. Layer: exec.
  */
 import type { CompiledNode } from "../domain/node";
+import { awaitLate } from "./compensate";
 import type { MemberRunner } from "./driver";
 import { closeScope, emitSkipped } from "./emit";
 import { fail } from "./failure";
@@ -65,6 +66,7 @@ export function runGroup(
 			ac,
 			status,
 			scopes: new Array(members.length),
+			works: f.done ? new Array(members.length) : undefined,
 			queue,
 			next: 0,
 			running: 0,
@@ -106,6 +108,8 @@ interface GroupRun {
 	readonly status: Status[];
 	/** The scope of each running member. */
 	readonly scopes: (Scope | undefined)[];
+	/** The work of each started member, kept only when the run compensates (see failGroup). */
+	readonly works: Promise<unknown>[] | undefined;
 	/** Indexes of the members to run, in order; next is the first one not started. */
 	readonly queue: readonly number[];
 	next: number;
@@ -165,6 +169,7 @@ function startMember(g: GroupRun, i: number, member: CompiledNode): void {
 	} catch (error) {
 		started = Promise.reject(error);
 	}
+	if (g.works) g.works[i] = started;
 	started.then(
 		(value) => memberDone(g, i, value),
 		(error) => {
@@ -204,15 +209,22 @@ function settle(g: GroupRun, i: number): boolean {
 	return true;
 }
 
-/** Fails the group at once: ends the running members "aborted", skips the queued ones, aborts them all. */
+/**
+ * Fails the group at once: ends the running members "aborted", skips the queued ones, aborts them all. A
+ * running member may still complete (it ignores the abort): its result is dropped, but the run waits for it
+ * before compensating, so its effect is undone too.
+ */
 function failGroup(g: GroupRun, error: unknown): void {
 	g.failed = true;
 	g.detach();
 	for (let j = 0; j < g.members.length; j++) {
 		const member = g.members[j];
 		const open = g.scopes[j];
-		if (open) closeScope(g.f, open);
-		else if (member !== undefined && g.status[j] === QUEUED)
+		if (open) {
+			closeScope(g.f, open);
+			const work = g.works?.[j];
+			if (work && member !== undefined) awaitLate(g.f, member, work);
+		} else if (member !== undefined && g.status[j] === QUEUED)
 			emitSkipped(g.f, g.scope, member);
 		g.status[j] = DONE;
 		g.scopes[j] = undefined;
