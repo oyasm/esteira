@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { pipe } from "@esteira/core";
 import { context, SpanStatusCode, trace } from "@opentelemetry/api";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import {
@@ -7,7 +8,6 @@ import {
 	type ReadableSpan,
 	SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { pipe } from "@esteira/core";
 import { ESTEIRA_TRACER_NAME, otelObserver, otelTracing } from "./index";
 
 function setup() {

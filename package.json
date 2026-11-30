@@ -1,7 +1,6 @@
 {
 	"name": "@esteira/core",
-	"version": "0.1.0",
-	"private": true,
+	"version": "0.8.0",
 	"description": "Typed pipes of named steps: which steps exist, which ran, where it is, which branch it took and where to resume.",
 	"keywords": [
 		"pipeline",
@@ -14,6 +13,17 @@
 		"typed"
 	],
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Hoyasumii/esteira.git"
+	},
+	"homepage": "https://github.com/Hoyasumii/esteira#readme",
+	"bugs": {
+		"url": "https://github.com/Hoyasumii/esteira/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"type": "module",
 	"sideEffects": false,
 	"main": "./dist/index.js",

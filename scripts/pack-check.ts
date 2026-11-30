@@ -107,10 +107,8 @@ async function checkDeclarations(pkg: {
 	const entries: Record<string, string> = {};
 	for (const [key, target] of Object.entries(pkg.exports)) {
 		if (typeof target === "object" && target.types)
-			entries[key === "." ? "@esteira/core" : `@esteira/core/${key.slice(2)}`] = join(
-				root,
-				target.types,
-			);
+			entries[key === "." ? "@esteira/core" : `@esteira/core/${key.slice(2)}`] =
+				join(root, target.types);
 	}
 	const actual = declaredExports(entries);
 	const expected = parseSnapshot(

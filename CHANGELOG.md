@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased (0.8)
+## 0.8.0 (2026-11-30)
 
-- **Breaking (names):** the packages move to the `@esteira` npm scope. The core is `@esteira/core` (entries `@esteira/core`, `@esteira/core/observe`, `@esteira/core/spec`, `@esteira/core/durable`, `@esteira/core/testing`), and `esteira-otel`, `esteira-http`, `esteira-ui-model`, `esteira-codegen`, `esteira-dashboard`, `esteira-editor` and `esteira-cli` are `@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard`, `@esteira/editor` and `@esteira/cli`. `@esteira/codegen` writes `import { pipe } from "@esteira/core"`. The `esteira` command, the `esteira:` prefix of error messages and the snapshot format `"esteira-snapshot/2"` do not change. The entries below name the packages as they were called when written.
+The first published version. The sections below it (0.7 and earlier) record the development before publishing: none of them was released.
+
+- Published as `@esteira/core` 0.8.0: `"private"` is gone from `package.json`, which gains `repository`, `homepage`, `bugs` and `publishConfig.access: "public"`. The README installs from npm and its links to the guides and the packages are absolute (https://github.com/Hoyasumii/esteira).
+
+- **Breaking (names):** the packages move to the `@esteira` npm scope. The core is `@esteira/core` (entries `@esteira/core`, `@esteira/core/observe`, `@esteira/core/spec`, `@esteira/core/durable`, `@esteira/core/testing`), and `esteira-otel`, `esteira-http`, `esteira-ui-model`, `esteira-codegen`, `esteira-dashboard`, `esteira-editor` and `esteira-cli` are `@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard`, `@esteira/editor` and `@esteira/cli`. `@esteira/codegen` writes `import { pipe } from "@esteira/core"`. The instrumentation scope of `@esteira/otel` (`ESTEIRA_TRACER_NAME`) is `"@esteira/otel"` (it was `"esteira-otel"`). The `esteira` command, the `esteira:` prefix of error messages and the snapshot format `"esteira-snapshot/2"` do not change. The entries below name the packages as they were called when written.
 
 - `pipe.toJSON({ registry })`: a pipe declared in TypeScript becomes a JSON spec. Every step function, wait `validate`, retry condition, codec (`codec`, or its `encode` and `decode`) and undo of one parameter that the registry holds (by identity) is written by its name there, so the spec loads with `pipe.fromJSON` over the same registry, with the same `describe()` and snapshot `version`. Inline functions, selectors, predicates, map lists and `from` functions stay opaque, as does an undo that takes the state. `toJSON()` without a registry, and `JSON.stringify(pipe)`, are unchanged. `esteira-cli` gains `esteira json <module|spec.json> [--pipe] [--registry] [--out] [--strict]`, which prints that spec (the registry is `--registry`, or the `registry` export of the module) and lists the nodes left opaque.
 

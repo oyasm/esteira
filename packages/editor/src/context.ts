@@ -3,7 +3,11 @@
  * each block, the selected block, and the two ways to change the spec. Layer: editor
  */
 import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
-import type { BlockKind, EditResult, RegistryManifest } from "@esteira/ui-model";
+import type {
+	BlockKind,
+	EditResult,
+	RegistryManifest,
+} from "@esteira/ui-model";
 import { setAt } from "@esteira/ui-model";
 import { createContext, useContext } from "react";
 import type { IssueMap } from "./issues";

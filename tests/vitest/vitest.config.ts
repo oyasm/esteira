@@ -7,8 +7,14 @@ const src = (path: string) =>
 export default defineConfig({
 	resolve: {
 		alias: [
-			{ find: /^@esteira\/core\/testing$/, replacement: src("testing/index.ts") },
-			{ find: /^@esteira\/core\/observe$/, replacement: src("observe/index.ts") },
+			{
+				find: /^@esteira\/core\/testing$/,
+				replacement: src("testing/index.ts"),
+			},
+			{
+				find: /^@esteira\/core\/observe$/,
+				replacement: src("observe/index.ts"),
+			},
 			{ find: /^@esteira\/core$/, replacement: src("index.ts") },
 		],
 	},

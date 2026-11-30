@@ -1,6 +1,6 @@
 # Your first flow
 
-This guide builds one flow from nothing: declare it, run it, watch it, make it fail on purpose and resume it. Every snippet runs against the current API. Esteira is private for now, so install it by path first (see the [README](../../README.md#install)).
+This guide builds one flow from nothing: declare it, run it, watch it, make it fail on purpose and resume it. Every snippet runs against the current API. Install it first: `npm install @esteira/core` (see the [README](../../README.md#install)).
 
 ## 1. Declare
 

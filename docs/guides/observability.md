@@ -95,7 +95,7 @@ Both are pure functions with no dependencies. `pipe.describe()` is the static tr
 
 ## OpenTelemetry
 
-`@esteira/otel` (`packages/otel`, private, peer `@opentelemetry/api`) is an observer that makes one span per node, nested as the pipe is, and never puts a value in a span (no input, output, captured value or error message; only the error name):
+`@esteira/otel` (`packages/otel`, peer `@opentelemetry/api`) is an observer that makes one span per node, nested as the pipe is, and never puts a value in a span (no input, output, captured value or error message; only the error name):
 
 ```ts
 import { otelTracing } from "@esteira/otel";

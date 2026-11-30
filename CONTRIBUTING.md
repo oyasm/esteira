@@ -1,6 +1,6 @@
 # Contributing
 
-Esteira is private and its API is still in testing, so changes may break things between 0.x versions: say so in the [CHANGELOG](CHANGELOG.md). Code, comments and documentation are in English.
+Esteira is in 0.x and its API is still in testing, so changes may break things between 0.x versions: say so in the [CHANGELOG](CHANGELOG.md). Code, comments and documentation are in English.
 
 ## Setup
 

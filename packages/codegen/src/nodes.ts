@@ -241,7 +241,9 @@ export function nodeCode(
 	level: Level,
 ): Code {
 	if (!isSpec(spec))
-		throw new TypeError(`@esteira/codegen: the node "${path}" is not an object`);
+		throw new TypeError(
+			`@esteira/codegen: the node "${path}" is not an object`,
+		);
 	const shape = SHAPES.find(([key]) => Object.hasOwn(spec, key));
 	if (shape === undefined)
 		throw new TypeError(

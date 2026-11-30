@@ -1,6 +1,7 @@
 /** The handler of each event type: turns the events of a run into spans, by run state. Layer: otel */
-import { type Tracer, trace } from "@opentelemetry/api";
+
 import type { PipeEvent } from "@esteira/core";
+import { type Tracer, trace } from "@opentelemetry/api";
 import {
 	ESTEIRA_TRACER_NAME,
 	endFailed,

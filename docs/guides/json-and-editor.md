@@ -67,7 +67,7 @@ const issues = validateSpec(spec, registry); // [] when valid; each issue has a 
 
 ## The block editor
 
-Two private packages build the editor, both consumed by path:
+Two packages build the editor:
 
 - `@esteira/ui-model` (`packages/ui-model`): no framework. A `RegistryManifest` (the names, titles and JSON Schemas of the registry, without the functions), `validateSpecWith(spec, manifest)`, `scopeAt(spec, pointer, manifest)` (the `$paths` a block can read), immutable and total block operations (`insertStage`, `moveStage`, `removeStage`, `renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`: an invalid one returns `{ spec, issues }` and never throws), `blocksOf` and `liveTree`.
 - `@esteira/editor` (`packages/editor`): React 19. `<SpecEditor spec manifest onChange />` is controlled: the state is the JSON spec, one block per node in a vertical column, with an expression builder, a policy panel and drag and drop. Its only output is the spec.

@@ -4,7 +4,12 @@
  * UsageError (exit 2, printed by cli.ts). Layer: cli
  */
 import { writeFile } from "node:fs/promises";
-import { monitor, type RunView, renderTree, toMermaid } from "@esteira/core/observe";
+import {
+	monitor,
+	type RunView,
+	renderTree,
+	toMermaid,
+} from "@esteira/core/observe";
 import { validateSpec } from "@esteira/core/spec";
 import { type DrawOptions, emitDiagram } from "./draw";
 import { formatError, formatWait, toJSON } from "./format";

@@ -2,7 +2,7 @@
 
 Typed pipes of named steps, where you know everything that happens inside: which steps exist, which ran, where a run is, which branch it took, what each step received and returned, and where to resume.
 
-> **Status:** private and in testing. Not published to npm; the API may still change (see [CHANGELOG.md](CHANGELOG.md)). Version 0.x.
+> **Status:** 0.x. The API may still change between minor versions; every change is in the [CHANGELOG](CHANGELOG.md).
 
 ## What it is
 
@@ -13,25 +13,19 @@ A pipe is a list of named steps. Each step's name is its key in the accumulated 
 - what each step received and returned (events with `capture`, redacted);
 - where a run failed (`failureOf(error)`) and where to resume it.
 
-On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](docs/comparison.md) says honestly when another tool is the better choice.
+On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](https://github.com/Hoyasumii/esteira/blob/main/docs/comparison.md) says honestly when another tool is the better choice.
 
 ## Install
 
-Esteira is private: depend on it by local path, after building it once.
-
 ```sh
-cd esteira && bun install && bun run build   # creates dist/
+npm install @esteira/core    # or: bun add @esteira/core, pnpm add @esteira/core
 ```
-
-```json
-{ "dependencies": { "esteira": "file:../esteira" } }
-```
-
-(or `bun link`). The companion packages live in `packages/` and are consumed the same way (`@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard`, `@esteira/editor`, `@esteira/cli`). Installing from npm will be documented when the package is published.
 
 - Zero runtime dependencies, ESM only.
 - Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
 - Five entry points: `@esteira/core`, `@esteira/core/observe`, `@esteira/core/spec`, `@esteira/core/durable` and `@esteira/core/testing` (see [API](#api)).
+
+The companion packages are installed the same way, each with `@esteira/core` as a peer: `@esteira/cli`, `@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard` and `@esteira/editor` (see [Packages](#packages)).
 
 ## Quick start
 
@@ -65,7 +59,7 @@ orders  ✓ ok 14ms
 └─ receipt  ✓ ok 0ms
 ```
 
-Step by step, with a failure and a resume: [docs/guides/first-flow.md](docs/guides/first-flow.md).
+Step by step, with a failure and a resume: [docs/guides/first-flow.md](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/first-flow.md).
 
 ### A larger example
 
@@ -231,11 +225,11 @@ Snapshots keep one record per finished item (`state["charges/~3"]`), and `state[
 
 ### Wait
 
-`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [human approval](docs/guides/human-approval.md).
+`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [human approval](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/human-approval.md).
 
 ### Undo
 
-`{ charge: { run: chargeCard, undo: (c: Charge) => refund(c) } }` compensates a step that completed when the run fails later: see [compensation (saga)](docs/guides/saga.md).
+`{ charge: { run: chargeCard, undo: (c: Charge) => refund(c) } }` compensates a step that completed when the run fails later: see [compensation (saga)](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/saga.md).
 
 ### Nested pipes and the parent state
 
@@ -271,7 +265,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   	if (e instanceof EsteiraError && e.code === "timeout") console.log(e.details.path, e.details.timeout);
   }
   ```
-- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` or `abort`; after a compensation, `compensation` lists the undos that failed (see [compensation (saga)](docs/guides/saga.md)).
+- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` or `abort`; after a compensation, `compensation` lists the undos that failed (see [compensation (saga)](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/saga.md)).
 - **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
 - **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`). The node does not wait for the aborted function, so with a retry the next attempt may overlap a function that ignores its signal. `timeout: { ms, settle: true }` prevents that: the attempt still fails with `"timeout"` at once, but the retry starts only after the aborted function settles (resolves or rejects); an abort of the run stops the wait. Without a retry, `run` rejects at once, as with `timeout: ms`. JSON accepts the same object (`"timeout": { "ms": 2000, "settle": true }`).
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
@@ -307,7 +301,7 @@ As in async mode, the first error ends the run.
 
 ## Observing a run
 
-Pass observers in `run(input, { observers })`: an observer is a function that receives each event (`run:start`, `node:start`, `node:end`, `node:retry`, `node:choice`, `node:items`, `node:undo`, `run:end`). **Values are off by default**: no event carries an input or an output unless you pass `capture` (with a `redact`). `monitor()` keeps the state of the last runs, `renderTree` and `toMermaid` draw a pipe, with or without a run, and `around` wraps every attempt of every node for a host. A host that keeps a `RunView` of its own (a UI) builds it with `createRunView(pipe.describe())` and `applyEvent(view, event)` from `@esteira/core/observe`; `specSchema` from `@esteira/core/spec` is the JSON Schema of a `PipeSpec`. All of it, with OpenTelemetry and the dashboard, is in [docs/guides/observability.md](docs/guides/observability.md).
+Pass observers in `run(input, { observers })`: an observer is a function that receives each event (`run:start`, `node:start`, `node:end`, `node:retry`, `node:choice`, `node:items`, `node:undo`, `run:end`). **Values are off by default**: no event carries an input or an output unless you pass `capture` (with a `redact`). `monitor()` keeps the state of the last runs, `renderTree` and `toMermaid` draw a pipe, with or without a run, and `around` wraps every attempt of every node for a host. A host that keeps a `RunView` of its own (a UI) builds it with `createRunView(pipe.describe())` and `applyEvent(view, event)` from `@esteira/core/observe`; `specSchema` from `@esteira/core/spec` is the JSON Schema of a `PipeSpec`. All of it, with OpenTelemetry and the dashboard, is in [docs/guides/observability.md](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/observability.md).
 
 ## Snapshots and resume
 
@@ -348,16 +342,16 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 
 | Guide | For |
 | --- | --- |
-| [Your first flow](docs/guides/first-flow.md) | declare, run, watch, fail and resume one flow |
-| [JSON definitions and the editor](docs/guides/json-and-editor.md) | flows as data, `validateSpec`, expressions, the block editor, codegen |
-| [Human approval](docs/guides/human-approval.md) | `wait`, `start`, `resume` with `signals`, deadlines |
-| [Compensation (saga)](docs/guides/saga.md) | `undo`, `pipe.cancel`, what is and is not undone |
-| [Durable runs and ports](docs/guides/durable-ports.md) | `createEngine`, implementing a `RunStore`, the contract suites |
-| [Observability](docs/guides/observability.md) | monitor, `renderTree`, Mermaid, OpenTelemetry, `around`, dashboard |
-| [Testing](docs/guides/testing.md) | `walker`, `replace`, `manualClock`, `deferred`, `recordEvents` |
-| [Comparison](docs/comparison.md) | Effect, Temporal, XState, Inngest: when to choose another tool |
+| [Your first flow](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/first-flow.md) | declare, run, watch, fail and resume one flow |
+| [JSON definitions and the editor](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/json-and-editor.md) | flows as data, `validateSpec`, expressions, the block editor, codegen |
+| [Human approval](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/human-approval.md) | `wait`, `start`, `resume` with `signals`, deadlines |
+| [Compensation (saga)](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/saga.md) | `undo`, `pipe.cancel`, what is and is not undone |
+| [Durable runs and ports](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md) | `createEngine`, implementing a `RunStore`, the contract suites |
+| [Observability](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/observability.md) | monitor, `renderTree`, Mermaid, OpenTelemetry, `around`, dashboard |
+| [Testing](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/testing.md) | `walker`, `replace`, `manualClock`, `deferred`, `recordEvents` |
+| [Comparison](https://github.com/Hoyasumii/esteira/blob/main/docs/comparison.md) | Effect, Temporal, XState, Inngest: when to choose another tool |
 
-Project documents: [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md).
+Project documents: [SECURITY.md](https://github.com/Hoyasumii/esteira/blob/main/SECURITY.md), [CONTRIBUTING.md](https://github.com/Hoyasumii/esteira/blob/main/CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md).
 
 ## Packages
 
@@ -371,7 +365,7 @@ Project documents: [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md
 | `@esteira/editor` | a React block editor whose state is the JSON spec |
 | `@esteira/cli` | the `esteira` command: list, draw (tree, Mermaid, mermaid.live link, HTML page), run, resume and inspect pipes and snapshots |
 
-Each has its own README in `packages/`. All are private, like the core.
+Each has its own README in [`packages/`](https://github.com/Hoyasumii/esteira/tree/main/packages). The dashboard and the editor are experimental: they are tested in a simulated DOM, not yet in every browser.
 
 ## API
 
@@ -406,7 +400,7 @@ Pipes declare at most 12 stages; nest pipes for more.
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
 - **At most 12 stages per pipe** (typed overloads); nest pipes for more. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
-- Not in this version: going back to an earlier step, a mode that collects errors, schema validation at the edges, and publishing to npm.
+- Not in this version: going back to an earlier step, a mode that collects errors and schema validation at the edges.
 
 ## License
 

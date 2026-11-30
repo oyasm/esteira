@@ -1,6 +1,7 @@
 /** Per-run bookkeeping of the otel observer and the span-tree rules (which span a node hangs from). Layer: otel */
-import type { Span } from "@opentelemetry/api";
+
 import type { Description } from "@esteira/core/observe";
+import type { Span } from "@opentelemetry/api";
 
 export interface RunState {
 	pipe: string;

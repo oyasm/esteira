@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a security problem. While this repository is private, report it directly and privately to the maintainers; when the project is published, use the private vulnerability reporting of the hosting repository (a security advisory). Include the version or commit, a minimal reproduction, and the impact you see. Expect an acknowledgement, a fix or a mitigation, and a note in the [CHANGELOG](CHANGELOG.md) when it is released.
+Do not open a public issue for a security problem. Use the private vulnerability reporting of the repository (a security advisory at https://github.com/Hoyasumii/esteira/security/advisories/new). Include the version or commit, a minimal reproduction, and the impact you see. Expect an acknowledgement, a fix or a mitigation, and a note in the [CHANGELOG](CHANGELOG.md) when it is released.
 
 Supported versions: only the latest 0.x. The API is still in testing and changes between 0.x versions.
 

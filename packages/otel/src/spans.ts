@@ -1,4 +1,6 @@
 /** Creation and ending of the spans (node, undo, run), carrying attributes and never a value. Layer: otel */
+
+import type { PipeEvent } from "@esteira/core";
 import {
 	context,
 	type Span,
@@ -6,7 +8,6 @@ import {
 	type Tracer,
 	trace,
 } from "@opentelemetry/api";
-import type { PipeEvent } from "@esteira/core";
 import { parentOf, type RunState, template } from "./state";
 
 type Of<T extends PipeEvent["type"]> = Extract<PipeEvent, { type: T }>;
