@@ -163,6 +163,8 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
 
   The chained pipe is the pipe of all the stages declared in one call (same paths, `describe()`, `toJSON()` and snapshot `version`), and the stages of each link see the state after the last stage before it. The pipe it continues is left as it is. `examples/long-flow.ts` chains 24 stages. Nesting pipes still works, and is the way to retry or reuse a group.
 
+  A chained pipe inherits the name, the manual `version` and the `migrate` table of the pipe it continues. With a pinned version, bump it whenever the chained stages change (the hash would have changed by itself), and know that two different continuations of one versioned pipe share its version, so their snapshots are not told apart: prefer declaring the version once, on the full chain you deploy. A value annotated `Pipe<Entry, Output>` has no `.pipe` in its type (the annotation keeps only the pipe): keep the type the declaration infers to continue it.
+
 
 ## Building pipes
 
