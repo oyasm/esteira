@@ -38,9 +38,9 @@ const failure = (status: number, name: string, message: string): Response =>
 /**
  * A fetch handler over a durable engine. POST {basePath}/commands takes a Command as JSON and answers the
  * Reply of engine.handle (the status maps the error: 404 missing, 409 revision or status, 422 snapshot
- * mismatch, 400 invalid input, 413 body too large, 500 otherwise). GET {basePath}/events?runId=&pipe= opens a
- * text/event-stream of the events engine.subscribe delivers, with a heartbeat every 15 s, closed when the
- * request aborts. There is no authentication here: put yours in front (see the README of the package). Errors
+ * mismatch or a refused signal or snapshot, 400 invalid input, 413 body too large, 500 otherwise).
+ * GET {basePath}/events?runId=&pipe= opens a text/event-stream of the events engine.subscribe delivers, with a
+ * heartbeat every 15 s, closed when the request aborts. There is no authentication here: put yours in front (see the README of the package). Errors
  * carry a name, a code and a message, never a stack.
  *
  * @example

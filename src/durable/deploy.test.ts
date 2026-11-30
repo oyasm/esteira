@@ -445,3 +445,40 @@ describe("several versions of a pipe in one engine", () => {
 		expect(record?.status).toBe("suspended");
 	});
 });
+
+describe("a migration that throws, through engine.handle", () => {
+	test("signal, retry and cancel reply its error with details { phase: snapshot } and write nothing", async () => {
+		const { store, v1, from } = versions();
+		const broken = pipe<string, string>("flow", {
+			version: "2",
+			migrate: {
+				[from]: () => {
+					throw new TypeError("cannot migrate");
+				},
+			},
+		})({ hold: (s) => s.input }, { finish: (s) => s.hold });
+		const old = createEngine({ pipes: { flow: v1 }, store });
+		const next = createEngine({ pipes: { flow: broken }, store });
+		const run = await old.start("flow", "x", { runId: "r" });
+		const expected = {
+			type: "error" as const,
+			error: {
+				name: "TypeError",
+				message: "cannot migrate",
+				details: { phase: "snapshot" },
+			},
+		};
+		expect(
+			await next.handle({
+				type: "signal",
+				token: run.waits[0]?.token ?? "",
+				payload: "ok",
+			}),
+		).toEqual(expected);
+		expect(await next.handle({ type: "cancel", runId: "r" })).toEqual(expected);
+		const failed = { ...run, status: "error" as const, revision: 1 };
+		await store.update(failed, run.revision);
+		expect(await next.handle({ type: "retry", runId: "r" })).toEqual(expected);
+		expect(await store.get("r")).toEqual(failed);
+	});
+});
