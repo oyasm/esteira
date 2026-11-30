@@ -73,19 +73,17 @@ type NodePaths<
 										| `${Base}:otherwise`
 										| NodePaths<W, `${Base}:otherwise`, [...D, unknown]>
 								: never)
-				: V extends { when: unknown; then: infer T }
-					? NodePaths<T, Base, D>
-					: V extends { map: unknown; run: infer T }
-						?
-								| `${Base}/~`
-								| `${Base}/~${number}`
-								| NodePaths<T, `${Base}/~`, [...D, unknown]>
-								| NodePaths<T, `${Base}/~${number}`, [...D, unknown]>
-						: V extends { run: infer T }
-							? NodePaths<T, Base, D>
-							: V extends { pipe: infer Pp }
-								? NodePaths<Pp, Base, D>
-								: never;
+				: V extends { map: unknown; run: infer T }
+					?
+							| `${Base}/~`
+							| `${Base}/~${number}`
+							| NodePaths<T, `${Base}/~`, [...D, unknown]>
+							| NodePaths<T, `${Base}/~${number}`, [...D, unknown]>
+					: V extends { run: infer T }
+						? NodePaths<T, Base, D>
+						: V extends { pipe: infer Pp }
+							? NodePaths<Pp, Base, D>
+							: never;
 type KeyPaths<R, Prefix extends string, D extends unknown[]> = {
 	[X in keyof R & string]:
 		| `${Prefix}${X}`

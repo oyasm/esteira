@@ -104,7 +104,7 @@ const checkoutSpec = {
 		{
 			review: {
 				when: "$profile.flagged",
-				then: { use: "awaitReview" },
+				run: { use: "awaitReview" },
 			},
 		},
 		{
@@ -282,7 +282,7 @@ describe("validation", () => {
 		expect(
 			only({
 				name: "p",
-				stages: [{ a: { when: "input", then: { value: 1 } } }],
+				stages: [{ a: { when: "input", run: { value: 1 } } }],
 			}),
 		).toMatchObject({ code: "invalid_path", pointer: "/stages/0/a/when" });
 	});
@@ -349,7 +349,7 @@ describe("validation", () => {
 		]);
 	});
 
-	test("policy on strategy or when is invalid_policy; retry/timeout on value is invalid_policy", () => {
+	test("policy on a strategy is invalid_policy; retry/timeout on value is invalid_policy; a when takes the policy of its run", () => {
 		const issues = issuesOf(
 			{
 				name: "p",
@@ -361,7 +361,7 @@ describe("validation", () => {
 							retry: { times: 1 },
 						},
 					},
-					{ w: { when: "$input", then: { use: "f" }, timeout: 10 } },
+					{ w: { when: "$input", run: { use: "f" }, timeout: 10 } },
 					{ v: { value: 1, retry: { times: 1 }, timeout: 5 } },
 				],
 			},
@@ -369,7 +369,6 @@ describe("validation", () => {
 		);
 		expect(issues.map((i) => [i.code, i.pointer])).toEqual([
 			["invalid_policy", "/stages/0/s/retry"],
-			["invalid_policy", "/stages/1/w/timeout"],
 			["invalid_policy", "/stages/2/v/retry"],
 			["invalid_policy", "/stages/2/v/timeout"],
 		]);
@@ -616,7 +615,7 @@ describe("execution", () => {
 		const p = fromJSON(
 			{
 				name: "p",
-				stages: [{ w: { when: "$input.go", then: { value: "ran" } } }],
+				stages: [{ w: { when: "$input.go", run: { value: "ran" } } }],
 			},
 			{},
 		);
@@ -792,7 +791,7 @@ describe("execution", () => {
 				},
 				concurrency: 2,
 			},
-			{ review: { when: (s) => s.profile.flagged, then: f.awaitReview } },
+			{ review: { when: (s) => s.profile.flagged, run: f.awaitReview } },
 			{
 				payment: {
 					strategy: (s) => s.orders.method,
@@ -876,7 +875,7 @@ describe("round trip and opaque nodes", () => {
 		const inner = pipe<number>("inner")({ x: (s) => s.input });
 		const p = pipe<{ k: "a" }>("p")(
 			{ s: { strategy: (s) => s.input.k, cases: { a: () => 1 } } },
-			{ w: { when: () => true, then: () => 1 } },
+			{ w: { when: () => true, run: () => 1 } },
 			{ n: { pipe: inner, from: () => 1 } },
 		);
 		expect(p.toJSON().stages).toEqual([
@@ -974,7 +973,7 @@ describe("round trip and opaque nodes", () => {
 	test("toJSON never throws", () => {
 		const weird = pipe.sync<number>("w")(
 			{ a: (s) => s.input },
-			{ parallel: { b: () => 1, c: { when: () => false, then: () => 2 } } },
+			{ parallel: { b: () => 1, c: { when: () => false, run: () => 2 } } },
 		);
 		expect(() => weird.toJSON()).not.toThrow();
 		expect(toJSON(compiledOf(weird)).mode).toBe("sync");
@@ -1136,7 +1135,7 @@ describe("types", () => {
 	});
 });
 
-describe("when in JSON: run, and the deprecated then", () => {
+describe("when in JSON: run (then was removed)", () => {
 	const registry = {
 		functions: { twice: (s: unknown) => (s as { input: number }).input * 2 },
 	};
@@ -1154,44 +1153,33 @@ describe("when in JSON: run, and the deprecated then", () => {
 			],
 		}) as unknown as PipeSpec;
 
-	test("both forms validate, run and give the same describe and version", async () => {
+	test("run validates, runs and round-trips through toJSON", async () => {
 		const withRun = fromJSON(spec("run"), registry);
-		const withThen = fromJSON(spec("then"), registry);
 		expect(validateSpec(spec("run"), registry)).toEqual([]);
 		expect(await withRun.run(2)).toBe(4);
 		expect(await withRun.run(0)).toBeUndefined();
-		expect(await withThen.run(2)).toBe(4);
-		expect(withRun.describe()).toEqual(withThen.describe());
-		expect(versionOf(compiledOf(withRun))).toBe(
-			versionOf(compiledOf(withThen)),
-		);
+		expect(withRun.toJSON()).toEqual(spec("run"));
 	});
 
-	test("toJSON writes run, and writes then back for a spec read with then", () => {
-		expect(fromJSON(spec("run"), registry).toJSON()).toEqual(spec("run"));
-		expect(fromJSON(spec("then"), registry).toJSON()).toEqual(spec("then"));
-		const json = fromJSON(spec("run"), registry).toJSON().stages[0] as Record<
-			string,
-			Record<string, unknown>
-		>;
-		expect(Object.keys(json.big ?? {})).toEqual(["when", "run"]);
-	});
-
-	test("run with then, or neither, is an invalid shape", () => {
+	test("then is refused: an invalid shape that points at run, and fromJSON throws", () => {
+		const found = validateSpec(spec("then"), registry);
+		expect(found.map((i) => i.code)).toEqual([
+			"invalid_shape",
+			"invalid_shape",
+		]);
+		expect(found[0]?.pointer).toBe("/stages/0/big/then");
+		expect(found[0]?.message).toContain('"run"');
+		expect(() => fromJSON(spec("then"), registry)).toThrow(EsteiraError);
 		const both = {
 			name: "w",
 			stages: [
 				{ big: { when: "$input", run: { value: 1 }, then: { value: 2 } } },
 			],
 		};
-		const neither = { name: "w", stages: [{ big: { when: "$input" } }] };
 		expect(validateSpec(both, {}).map((i) => i.code)).toEqual([
 			"invalid_shape",
 		]);
-		expect(validateSpec(neither, {}).map((i) => i.code)).toEqual([
-			"invalid_shape",
-		]);
-		expect(validateSpec(both, {})[0]?.message).toContain("not both");
+		const neither = { name: "w", stages: [{ big: { when: "$input" } }] };
 		expect(validateSpec(neither, {})[0]?.message).toBe("when needs run");
 	});
 

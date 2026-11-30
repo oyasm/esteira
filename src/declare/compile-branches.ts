@@ -18,16 +18,10 @@ import {
 export type Compile = (value: unknown, at: At) => CompiledNode;
 
 /**
- * The target of a when, as a node value: { when, run } targets run, { when, run, ...policy } targets
- * { run, ...policy } (the shape { when, then: { run, ...policy } } had), and the deprecated { when, then }
- * targets then. Both spellings compile to the same tree, so describe, version and snapshots agree.
+ * The target of a when, as a node value: { when, run } targets run and { when, run, ...policy } targets
+ * { run, ...policy }.
  */
 function whenTarget(value: Record<string, unknown>, at: At): unknown {
-	if (Object.hasOwn(value, "then")) {
-		if (value.then === undefined)
-			throw declarationError("invalid-node", "when needs run", at);
-		return value.then;
-	}
 	const { when: _predicate, ...run } = value;
 	if (run.run === undefined)
 		throw declarationError("invalid-node", "when needs run", at);

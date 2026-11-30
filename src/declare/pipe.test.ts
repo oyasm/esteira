@@ -182,8 +182,7 @@ describe("declaration", () => {
 			declarationError(() => loose("p")({ a: { when: () => true } })).code,
 		).toBe("invalid-node");
 		expect(
-			declarationError(() => loose("p")({ a: { when: 1, then: () => 1 } }))
-				.code,
+			declarationError(() => loose("p")({ a: { when: 1, run: () => 1 } })).code,
 		).toBe("invalid-node");
 		expect(
 			declarationError(() =>
@@ -275,7 +274,7 @@ describe("declaration", () => {
 		expect(
 			declarationError(() =>
 				loose.sync("s")({
-					w: { when: () => true, then: { run: () => 1, timeout: 1 } },
+					w: { when: () => true, run: () => 1, timeout: 1 },
 				}),
 			).code,
 		).toBe("sync-timeout");
@@ -292,7 +291,7 @@ describe("declaration", () => {
 		).toBe("async-in-sync");
 		expect(
 			declarationError(() =>
-				loose.sync("s")({ a: { when: async () => true, then: () => 1 } }),
+				loose.sync("s")({ a: { when: async () => true, run: () => 1 } }),
 			).code,
 		).toBe("async-in-sync");
 		expect(

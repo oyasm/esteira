@@ -391,8 +391,8 @@ describe("strategy and when", () => {
 		let state: unknown;
 		const p = pipe<number>("p")(
 			{ a: (s) => s.input },
-			{ yes: { when: (s) => s.a > 0, then: (s) => s.a * 2 } },
-			{ no: { when: (s) => s.a < 0, then: () => "never" } },
+			{ yes: { when: (s) => s.a > 0, run: (s) => s.a * 2 } },
+			{ no: { when: (s) => s.a < 0, run: () => "never" } },
 			{
 				end: (s) => {
 					state = { ...s };
@@ -408,7 +408,7 @@ describe("strategy and when", () => {
 	test("a when target can be a pipe, and predicate errors are phase choice", async () => {
 		const inner = pipe<number>("inner")({ x: (s) => s.input + 100 });
 		const p = pipe<number>("p")({
-			r: { when: () => true, then: { pipe: inner, from: (s) => s.input } },
+			r: { when: () => true, run: { pipe: inner, from: (s) => s.input } },
 		});
 		expect(await p.run(1)).toBe(101);
 		const boom = new Boom("x");
@@ -417,7 +417,7 @@ describe("strategy and when", () => {
 				when: (): boolean => {
 					throw boom;
 				},
-				then: () => 1,
+				run: () => 1,
 			},
 		});
 		await expect(failing.run(1)).rejects.toBe(boom);
@@ -548,7 +548,7 @@ describe("fast path", () => {
 			{ a: (s) => s.input },
 			{ b: { pipe: inner, from: (s) => s.a } },
 			{ c: { strategy: () => "x" as const, cases: { x: () => 1 } } },
-			{ d: { when: () => true, then: (s) => s.c } },
+			{ d: { when: () => true, run: (s) => s.c } },
 			{ parallel: { e: (s) => s.d, f: async () => 2 } },
 		);
 		expect(await p.run(1, { clock })).toEqual({ e: 1, f: 2 });
@@ -721,7 +721,7 @@ describe("internal hooks", () => {
 
 	test("when false emits start and end skipped", async () => {
 		const { sink, types, events } = recordingSink();
-		const p = pipe<number>("p")({ w: { when: () => false, then: () => 1 } });
+		const p = pipe<number>("p")({ w: { when: () => false, run: () => 1 } });
 		await execute(compiledOf(p), 1, {}, { sink });
 		expect(types()).toEqual([
 			"run:start",
@@ -978,7 +978,7 @@ describe("internal hooks", () => {
 						called = true;
 						return false;
 					},
-					then: (s: { s: string }) => `${s.s}!`,
+					run: (s: { s: string }) => `${s.s}!`,
 				},
 			},
 		);
@@ -1149,7 +1149,7 @@ describe("restore and checkpoint", () => {
 		const completed: string[] = [];
 		let outputs: ReadonlyMap<string, unknown> | undefined;
 		const p = pipe<number>("p")(
-			{ w: { when: () => false, then: () => 1 } },
+			{ w: { when: () => false, run: () => 1 } },
 			{ b: () => 2 },
 		);
 		await execute(

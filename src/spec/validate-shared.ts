@@ -73,7 +73,7 @@ export const SHAPE_DEFS: { readonly [S in SpecShape]: ShapeDef } = {
 		accepts: ["strategy", "cases", "otherwise"],
 		takesWhenPolicy: false,
 	},
-	when: { accepts: ["when", "run", "then", ...POLICY], takesWhenPolicy: false },
+	when: { accepts: ["when", "run", ...POLICY], takesWhenPolicy: false },
 	value: {
 		accepts: ["value", "capture", "codec", "snapshot", "undo"],
 		takesWhenPolicy: true,
@@ -99,23 +99,9 @@ export function listKeys(keys: readonly string[], last: "or" | "and"): string {
 		? keys.join("")
 		: `${keys.slice(0, -1).join(", ")} ${last} ${keys.at(-1)}`;
 }
-/** Which key holds the target of a when spec: run, the deprecated then, both (invalid) or none (invalid). */
-export function whenTargetKey(
-	node: Record<string, unknown>,
-): "run" | "then" | "both" | undefined {
-	const run = Object.hasOwn(node, "run");
-	const then = Object.hasOwn(node, "then");
-	if (run && then) return "both";
-	return run ? "run" : then ? "then" : undefined;
-}
-/** The keys a node of this kind accepts; a when written with the deprecated then takes no policy. */
-export function allowedKeys(
-	kind: SpecShape,
-	node: Record<string, unknown>,
-): readonly string[] {
-	return kind === "when" && whenTargetKey(node) === "then"
-		? ["when", "then"]
-		: SHAPE_DEFS[kind].accepts;
+/** The keys a node of this kind accepts. */
+export function allowedKeys(kind: SpecShape): readonly string[] {
+	return SHAPE_DEFS[kind].accepts;
 }
 /** settle on a parallel stage or a map: only true. */
 export function checkSettle(

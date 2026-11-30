@@ -42,7 +42,7 @@ function typeCases() {
 	const checkout = pipe<{ userId: string }, Receipt, { tenant: string }>("checkout")(
 		{ user: (s) => findUser(s.input.userId) },
 		{ parallel: { profile: { pipe: enrich, from: (s) => s.user }, orders: fetchOrders }, concurrency: 2 },
-		{ review: { when: (s, ctx) => s.profile.score < 50 && ctx.parent.tenant !== "", then: awaitReview } },
+		{ review: { when: (s, ctx) => s.profile.score < 50 && ctx.parent.tenant !== "", run: awaitReview } },
 		{
 			payment: {
 				strategy: (s) => s.orders.method,
@@ -69,7 +69,7 @@ function typeCases() {
 	// ---- inference ----
 	pipe<{ o: Orders; k: string }>("inf")(
 		{ orders: (s) => s.input.o },
-		{ w: { when: (s) => s.orders.total > 0, then: { pipe: pay, from: (s) => s.orders } } },
+		{ w: { when: (s) => s.orders.total > 0, run: { pipe: pay, from: (s) => s.orders } } },
 		{
 			check: (s) => {
 				const a: Equal<typeof s.w, Payment | undefined> = true;
@@ -94,7 +94,7 @@ function typeCases() {
 	);
 	pipe<number, unknown, { tenant: string }>("ctx")(
 		{ a: (s, ctx) => ctx.parent.tenant },
-		{ b: { when: (s, ctx) => ctx.parent.tenant === "", then: (s, ctx) => ctx.parent.tenant } },
+		{ b: { when: (s, ctx) => ctx.parent.tenant === "", run: (s, ctx) => ctx.parent.tenant } },
 	);
 	const syncPay = pipe.sync<Orders, number>("sp")({ a: (s) => s.input.total });
 	pipe<Orders>("syncInAsync")({ a: { pipe: syncPay, from: (s) => s.input } }, { b: (s) => s.a + 1 });
@@ -193,7 +193,7 @@ function typeCases() {
 	// @ts-expect-error async case in a sync strategy
 	pipe.sync<string>("e14c")({ z: { strategy: (s) => s.input, cases: { a: async () => 1 }, otherwise: () => 2 } });
 	// @ts-expect-error retry.delay inside when in pipe.sync
-	pipe.sync<number>("e14d")({ w: { when: () => true, then: { run: () => 1, retry: { times: 1, delay: 3 } } } });
+	pipe.sync<number>("e14d")({ w: { when: () => true, run: () => 1, retry: { times: 1, delay: 3 } } });
 	// @ts-expect-error async branch in a sync parallel
 	pipe.sync<number>("e14e")({ parallel: { a: () => 1, b: async () => 2 } });
 	// @ts-expect-error mounted pipe whose required parent does not match
@@ -252,8 +252,10 @@ function typeCases() {
 	pipe<number>("whenCase")({
 		z: { strategy: (s) => (s.input > 0 ? "a" : "b"), cases: { a: { when: (s) => s.input > 1, run: (s) => s.input }, b: () => "b" } },
 	});
-	// @ts-expect-error run and then together in a when
+	// @ts-expect-error then is not a key of a when (removed), with run
 	pipe<number>("e20")({ w: { when: () => true, run: () => 1, then: () => 2 } });
+	// @ts-expect-error then is not a key of a when (removed), alone
+	pipe<number>("e20a")({ w: { when: () => true, then: () => 2 } });
 	// @ts-expect-error timeout on a when in pipe.sync
 	pipe.sync<number>("e20b")({ w: { when: () => true, run: () => 1, timeout: 5 } });
 	// @ts-expect-error retry.delay on a when in pipe.sync

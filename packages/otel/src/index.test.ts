@@ -61,7 +61,7 @@ function checkout() {
 			},
 			concurrency: 2,
 		},
-		{ review: { when: (s) => s.profile.score < 50, then: async () => 1 } },
+		{ review: { when: (s) => s.profile.score < 50, run: async () => 1 } },
 		{
 			payment: {
 				strategy: (s) => s.orders.method,

@@ -40,7 +40,7 @@ export function makeCheckout() {
 			},
 			concurrency: 2,
 		},
-		{ review: { when: (s) => s.profile.score < 50, then: awaitReview } },
+		{ review: { when: (s) => s.profile.score < 50, run: awaitReview } },
 		{
 			payment: {
 				strategy: (s) => s.orders.method,

@@ -11,7 +11,7 @@
 		{
 			"big": {
 				"when": "$input.big",
-				"then": {
+				"run": {
 					"value": "$twice"
 				}
 			}

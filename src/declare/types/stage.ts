@@ -1,6 +1,6 @@
 /**
  * What a stage of a pipe may contain: the node shapes written as object literals (function, pipe accepted
- * directly, mount, { run, ...policy }, { when, run, ...policy } and the deprecated { when, then }, strategy,
+ * directly, mount, { run, ...policy }, { when, run, ...policy }, strategy,
  * parallel), the key guard, and the value each node adds to the state (`OutOf`) or stores in a snapshot
  * (`EncOf`). Rule A1 (`Added`) lives in declare.ts, next to
  * the overloads that thread it. Layer: declare (types only).
@@ -128,8 +128,7 @@ export type Run<S, M extends Mode> = {
 };
 /**
  * { when, run, ...policy }: a { run, ...policy } that runs only when `when` returns true; skipped, the
- * step adds undefined. The policy applies to run, as in { run, ...policy }. Not a thenable, unlike the
- * deprecated { when, then }.
+ * step adds undefined. The policy applies to run, as in { run, ...policy }.
  */
 export type When<S, M extends Mode> = {
 	/** Runs `run` when it returns true; otherwise the step ends "skipped" and its output is undefined. */
@@ -181,20 +180,6 @@ export type When<S, M extends Mode> = {
 	 */
 	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
 };
-/**
- * @deprecated `{ when, then }` is a thenable: `await` and `Promise.resolve` call its `then`. Use
- * `{ when, run, ...policy }`.
- */
-export type WhenThen<S, M extends Mode> = {
-	/** Runs `then` when it returns true; otherwise the step is skipped and its output is undefined. */
-	when: (state: S, ctx: Ctx<S>) => boolean;
-	/**
-	 * What runs when `when` returns true.
-	 * @deprecated A node with a `then` key is a thenable (`await` calls it). Use `{ when, run, ...policy }`:
-	 * `{ when, then: fn }` is `{ when, run: fn }` and `{ when, then: { run, retry } }` is `{ when, run, retry }`.
-	 */
-	then: Target<S, M> | Run<S, M>;
-};
 /** { strategy, cases, otherwise? }: runs one of several nodes, chosen by a key computed from the state. */
 export type Strategy<S, M extends Mode> = {
 	/**
@@ -208,11 +193,7 @@ export type Strategy<S, M extends Mode> = {
 	otherwise?: Case<S, M>;
 };
 /** What a case of a strategy may be: a target, { run, ...policy } or a conditional node. */
-export type Case<S, M extends Mode> =
-	| Target<S, M>
-	| Run<S, M>
-	| When<S, M>
-	| WhenThen<S, M>;
+export type Case<S, M extends Mode> = Target<S, M> | Run<S, M> | When<S, M>;
 // ---------- map ----------
 
 /** The state run sees for each item of a map: { input: item }; ctx.parent is the state around the map. */
@@ -330,7 +311,6 @@ export type NodeV<S, M extends Mode> =
 	| Target<S, M>
 	| Run<S, M>
 	| When<S, M>
-	| WhenThen<S, M>
 	| Strategy<S, M>
 	| MapItems<S, M>
 	| Wait<S, M>;
@@ -384,21 +364,19 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 			?
 					| OutOf<C[keyof C]>
 					| (V extends { otherwise: infer W } ? OutOf<W> : never)
-			: V extends { when: unknown; then: infer T }
-				? OutOf<T> | undefined
-				: V extends { map: unknown; run: infer T }
-					? V extends { settle: true }
-						? Settled<OutOf<T>>[]
-						: OutOf<T>[]
-					: V extends { run: infer T }
-						? OutOf<T> | Skipped<V>
-						: V extends { pipe: infer Pp }
-							? OutOf<Pp>
-							: V extends { wait: { validate: (raw: never) => infer P } }
-								? Awaited<P>
-								: V extends { wait: unknown }
-									? unknown
-									: never;
+			: V extends { map: unknown; run: infer T }
+				? V extends { settle: true }
+					? Settled<OutOf<T>>[]
+					: OutOf<T>[]
+				: V extends { run: infer T }
+					? OutOf<T> | Skipped<V>
+					: V extends { pipe: infer Pp }
+						? OutOf<Pp>
+						: V extends { wait: { validate: (raw: never) => infer P } }
+							? Awaited<P>
+							: V extends { wait: unknown }
+								? unknown
+								: never;
 
 /** undefined for a { when, run } node, which adds undefined when it is skipped. */
 type Skipped<V> = V extends { when: unknown } ? undefined : never;

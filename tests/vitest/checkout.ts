@@ -51,7 +51,7 @@ export function makeCheckout(api: Services = services) {
 			},
 			concurrency: 2,
 		},
-		{ review: { when: (s) => s.profile.score < 50, then: () => "manual" } },
+		{ review: { when: (s) => s.profile.score < 50, run: () => "manual" } },
 		{
 			payment: {
 				strategy: (s) => s.orders.method,

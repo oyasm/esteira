@@ -27,7 +27,7 @@
 		{
 			"review": {
 				"when": "$profile.flagged",
-				"then": {
+				"run": {
 					"use": "awaitReview"
 				}
 			}

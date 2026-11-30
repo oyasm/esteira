@@ -12,13 +12,13 @@ const pay = pipe<Orders, { ok: boolean }>("pay")({ auth: (s) => s.input.total > 
 export const p = pipe<{ n: number; o: Orders }>("big")(
 	{ s1: (s) => s.input.n + 1 },
 	{ parallel: { s2: { pipe: pay, from: (s) => s.input.o }, s2b: async (s) => s.input.n }, concurrency: 2 },
-	{ s3: { when: (s) => s.input.n > 0, then: { pipe: pay, from: (s) => s.input.o } } },
+	{ s3: { when: (s) => s.input.n > 0, run: { pipe: pay, from: (s) => s.input.o } } },
 	{ s4: { strategy: (s) => s.input.o.method, cases: { pix: (s) => 1, card: { run: { pipe: pay, from: (s) => s.input.o }, retry: { times: 2 }, timeout: 100 } } } },
 	{ s5: { run: (s) => new Date(), encode: (v: Date) => v.getTime(), decode: (x: number) => new Date(x) } },
 	{ s6: (s) => s.s5 },
 	{ s7: (s) => s.input.n + 7 },
 	{ parallel: { s8: { pipe: pay, from: (s) => s.input.o }, s8b: async (s) => s.input.n }, concurrency: 2 },
-	{ s9: { when: (s) => s.input.n > 0, then: { pipe: pay, from: (s) => s.input.o } } },
+	{ s9: { when: (s) => s.input.n > 0, run: { pipe: pay, from: (s) => s.input.o } } },
 	{ s10: { strategy: (s) => s.input.o.method, cases: { pix: (s) => 1, card: { run: { pipe: pay, from: (s) => s.input.o }, retry: { times: 2 }, timeout: 100 } } } },
 	{ s11: { run: (s) => new Date(), encode: (v: Date) => v.getTime(), decode: (x: number) => new Date(x) } },
 	{ s12: (s) => s.s11 },
@@ -47,7 +47,7 @@ const pay = pipe<Orders, { ok: boolean }>("pay")({ auth: (s) => s.input.total > 
 export const checkout = pipe<{ userId: string }, { id: string }>("checkout")(
 	{ user: (s) => findUser(s.input.userId) },
 	{ parallel: { profile: { pipe: enrich, from: (s) => s.user }, orders: fetchOrders }, concurrency: 2 },
-	{ review: { when: (s) => s.profile.score < 50, then: awaitReview } },
+	{ review: { when: (s) => s.profile.score < 50, run: awaitReview } },
 	{ payment: { strategy: (s) => s.orders.method, cases: {
 		pix: payPix,
 		card: { run: { pipe: pay, from: (s) => s.orders }, retry: { times: 3, delay: 200 }, timeout: 2_000 },

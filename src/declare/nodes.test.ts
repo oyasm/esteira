@@ -19,7 +19,10 @@ describe("shapeOf", () => {
 		expect(shapeOf({ pipe: pay })).toBe("mount");
 		expect(shapeOf({ pipe: pay, from: () => 1 })).toBe("mount");
 		expect(shapeOf({ run: () => 1, retry: { times: 1 } })).toBe("run");
-		expect(shapeOf({ when: () => true, then: () => 1 })).toBe("when");
+		expect(shapeOf({ when: () => true, run: () => 1 })).toBe("when");
+		expect(shapeOf({ when: () => true, then: () => 1 })).toMatchObject({
+			code: "invalid-node",
+		});
 		expect(
 			shapeOf({ strategy: () => "a", cases: {}, otherwise: () => 1 }),
 		).toBe("strategy");
@@ -70,7 +73,7 @@ describe("helpers", () => {
 		expect(marked.run).toBe(fn);
 		expect(refOf(marked)).toBe("one");
 		expect(refOf(fn)).toBeUndefined();
-		const node = { when: () => true, then: fn };
+		const node = { when: () => true, run: fn };
 		const copy = setRef(node, "w");
 		expect(copy).not.toBe(node);
 		expect(copy).toEqual(node);

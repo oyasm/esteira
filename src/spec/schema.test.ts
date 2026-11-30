@@ -117,7 +117,7 @@ const SHAPES: Record<string, Json> = {
 		name: "p",
 		stages: [
 			{ w: { when: "$input.ok", run: { use: "f" }, timeout: 10 } },
-			{ x: { when: "$w", then: { use: "g" } } },
+			{ x: { when: "$w", run: { use: "g" } } },
 		],
 	},
 	map: {

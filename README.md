@@ -210,7 +210,7 @@ The selector returns a key; `cases` must cover the whole union of its type. When
 
 A conditional is a `{ run, ...policy }` with a predicate: `run` is a function or a mounted pipe, and the policy keys (`retry`, `timeout`, `capture`, `encode`, `decode`, `codec`, `snapshot`) apply to it. `s` and `ctx` are inferred in `when` and in `run`. When the predicate is false the step ends `skipped` and its value is `undefined`, so the output in the state is `T | undefined`.
 
-> **Deprecated:** `{ when, then }` (with `{ when, then: { run, ...policy } }` for a policy) is still accepted and compiles to the same tree, with the same paths, events and snapshot `version`, so snapshots taken before keep resuming. It has a `then` key, so it is a **thenable**: `await`, `Promise.resolve` or returning it from an `async` function calls `then` as if it were a promise. Write `{ when, run }` instead; `run` and `then` together are an error.
+> **Removed in 0.8:** `{ when, then }`. A node with a `then` key is a thenable (`await` calls it as if it were a promise), so it is now a type error and an `EsteiraError` `"declaration"`; write `{ when, run }` (`{ when, then: { run, ...policy } }` is `{ when, run, ...policy }`). Both forms compiled to the same tree, so snapshots taken with the old one keep resuming.
 
 ### Map
 

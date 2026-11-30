@@ -221,7 +221,7 @@ describe("tree", () => {
 				{ a: fn },
 				{ b: { pipe: pay, from } },
 				{ c: { strategy: sel, cases: { a: () => 1 }, otherwise: () => 2 } },
-				{ d: { when: pred, then: () => 1 } },
+				{ d: { when: pred, run: () => 1 } },
 				{ e: { run: () => 1, encode, decode, retry: { times: 1, when } } },
 			),
 		);

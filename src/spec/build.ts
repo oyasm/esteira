@@ -26,10 +26,9 @@ import { listOf, predicateOf, selectorOf } from "./build-sources";
 import { waitOf } from "./build-wait";
 import { invalidSpec } from "./errors";
 import { compileTemplate, type State } from "./paths";
-import { writtenWithThen } from "./serialize";
 import { NO_CTX, tagged } from "./tags";
 import { validateSpec } from "./validate";
-import { SPEC_SHAPES, type SpecShape, whenTargetKey } from "./validate-shared";
+import { SPEC_SHAPES, type SpecShape } from "./validate-shared";
 
 type Spec = Record<string, unknown>;
 
@@ -179,27 +178,14 @@ class Builder {
 
 	when(s: Spec, path: string, level: Level): unknown {
 		const predicate = predicateOf(s.when as SpecPath | Expr);
-		// A spec written with the deprecated "then" is serialized back with "then", so it round-trips.
-		const legacy = whenTargetKey(s) === "then";
-		if (legacy) writtenWithThen.add(predicate);
-		const policy = policyKeys(s);
-		if (legacy || Object.keys(policy).length === 0) {
-			// The target is passed whole as run (never spread), so a registry ref set on it is kept.
-			const target = this.node(
-				(legacy ? s.then : s.run) as NodeSpec,
-				path,
-				level,
-			);
-			return { when: predicate, run: target };
-		}
-		// Policy on the when node is the policy of its target: build the target with it, so the registry
-		// ref stays on the built target, and mount it as the then target (same compiled node as { when, run, ...policy }).
+		// Policy on the when node is the policy of its target: build the target with it. The built target is
+		// passed whole as run (never spread), so a registry ref set on it is kept.
 		const target = this.node(
-			{ ...(s.run as Spec), ...policy } as NodeSpec,
+			{ ...(s.run as Spec), ...policyKeys(s) } as NodeSpec,
 			path,
 			level,
 		);
-		return { when: predicate, then: target };
+		return { when: predicate, run: target };
 	}
 
 	/** Wraps target in { run, ...policy } when the spec node has policy keys. */

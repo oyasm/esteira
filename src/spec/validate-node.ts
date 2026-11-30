@@ -21,7 +21,6 @@ import {
 	SPEC_SHAPES,
 	type SpecShape,
 	type Walker,
-	whenTargetKey,
 } from "./validate-shared";
 import { checkCondition, checkTemplate } from "./validate-template";
 import { checkWaitNode } from "./validate-wait";
@@ -64,7 +63,7 @@ function kindOf(w: Walker, node: Shape, site: Site): SpecShape | undefined {
 }
 
 function checkKeys(w: Walker, node: Shape, kind: SpecShape, site: Site): void {
-	const allowed = allowedKeys(kind, node);
+	const allowed = allowedKeys(kind);
 	for (const key of Object.keys(node)) {
 		if (allowed.includes(key)) continue;
 		const where = at(site.pointer, key);
@@ -79,7 +78,9 @@ function checkKeys(w: Walker, node: Shape, kind: SpecShape, site: Site): void {
 			w.issue(
 				"invalid_shape",
 				where,
-				`unknown key "${key}" (a ${kind} node accepts ${allowed.join(", ")})`,
+				kind === "when" && key === "then"
+					? 'a when has no "then" (removed): write its target as "run"'
+					: `unknown key "${key}" (a ${kind} node accepts ${allowed.join(", ")})`,
 				site.path,
 			);
 	}
@@ -227,24 +228,10 @@ function givenBoth(node: Shape, target: Record<string, unknown>): boolean {
 
 function checkWhenNode(w: Walker, node: Shape, site: Site): void {
 	checkCondition(w, node.when, at(site.pointer, "when"), site.path, site.avail);
-	const target = whenTargetKey(node);
-	if (target === "both")
-		w.issue(
-			"invalid_shape",
-			site.pointer,
-			"a when has run or then, not both (then is deprecated: use run)",
-			site.path,
-		);
-	else if (target === undefined)
+	if (!Object.hasOwn(node, "run"))
 		w.issue("invalid_shape", site.pointer, "when needs run", site.path);
 	else
-		w.node(
-			node[target],
-			at(site.pointer, target),
-			site.path,
-			site.avail,
-			site.mode,
-		);
+		w.node(node.run, at(site.pointer, "run"), site.path, site.avail, site.mode);
 	checkWhenPolicy(w, node, site);
 }
 

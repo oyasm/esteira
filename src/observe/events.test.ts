@@ -336,7 +336,7 @@ describe("sync", () => {
 		const asyncPipe = pipe<number, number>("twin")(
 			{ a: (s) => s.input + 1 },
 			{ parallel: { b: (s) => s.a * 2, c: (s) => s.a * 3 } },
-			{ d: { when: (s) => s.b > 100, then: (s) => s.b } },
+			{ d: { when: (s) => s.b > 100, run: (s) => s.b } },
 			{
 				e: {
 					strategy: (s) => (s.c > 3 ? "big" : "small"),
@@ -347,7 +347,7 @@ describe("sync", () => {
 		const syncPipe = pipe.sync<number, number>("twin")(
 			{ a: (s) => s.input + 1 },
 			{ parallel: { b: (s) => s.a * 2, c: (s) => s.a * 3 } },
-			{ d: { when: (s) => s.b > 100, then: (s) => s.b } },
+			{ d: { when: (s) => s.b > 100, run: (s) => s.b } },
 			{
 				e: {
 					strategy: (s) => (s.c > 3 ? "big" : "small"),

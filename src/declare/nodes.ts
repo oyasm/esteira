@@ -1,7 +1,7 @@
 /**
  * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
- * a function; a pipe; { pipe, from?, undo? }; { run, ...policy, undo? }; { when, run, ...policy } (or the deprecated
- * { when, then }); { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy };
+ * a function; a pipe; { pipe, from?, undo? }; { run, ...policy, undo? }; { when, run, ...policy };
+ * { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy };
  * { wait: { data?, validate?, deadline? } }.
  * A stage is a record with one key, or { parallel: { ...branches }, concurrency?, settle? }.
  * Layer: declare.
@@ -63,8 +63,7 @@ interface LiteralDef {
 
 /**
  * @internal The literal shapes, in the order messages list their keys. Exhaustive over LiteralShape, so a new
- * shape fails to compile until its key is given. A when accepts the keys of a run; the deprecated
- * { when, then } only these two.
+ * shape fails to compile until its key is given. A when accepts the keys of a run.
  */
 export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
 	run: { key: "run", accepts: RUN_KEYS },
@@ -85,7 +84,6 @@ export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
 	},
 	wait: { key: "wait", accepts: ["wait"] },
 };
-const WHEN_THEN_KEYS: readonly string[] = ["when", "then"];
 
 const isLiteralShape = (name: string): name is LiteralShape =>
 	Object.hasOwn(LITERAL_SHAPES, name);
@@ -114,16 +112,6 @@ function shapeKeys(value: Record<string, unknown>): string[] {
 	return found.some((key) => TAKES_RUN.includes(key))
 		? found.filter((key) => key !== "run")
 		: found;
-}
-
-/** Keys a node of this shape accepts, given the value (a when written with then keeps the old two keys). */
-function allowedKeys(
-	shape: LiteralShape,
-	value: Record<string, unknown>,
-): readonly string[] {
-	return shape === "when" && Object.hasOwn(value, "then")
-		? WHEN_THEN_KEYS
-		: LITERAL_SHAPES[shape].accepts;
 }
 
 /** @internal A plain object: created by a literal, Object.create(null) or new Object. */
@@ -178,18 +166,14 @@ export function shapeOf(
 					: `an object node has only one of the keys ${listKeys(SHAPE_KEYS, "and")} (found ${found.join(", ")})`,
 		};
 	}
-	if (
-		shape === "when" &&
-		Object.hasOwn(value, "then") &&
-		Object.hasOwn(value, "run")
-	) {
+	if (shape === "when" && Object.hasOwn(value, "then")) {
 		return {
 			code: "invalid-node",
 			message:
-				"a when node has run or then, not both (then is deprecated: use run)",
+				"a when node has no then (removed: a node with a then key is a thenable); write { when, run }",
 		};
 	}
-	const allowed = allowedKeys(shape, value);
+	const allowed = LITERAL_SHAPES[shape].accepts;
 	const unknownKeys = Object.keys(value).filter(
 		(key) => !allowed.includes(key),
 	);

@@ -76,8 +76,8 @@ function rewriteNodeAt(
 		out.cases = mapValues(out.cases, (item) =>
 			rewriteNodeAt(item, rewrite, depth),
 		);
-	for (const key of ["otherwise", "then"])
-		if (key in out) out[key] = rewriteNodeAt(out[key], rewrite, depth);
+	if ("otherwise" in out)
+		out.otherwise = rewriteNodeAt(out.otherwise, rewrite, depth);
 	if ("run" in out)
 		out.run = rewriteNodeAt(out.run, rewrite, "map" in out ? depth + 1 : depth);
 	if (isRecord(out.pipe))

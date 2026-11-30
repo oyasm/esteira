@@ -77,10 +77,8 @@ type CheckNode<V, S> = V extends {
 					}) & {
 			cases: { [X in keyof C]: CheckNode<C[X], S> };
 		}
-	: V extends { when: unknown; then: infer T }
-		? V extends { run: unknown }
-			? { "esteira: a when node has run or then, not both": never }
-			: { then: CheckNode<T, S> }
+	: V extends { when: unknown; then: unknown }
+		? { "esteira: a when node has no then, write { when, run }": never }
 		: V extends { map: (...a: never[]) => infer L; run: infer T }
 			? { run: CheckItem<T, ItemOf<L>, S> }
 			: V extends { run: infer T }

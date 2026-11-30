@@ -165,7 +165,7 @@ const POLICY = ["retry", "timeout", "capture", "codec", "snapshot", "undo"];
 /** { when, run }: the policy written on the when is the policy of its target, as fromJSON builds it. */
 function whenCode(gen: Generator, s: Spec, path: string, level: Level) {
 	const predicate = `Boolean(${sourceCode(s.when, level.scope)})`;
-	const target = specAt(s, Object.hasOwn(s, "then") ? "then" : "run");
+	const target = specAt(s, "run");
 	const policy = POLICY.filter((key) => Object.hasOwn(s, key));
 	const merged = Object.fromEntries([
 		...Object.entries(target),

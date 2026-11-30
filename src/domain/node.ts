@@ -120,7 +120,7 @@ export interface StrategyNode extends NodeBase<"strategy"> {
 	readonly otherwise?: CompiledNode;
 }
 
-/** @internal { when, run } (or { when, then }): the target shares the path of the when. */
+/** @internal { when, run }: the target shares the path of the when. */
 export interface WhenNode extends NodeBase<"when"> {
 	readonly predicate: NodeFn<boolean>;
 	readonly target: CompiledNode;

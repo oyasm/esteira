@@ -277,7 +277,7 @@ export function makeCheckout(deps: CheckoutDeps = {}) {
 		{
 			review: {
 				when: (s) => s.profile.score < 50,
-				then: (s) => awaitReview(s.user),
+				run: (s) => awaitReview(s.user),
 			},
 		},
 		{

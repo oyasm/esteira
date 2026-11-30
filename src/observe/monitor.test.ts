@@ -617,7 +617,7 @@ describe("monitor, real runs", () => {
 		const live = monitor();
 		const p = pipe.sync<number, number>("sync")(
 			{ a: (s) => s.input + 1 },
-			{ b: { when: (s) => s.a > 10, then: (s) => s.a } },
+			{ b: { when: (s) => s.a > 10, run: (s) => s.a } },
 			{ c: (s) => s.a * 2 },
 		);
 		expect(p.run(1, { observers: [live], runId: "s" })).toBe(4);

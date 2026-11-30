@@ -169,24 +169,24 @@ describe("validateSpec: nodes", () => {
 			),
 		).toEqual([]);
 	});
-	test("when: path and then", () => {
+	test("when: path and run", () => {
 		expect(codes(wrap({ when: "$input" }))).toEqual(["invalid_shape"]);
-		expect(codes(wrap({ when: "input", then: { value: 1 } }))).toEqual([
+		expect(codes(wrap({ when: "input", run: { value: 1 } }))).toEqual([
 			"invalid_path",
 		]);
-		expect(codes(wrap({ when: "$input", then: { value: 1 } }))).toEqual([]);
+		expect(codes(wrap({ when: "$input", run: { value: 1 } }))).toEqual([]);
 	});
 });
 
 describe("validateSpec: paths and templates", () => {
 	test("invalid, malformed and unavailable paths", () => {
-		expect(codes(wrap({ when: 3, then: { value: 1 } }))).toEqual([
+		expect(codes(wrap({ when: 3, run: { value: 1 } }))).toEqual([
 			"invalid_path",
 		]);
-		expect(codes(wrap({ when: "$a..b", then: { value: 1 } }))).toEqual([
+		expect(codes(wrap({ when: "$a..b", run: { value: 1 } }))).toEqual([
 			"invalid_path",
 		]);
-		expect(codes(wrap({ when: "$zzz", then: { value: 1 } }))).toEqual([
+		expect(codes(wrap({ when: "$zzz", run: { value: 1 } }))).toEqual([
 			"unknown_path",
 		]);
 	});
@@ -326,11 +326,18 @@ describe("when with a policy on the when itself", () => {
 		).toEqual(["invalid_policy"]);
 		expect(issues(when({ capture: false }, { value: 1 }))).toEqual([]);
 	});
-	test("the deprecated then takes no policy", () => {
+	test("then was removed: it is an invalid shape that points at run", () => {
 		const spec = {
 			name: "w",
-			stages: [{ s: { when: "$input", then: { use: "f" }, timeout: 5 } }],
+			stages: [{ s: { when: "$input", then: { value: 1 } } }],
 		};
-		expect(issues(spec).map((i) => i.code)).toEqual(["invalid_policy"]);
+		const found = issues(spec);
+		expect(found.map((i) => i.code)).toEqual([
+			"invalid_shape",
+			"invalid_shape",
+		]);
+		expect(found[0]?.pointer).toBe("/stages/0/s/then");
+		expect(found[0]?.message).toContain('"run"');
+		expect(found[1]?.message).toBe("when needs run");
 	});
 });

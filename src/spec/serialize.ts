@@ -26,13 +26,6 @@ import type {
 } from "../types";
 import { tags } from "./tags";
 
-/**
- * Predicates built from a when spec written with the deprecated "then": toJSON writes "then" back for them
- * so that such a spec still round-trips, and "run" for every other when.
- */
-// biome-ignore lint/complexity/noBannedTypes: keyed by function identity, like tags
-export const writtenWithThen = new WeakSet<Function>();
-
 const opaque = (node: CompiledNode, reason: OpaqueReason): OpaqueSpec => ({
 	opaque: node.kind,
 	path: node.path,
@@ -163,10 +156,7 @@ function waitOf(node: WaitNode): NodeSpec {
 function whenOf(node: WhenNode): NodeSpec {
 	const tag = tags.get(node.predicate);
 	if (tag?.kind !== "predicate") return opaque(node, "predicate");
-	const target = nodeOf(node.target);
-	return writtenWithThen.has(node.predicate)
-		? { when: tag.source, then: target }
-		: { when: tag.source, run: target };
+	return { when: tag.source, run: nodeOf(node.target) };
 }
 
 /**

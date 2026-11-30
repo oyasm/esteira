@@ -17,8 +17,6 @@ import type { BodyProps } from "./nodes";
 
 export function WhenBody({ pointer, node, scopeId }: BodyProps) {
 	const setField = useSetField();
-	const key =
-		node.run === undefined && node.then !== undefined ? "then" : "run";
 	return (
 		<div className="body when">
 			<ExprEditor
@@ -28,9 +26,9 @@ export function WhenBody({ pointer, node, scopeId }: BodyProps) {
 				onChange={(next) => setField(childPointer(pointer, "when"), next)}
 			/>
 			<NodeBlock
-				pointer={childPointer(pointer, key)}
-				node={node[key]}
-				lane={key}
+				pointer={childPointer(pointer, "run")}
+				node={node.run}
+				lane="run"
 			/>
 		</div>
 	);

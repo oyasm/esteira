@@ -24,7 +24,6 @@ export const DECLARATION_TYPES: Record<string, string[]> = {
 	"src/declare/types/stage.ts": [
 		"Run",
 		"When",
-		"WhenThen",
 		"Strategy",
 		"Mount",
 		"Retry",

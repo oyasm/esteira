@@ -153,7 +153,7 @@ const checkoutSpec: PipeSpec = {
 			},
 			concurrency: 2,
 		},
-		{ review: { when: "$profile.flagged", then: { use: "awaitReview" } } },
+		{ review: { when: "$profile.flagged", run: { use: "awaitReview" } } },
 		{
 			payment: {
 				strategy: "$orders.method",
@@ -186,7 +186,7 @@ const syncSpec: PipeSpec = {
 	mode: "sync",
 	stages: [
 		{ twice: { use: "double", from: "$input.n" } },
-		{ big: { when: "$input.big", then: { value: "$twice" } } },
+		{ big: { when: "$input.big", run: { value: "$twice" } } },
 		{ out: { value: { twice: "$twice", big: "$big" } } },
 	],
 };

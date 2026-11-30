@@ -44,13 +44,7 @@ const nodes: Schema[] = [
 		},
 		["strategy", "cases"],
 	),
-	{
-		...only(
-			{ when: condition, run: ref("node"), then: ref("node"), ...policy },
-			["when"],
-		),
-		anyOf: [{ required: ["run"] }, { required: ["then"] }],
-	},
+	only({ when: condition, run: ref("node"), ...policy }, ["when", "run"]),
 	only({ value: {}, ...pick("capture", "codec", "snapshot", "undo") }, [
 		"value",
 	]),

@@ -115,7 +115,7 @@ const mixed = pipe<number, number>("mixed")(
 			},
 		},
 	},
-	{ maybe: { when: (s) => s.pick > 0, then: (s) => s.pick + s.nested } },
+	{ maybe: { when: (s) => s.pick > 0, run: (s) => s.pick + s.nested } },
 	{ done: (s) => (s.maybe ?? 0) + s.pick },
 );
 

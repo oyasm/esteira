@@ -43,7 +43,7 @@ function outputOf(
 			return items ? { type: "array", items } : undefined;
 		}
 		case "when":
-			return outputOf(node.run ?? node.then, manifest);
+			return outputOf(node.run, manifest);
 		default:
 			return undefined;
 	}

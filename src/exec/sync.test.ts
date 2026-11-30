@@ -81,7 +81,7 @@ describe("executeSync", () => {
 					cases: { big: () => "B", small: () => "S" },
 				},
 			},
-			{ w: { when: (s) => s.m === "S", then: () => "never" } },
+			{ w: { when: (s) => s.m === "S", run: () => "never" } },
 			{ out: (s) => `${s.n} ${s.m} ${String(s.w)}` },
 		);
 		expect(p.run(1)).toBe("20 B undefined");
@@ -203,7 +203,7 @@ describe("executeSync", () => {
 		const inner = pipe.sync<unknown>("inner")({ x: () => 1 });
 		const cases = [
 			looseSync("p")({
-				w: { when: () => Promise.resolve(true), then: () => 1 },
+				w: { when: () => Promise.resolve(true), run: () => 1 },
 			}),
 			looseSync("p")({
 				w: { strategy: () => Promise.resolve("a"), cases: { a: () => 1 } },
@@ -300,7 +300,7 @@ describe("executeSync", () => {
 					cases: { k: () => 3, j: () => 4 },
 				},
 			},
-			{ w: { when: () => false, then: () => 5 } },
+			{ w: { when: () => false, run: () => 5 } },
 			{
 				r: {
 					run: (() => {

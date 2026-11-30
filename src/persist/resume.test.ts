@@ -345,7 +345,7 @@ describe("resume", () => {
 						predicates++;
 						return false;
 					},
-					then: () => "reviewed",
+					run: () => "reviewed",
 				},
 			},
 			{ b: (s) => s.review ?? "none" },
@@ -580,7 +580,7 @@ describe("delicate cases", () => {
 			},
 		);
 		const p = pipe<number>("p")({
-			review: { when: () => flag, then: inner },
+			review: { when: () => flag, run: inner },
 		});
 		const snapshot = await failedSnapshot(p.run(1, { onSnapshot: () => {} }));
 		flag = false;

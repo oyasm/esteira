@@ -130,7 +130,7 @@ describe("describe()", () => {
 		};
 		const p = pipe<number>("p")(
 			{ a: boom },
-			{ b: { when: boom, then: boom } },
+			{ b: { when: boom, run: boom } },
 			{ c: { strategy: boom, cases: { x: boom }, otherwise: boom } },
 			{ d: { pipe: pay, from: boom } },
 			{

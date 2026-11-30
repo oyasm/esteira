@@ -1,8 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pay } from "../checkout.fixtures";
-import { versionOf } from "../domain/version";
-import { type PipeEvent, pipe } from "../index";
-import { compiledOf } from "./pipe";
+import { type EsteiraError, pipe } from "../index";
 
 // Builds pipes whose declarations are invalid on purpose: no static types here.
 const loose = pipe as unknown as (
@@ -78,45 +76,18 @@ describe("{ when, run, ...policy }", () => {
 		expect(called).toBe(0);
 	});
 
-	test("compiles to the same tree as { when, then }: path, describe, version and events agree", async () => {
-		const predicate = (s: { input: number }) => s.input > 0;
-		const target = (s: { input: number }) => s.input + 1;
-		const withRun = pipe<number>("same")(
-			{ a: { when: predicate, run: target, retry: { times: 1 }, timeout: 50 } },
-			{ b: { when: predicate, run: { pipe: pay, from: () => order } } },
-			{ c: { when: predicate, run: target } },
-		);
-		const withThen = pipe<number>("same")(
-			{
-				a: {
-					when: predicate,
-					then: { run: target, retry: { times: 1 }, timeout: 50 },
-				},
-			},
-			{ b: { when: predicate, then: { pipe: pay, from: () => order } } },
-			{ c: { when: predicate, then: target } },
-		);
-		expect(withRun.describe()).toEqual(withThen.describe());
-		expect(versionOf(compiledOf(withRun))).toBe(
-			versionOf(compiledOf(withThen)),
-		);
-		expect([...compiledOf(withRun).byPath.keys()]).toEqual([
-			...compiledOf(withThen).byPath.keys(),
-		]);
-		const events = async (p: typeof withRun) => {
-			const seen: string[] = [];
-			const observer = (e: PipeEvent) => {
-				if (e.type.startsWith("node:"))
-					seen.push(`${e.type} ${"path" in e ? e.path : ""}`);
-			};
-			await p.run(1, { observers: [observer] });
-			await p.run(0, { observers: [observer] });
-			return seen;
-		};
-		expect(await events(withRun)).toEqual(await events(withThen as never));
+	test("then was removed: { when, then } is refused where the pipe is declared", () => {
+		try {
+			loose("p")({ w: { when: () => true, then: () => 1 } });
+			throw new Error("declared");
+		} catch (error) {
+			const e = error as EsteiraError<"declaration">;
+			expect(e.details.code).toBe("invalid-node");
+			expect(e.message).toContain("write { when, run }");
+		}
 	});
 
-	test("rejects run with then, a when without run, and policy beside then", () => {
+	test("rejects then (alone, with run or with a policy), a when without run and unknown keys", () => {
 		const code = (node: unknown) => {
 			try {
 				loose("p")({ w: node });
@@ -130,8 +101,9 @@ describe("{ when, run, ...policy }", () => {
 		);
 		expect(code({ when: () => true })).toBe("invalid-node");
 		expect(code({ when: () => true, run: undefined })).toBe("invalid-node");
+		expect(code({ when: () => true, then: () => 1 })).toBe("invalid-node");
 		expect(code({ when: () => true, then: () => 1, retry: { times: 1 } })).toBe(
-			"invalid-option",
+			"invalid-node",
 		);
 		expect(code({ when: () => true, run: () => 1, foo: 1 })).toBe(
 			"invalid-option",

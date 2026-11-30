@@ -61,8 +61,7 @@ function inner(
 			return lanes(node, pointer, depth);
 		case "when":
 		case "map": {
-			const key = node.run === undefined ? "then" : "run";
-			return nodeBlocks(node[key], child(pointer, key), "", { depth });
+			return nodeBlocks(node.run, child(pointer, "run"), "", { depth });
 		}
 		case "pipe":
 			return isRecord(node.pipe)

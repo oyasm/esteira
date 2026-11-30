@@ -33,7 +33,7 @@ export interface Step {
 	readonly value: unknown;
 	readonly kind: BlockKind;
 	readonly used: number;
-	/** "stages", "name", "parallel", "run", "then", "cases", "otherwise" or "pipe". */
+	/** "stages", "name", "parallel", "run", "cases", "otherwise" or "pipe". */
 	readonly via: string;
 }
 
@@ -78,7 +78,7 @@ function intoNode(
 	}
 	if (key === "cases")
 		return nodeStep(child(child(value, "cases"), tokens[at + 1]), 2, key);
-	if (key === "run" || key === "then" || key === "otherwise")
+	if (key === "run" || key === "otherwise")
 		return nodeStep(child(value, key), 1, key);
 	return undefined;
 }
