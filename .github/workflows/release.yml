@@ -1,0 +1,45 @@
+name: release
+
+# Publishes every package when a version tag is pushed (v0.8.0). Needs the repository secret NPM_TOKEN: an
+# npm automation token with publish access to the @esteira scope.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: bun install --frozen-lockfile
+      - run: bun run release:check
+      - name: The tag is the version of every package
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for manifest in package.json packages/*/package.json; do
+            found="$(node -p "require('./$manifest').version")"
+            if [ "$found" != "$version" ]; then
+              echo "$manifest is $found, the tag is $version"
+              exit 1
+            fi
+          done
+      # release:check built every dist. A package is published after the ones it imports.
+      - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          npm publish --provenance --access public
+          for name in ui-model http otel codegen cli dashboard editor; do
+            (cd "packages/$name" && npm publish --provenance --access public)
+          done

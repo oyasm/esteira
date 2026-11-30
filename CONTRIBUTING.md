@@ -24,6 +24,16 @@ bun test && bun check && bun run lint && bun run test:golden && bun run test:api
 
 Before a release, `bun run release:check` runs the gate (without the examples) and then what ships: `check:packages`, `pack:check` and `smoke:tarball` for `@esteira/core`, and `pack:check:packages` and `smoke:packages`, which build every `packages/*` (`scripts/build-package.ts`), check each tarball (files, `exports` and `bin` targets, real version ranges, the exports against `packages/<name>/api.snapshot.txt`) and install all of them from their tarballs in an empty project, on Node and on Bun.
 
+## Releasing
+
+Every package has the same version. To release: set it in `package.json` and in every `packages/*/package.json` (and the `@esteira/*` ranges that name it), move the CHANGELOG section to that version, and run `bun run release:check`. Then either push the tag `v<version>`, which runs `.github/workflows/release.yml` (it checks that the tag is the version of every package, runs `release:check` and publishes with provenance; it needs the repository secret `NPM_TOKEN`), or publish by hand, a package after the ones it imports:
+
+```sh
+npm login
+npm publish   # @esteira/core
+for p in ui-model http otel codegen cli dashboard editor; do (cd packages/$p && npm publish); done
+```
+
 `bun run fmt` formats. `bun run bench` is separate: run it on a quiet machine, and a commit must not lose more than the agreed margin against `bench.baseline.json`. The type-perf ceilings in `tests/type-perf` do not go up without a justification in the commit. `tests/golden/` holds old snapshots and real specs that must keep loading and resuming.
 
 ## Layers
