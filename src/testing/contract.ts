@@ -1,10 +1,15 @@
 /**
- * Reusable contract suites for the durable ports: run them against your own RunStore or Scheduler (Postgres,
+ * Reusable contract suites for the durable ports: run them against your own RunStore, EventStore or Scheduler (Postgres,
  * SQLite, a queue) and the same cases the in-memory references pass must pass for it. They need no test
  * runner of their own: they register cases with the describe, test and expect they are given (the globals of
  * bun:test, vitest and jest by default). Layer: testing.
  */
-import type { RunRecord, RunStore } from "../durable/ports";
+import type {
+	EventStore,
+	RunEvent,
+	RunRecord,
+	RunStore,
+} from "../durable/ports";
 import type { ManualScheduler } from "./manual-scheduler";
 
 /** The runner a contract suite registers its cases with: describe, test and expect of bun:test, vitest or jest. */
@@ -180,6 +185,102 @@ function waitsAndPages(make: () => RunStore, test: Test, expect: Expect) {
 		const onlyQ = await store.list({ pipe: "q" });
 		expect(onlyQ.runs.map((r) => r.runId)).toEqual(["d", "e"]);
 		expect((await store.list({ status: "ok" })).runs).toHaveLength(0);
+	});
+}
+
+function ev(runId: string, path: string): RunEvent {
+	return {
+		type: "node:start",
+		runId,
+		path,
+		kind: "step",
+	} as unknown as RunEvent;
+}
+
+function paths(events: RunEvent[]): unknown[] {
+	return events.map((e) => (e as { path?: string }).path);
+}
+
+/**
+ * Checks an EventStore against the rules the durable engine relies on: an unknown run reads empty, events
+ * come back in the order appended, `read(runId, after)` skips the first `after`, runs are isolated, copies go
+ * in and out, an empty append is a no-op, and two concurrent appends to one run lose nothing and keep each
+ * batch contiguous. `make` gives a fresh, empty store for each case.
+ * @param make Builds an empty store.
+ * @param api The runner's { describe, test, expect }; omit it to use the globals.
+ * @example
+ * import { describe, expect, test } from "bun:test";
+ * eventStoreContract(() => new PostgresEvents(pool), { describe, test, expect });
+ * // vitest or jest with globals
+ * eventStoreContract(() => new PostgresEvents(pool));
+ */
+export function eventStoreContract(
+	make: () => EventStore,
+	api: ContractApi = globalApi(),
+): void {
+	const { describe, test, expect } = api;
+	describe("EventStore contract", () => {
+		test("an unknown run reads as an empty list", async () => {
+			expect(await make().read("nope")).toEqual([]);
+		});
+		test("append then read gives the events in order; appends concatenate", async () => {
+			const store = make();
+			await store.append("r", [ev("r", "a"), ev("r", "b")]);
+			expect(await store.read("r")).toEqual([ev("r", "a"), ev("r", "b")]);
+			await store.append("r", [ev("r", "c")]);
+			await store.append("r", [ev("r", "d"), ev("r", "e")]);
+			expect(paths(await store.read("r"))).toEqual(["a", "b", "c", "d", "e"]);
+		});
+		test("read skips the first `after`; 0 is the same as omitted; past the end is empty", async () => {
+			const store = make();
+			await store.append("r", [ev("r", "a"), ev("r", "b"), ev("r", "c")]);
+			expect(paths(await store.read("r", 1))).toEqual(["b", "c"]);
+			expect(await store.read("r", 0)).toEqual(await store.read("r"));
+			expect(await store.read("r", 3)).toEqual([]);
+			expect(await store.read("r", 10)).toEqual([]);
+		});
+		test("runs are isolated from each other", async () => {
+			const store = make();
+			await store.append("a", [ev("a", "x")]);
+			await store.append("b", [ev("b", "y"), ev("b", "z")]);
+			expect(paths(await store.read("a"))).toEqual(["x"]);
+			expect(paths(await store.read("b"))).toEqual(["y", "z"]);
+		});
+		test("the store keeps a copy of what it was given and gives copies", async () => {
+			const store = make();
+			const given = [ev("r", "a")];
+			await store.append("r", given);
+			given.push(ev("r", "late"));
+			(given[0] as { path?: string }).path = "changed after append";
+			expect(await store.read("r")).toEqual([ev("r", "a")]);
+			const read = await store.read("r");
+			(read[0] as { path?: string }).path = "changed after read";
+			read.push(ev("r", "extra"));
+			expect(await store.read("r")).toEqual([ev("r", "a")]);
+		});
+		test("append of an empty list is a no-op", async () => {
+			const store = make();
+			await store.append("r", []);
+			expect(await store.read("r")).toEqual([]);
+			await store.append("r", [ev("r", "a")]);
+			await store.append("r", []);
+			expect(await store.read("r")).toHaveLength(1);
+		});
+		test("two concurrent appends to one run lose nothing and keep each batch contiguous", async () => {
+			const store = make();
+			await Promise.all([
+				store.append("r", [ev("r", "a1"), ev("r", "a2"), ev("r", "a3")]),
+				store.append("r", [ev("r", "b1"), ev("r", "b2")]),
+			]);
+			const got = paths(await store.read("r"));
+			expect(got).toHaveLength(5);
+			const aFirst = ["a1", "a2", "a3", "b1", "b2"];
+			const bFirst = ["b1", "b2", "a1", "a2", "a3"];
+			expect(
+				JSON.stringify(got) === JSON.stringify(aFirst) ||
+					JSON.stringify(got) === JSON.stringify(bFirst),
+			).toBe(true);
+		});
 	});
 }
 

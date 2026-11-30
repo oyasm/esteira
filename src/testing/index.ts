@@ -6,6 +6,7 @@
 export { type ManualClock, manualClock } from "../exec/clock";
 export {
 	type ContractApi,
+	eventStoreContract,
 	runStoreContract,
 	schedulerContract,
 } from "./contract";
