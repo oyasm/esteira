@@ -36,6 +36,7 @@ function stateOf(view: RunView): RunState {
  * The view of a run that has not started: the tree of the description, every node pending. Give it the
  * run's events with applyEvent; the first run:start sets the run id, the mode and the start time.
  * @param runId - Id of the run the view follows; "" adopts the id of the first run:start.
+ * @see README "Observing a run"
  * @example
  * let view = createRunView(checkout.describe());
  * for (const event of events) view = applyEvent(view, event);
@@ -57,6 +58,8 @@ function restart(
 	event: Extract<PipeEvent, { type: "run:start" }>,
 ): RunView {
 	if (event.pipe !== view.pipe) return view; // a nested pipe
+	// only an unbound view ("") adopts the first run; a bound one ignores the start of another run
+	if (view.runId !== "" && event.runId !== view.runId) return view;
 	const run = stateOf(view);
 	run.runId = event.runId;
 	run.mode = event.mode;
@@ -71,6 +74,7 @@ function restart(
 /**
  * Folds one event into a view and gives the new view; the one it got is not changed. Events of another run,
  * and malformed ones, leave the view as it was.
+ * @see README "Observing a run"
  * @example
  * const next = applyEvent(view, { type: "run:end", runId: "r1", pipe: "checkout", status: "ok", duration: 5, at: 5 });
  */

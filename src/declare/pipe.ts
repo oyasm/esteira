@@ -8,7 +8,6 @@
  * Layer: declare.
  */
 import type { CompiledPipe } from "../domain/node";
-import { kindOf } from "../domain/kinds";
 import { pinVersion } from "../domain/version";
 import type {
 	AnyPipe,

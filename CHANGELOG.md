@@ -2,6 +2,8 @@
 
 ## Unreleased (0.8)
 
+- Fix: `applyEvent` on a view bound to a run (`createRunView(description, "r1")`) now ignores the `run:start` of another run of the same pipe; only an unbound view (`""`) adopts the first run. New script `check:packages` type-checks every `packages/*` with a `tsconfig`, and joins the gate.
+
 - npm publishing checklist (the package stays `"private": true`; nothing is published). `package.json` gains `keywords` and `files` (`dist`, `README.md`, `LICENSE`, `CHANGELOG.md`). New scripts: `pack:check` (builds, runs `npm pack --dry-run --json` and checks that the tarball holds only `dist/**`, the README, LICENSE, CHANGELOG and `package.json`, that every `exports` target is in it, that no test, fixture or `.tmp` file is, and that the exports of the generated `.d.ts` equal `tests/api/api.snapshot.txt`) and `smoke:tarball` (installs the packed tarball in an empty project and runs the five entries on Node 22 and on Bun). `docs/plans/publicacao.md` lists what each `packages/*` still needs to publish.
 - TODO before publishing: fill `repository`, `homepage` and `bugs` in `package.json` (left out on purpose: no URL is defined yet), remove `"private": true`, and pick the version.
 

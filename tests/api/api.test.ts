@@ -21,6 +21,8 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
  * createRunView, which builds the pending view it folds into; a UI keeps a RunView of its own from the events
  * (a live stream) and neither fits as an option of monitor(), which owns its state. esteira/spec grows from 2
  * to 3 values: specSchema, the JSON Schema of PipeSpec, for editors that check a spec without the library.
+ * Description stays a type of esteira/observe: RunView, the type applyEvent and createRunView work on, holds
+ * its tree, so a host needs the type to call createRunView(pipe.describe()).
  */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },

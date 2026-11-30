@@ -1,14 +1,14 @@
 /**
  * specSchema: the JSON Schema (draft 2020-12) of a PipeSpec, kept by hand next to the validator. It describes
  * the shape of a spec (keys, kinds of node, policies); what depends on a registry or on the state (names,
- * paths, expressions) stays with validateSpec. Layer: spec
+ * paths, expressions) stays with validateSpec. See the README, "API" (esteira/spec). Layer: spec
  */
 
 type Schema = { readonly [keyword: string]: unknown };
 
 const PATH: Schema = { type: "string", pattern: "^\\$" };
 const COUNT: Schema = { type: "integer", minimum: 1 };
-const ref = (name: string): Schema => ({ $ref: "#/$defs/" + name });
+const ref = (name: string): Schema => ({ $ref: `#/$defs/${name}` });
 const only = (properties: Schema, required: string[]): Schema => ({
 	type: "object",
 	properties,

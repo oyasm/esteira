@@ -37,6 +37,17 @@ test("applyEvent does not change the view it is given", async () => {
 	expect(next.status).toBe("running");
 });
 
+test("a view bound to a run ignores the run:start of another run of the pipe", async () => {
+	const events = await record();
+	const start = events[0] as PipeEvent;
+	const bound = createRunView(flow.describe(), "r1");
+	const other = { ...start, runId: "r2", at: 99 } as PipeEvent;
+	expect(applyEvent(bound, other)).toBe(bound);
+	expect(applyEvent(bound, start).status).toBe("running");
+	const free = applyEvent(createRunView(flow.describe()), other);
+	expect(free.runId).toBe("r2");
+});
+
 test("events of another run are ignored", async () => {
 	const events = await record();
 	let view = createRunView(flow.describe());
