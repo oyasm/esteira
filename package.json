@@ -62,6 +62,8 @@
 		"test:http": "bun test --cwd packages/http",
 		"test:ui-model": "bun test --cwd packages/ui-model",
 		"test:codegen": "bun test --cwd packages/codegen",
+		"test:dashboard": "bun test --cwd packages/dashboard",
+		"dashboard:dev": "bun packages/dashboard/app/server.ts",
 		"test:bundle": "bun test ./tests/bundle",
 		"test:api": "bun test ./tests/api",
 		"test:golden": "bun test ./tests/golden",
