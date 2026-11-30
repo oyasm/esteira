@@ -2,7 +2,8 @@ import "../compose";
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
 import type { Registry } from "../types";
-import { fromJSON, toJSON } from "./index";
+import { fromJSON } from "./build";
+import { toJSON } from "./serialize";
 
 const reg = (): Registry => ({
 	functions: { two: (v: unknown, c: unknown) => [v, typeof c] },

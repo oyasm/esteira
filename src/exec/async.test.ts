@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { enrich, makeCheckout } from "../checkout.fixtures";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, StepTimeout, UnmatchedCase } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import type { CompiledNode, FnStep } from "../domain/node";
 import type { Clock, Context, PipeEvent } from "../types";
 import { manualClock } from "./clock";
@@ -270,7 +270,7 @@ describe("nested pipes", () => {
 		});
 	});
 
-	test("a StepTimeout of an inner step bubbles through the parent unchanged", async () => {
+	test("a timeout of an inner step bubbles through the parent unchanged", async () => {
 		const clock = manualClock();
 		const { sink, types } = recordingSink();
 		const pay = pipe<unknown>("pay")({
@@ -282,8 +282,11 @@ describe("nested pipes", () => {
 		);
 		await clock.advance(100);
 		const error = await running;
-		expect(error).toBeInstanceOf(StepTimeout);
-		expect((error as StepTimeout).path).toBe("pay/auth");
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({
+			code: "timeout",
+			details: { path: "pay/auth" },
+		});
 		expect(types()).toContain("end pay/auth timeout");
 		expect(types()).toContain("end pay error");
 	});
@@ -322,13 +325,16 @@ describe("strategy and when", () => {
 		expect(await payment("toString").run()).toBe("manual");
 	});
 
-	test("strategy without a match throws UnmatchedCase with phase choice", async () => {
+	test("strategy without a match throws EsteiraError unmatched-case with phase choice", async () => {
 		const p = loose("p")({
 			payment: { strategy: () => "zzz", cases: { a: () => 1 } },
 		});
 		const error = await rejection(p.run());
-		expect(error).toBeInstanceOf(UnmatchedCase);
-		expect((error as UnmatchedCase).key).toBe("zzz");
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({
+			code: "unmatched-case",
+			details: { path: "payment", key: "zzz" },
+		});
 		expect(failureOf(error)).toEqual({
 			pipe: "p",
 			path: "payment",

@@ -5,7 +5,12 @@
  * the snapshot.
  */
 
-import { failureOf, markFailure } from "../domain/errors";
+import {
+	EsteiraError,
+	type EsteiraErrorDetails,
+	failureOf,
+	markFailure,
+} from "../domain/errors";
 import {
 	type CompiledNode,
 	type CompiledPipe,
@@ -18,29 +23,12 @@ import type { AnyRunOptions, Internal, Prepare } from "../exec/hooks";
 import type { SnapshotData, TrailEntry } from "../types";
 import { createCheckpoint, isExcluded, type Seed } from "./snapshot";
 
-export type SnapshotMismatchReason = "shape" | "pipe" | "version" | "path";
-
-/** A snapshot that this pipe cannot resume: wrong shape, other pipe, other structure, or unknown path. */
-export class SnapshotMismatch extends Error {
-	override readonly name = "SnapshotMismatch";
-	readonly reason: SnapshotMismatchReason;
-	/** Pipe name or version expected by the pipe. */
-	readonly expected?: string;
-	/** What the snapshot has. */
-	readonly actual?: string;
-	/** For "path" (and "shape" of a state entry): the offending path. */
-	readonly path?: string;
-	constructor(
-		reason: SnapshotMismatchReason,
-		message: string,
-		details: { expected?: string; actual?: string; path?: string } = {},
-	) {
-		super(message);
-		this.reason = reason;
-		if (details.expected !== undefined) this.expected = details.expected;
-		if (details.actual !== undefined) this.actual = details.actual;
-		if (details.path !== undefined) this.path = details.path;
-	}
+/** Builds the EsteiraError "snapshot-mismatch" that resume throws, with its own message. */
+function mismatch(
+	details: EsteiraErrorDetails["snapshot-mismatch"],
+	message: string,
+): EsteiraError<"snapshot-mismatch"> {
+	return new EsteiraError("snapshot-mismatch", details, message);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -52,8 +40,8 @@ function isPlain(value: unknown): value is Record<string, unknown> {
 	return proto === Object.prototype || proto === null;
 }
 
-function shape(message: string): SnapshotMismatch {
-	return new SnapshotMismatch("shape", `esteira: ${message}`);
+function shape(message: string): EsteiraError<"snapshot-mismatch"> {
+	return mismatch({ reason: "shape" }, `esteira: ${message}`);
 }
 
 /** True for a path that names a top-level stage (any branch of a parallel group). */
@@ -66,7 +54,7 @@ function isStageKey(pipe: CompiledPipe, key: string): boolean {
 	return false;
 }
 
-/** Checks a snapshot against the pipe; throws SnapshotMismatch, or returns it typed as plain data. */
+/** Checks a snapshot against the pipe; throws EsteiraError "snapshot-mismatch", or returns it typed as plain data. */
 export function validateSnapshot(
 	pipe: CompiledPipe,
 	snapshot: unknown,
@@ -94,35 +82,31 @@ export function validateSnapshot(
 	}
 	const data = snapshot as unknown as SnapshotData;
 	if (data.pipe !== pipe.name) {
-		throw new SnapshotMismatch(
-			"pipe",
+		throw mismatch(
+			{ reason: "pipe", expected: pipe.name, actual: data.pipe },
 			`esteira: snapshot of pipe "${data.pipe}" cannot resume pipe "${pipe.name}"`,
-			{ expected: pipe.name, actual: data.pipe },
 		);
 	}
 	const version = versionOf(pipe);
 	if (data.version !== version) {
-		throw new SnapshotMismatch(
-			"version",
+		throw mismatch(
+			{ reason: "version", expected: version, actual: data.version },
 			`esteira: snapshot version ${data.version} does not match pipe "${pipe.name}" (${version}): its structure changed`,
-			{ expected: version, actual: data.version },
 		);
 	}
 	for (const path of Object.keys(data.state)) {
 		const node = pipe.byPath.get(path);
 		if (node === undefined || node.kind === "parallel" || path === "") {
-			throw new SnapshotMismatch(
-				"path",
+			throw mismatch(
+				{ reason: "path", path },
 				`esteira: snapshot.state has "${path}", which is not a node of pipe "${pipe.name}"`,
-				{ path },
 			);
 		}
 	}
 	if (data.at !== null && !isStageKey(pipe, data.at)) {
-		throw new SnapshotMismatch(
-			"path",
+		throw mismatch(
+			{ reason: "path", path: data.at },
 			`esteira: snapshot.at "${data.at}" is not a top-level step of pipe "${pipe.name}"`,
-			{ path: data.at },
 		);
 	}
 	return data;
@@ -251,7 +235,10 @@ function resumeWith(
 		} catch (error) {
 			markFailure(error, {
 				pipe: pipe.name,
-				path: (error as SnapshotMismatch).path ?? "",
+				path:
+					error instanceof EsteiraError && error.code === "snapshot-mismatch"
+						? (error.details.path ?? "")
+						: "",
 				attempt: 0,
 				phase: "snapshot",
 			});

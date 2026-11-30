@@ -1,4 +1,4 @@
-import { failureOf, StepTimeout } from "esteira";
+import { EsteiraError, failureOf } from "esteira";
 import { manualClock, recordEvents } from "esteira/testing";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CardDeclined, makeCheckout, services } from "./checkout";
@@ -49,7 +49,8 @@ describe("manual clock", () => {
 		const caught = run.catch((error: unknown) => error);
 		await clock.runAll();
 		const error = await caught;
-		expect(error).toBeInstanceOf(StepTimeout);
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({ code: "timeout" });
 		expect(failureOf(error)?.path).toBe("payment:card");
 		expect(clock.pending).toBe(0);
 	});

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
-import { StepTimeout } from "../domain/errors";
+import { EsteiraError } from "../domain/errors";
 import type { CompiledNode, FnStep } from "../domain/node";
 import type { PipeEvent } from "../types";
 import { manualClock } from "./clock";
@@ -110,8 +110,12 @@ describe("frame", () => {
 	test("statusOf tells timeout, aborted and error apart", () => {
 		const node = compiledOf(plain).byPath.get("a") as CompiledNode;
 		const live = new AbortController().signal;
-		expect(statusOf(new StepTimeout("a", 1), node, live)).toBe("timeout");
-		expect(statusOf(new StepTimeout("b", 1), node, live)).toBe("error");
+		const timeout = (path: string) =>
+			new EsteiraError("timeout", { path, timeout: 1 });
+		expect(statusOf(timeout("a"), node, live)).toBe("timeout");
+		expect(statusOf(timeout("b"), node, live)).toBe("error");
+		const other = new EsteiraError("unmatched-case", { path: "a", key: "k" });
+		expect(statusOf(other, node, live)).toBe("error");
 		expect(statusOf(new Error("x"), node, AbortSignal.abort())).toBe("aborted");
 		expect(statusOf(new Error("x"), node, live)).toBe("error");
 	});

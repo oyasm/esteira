@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { prepare } from "../compose";
 import { codec } from "../declare/nodes";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, SyncViolation } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import { versionOf } from "../domain/version";
 import { execute } from "../exec/driver-async";
 import type { Checkpoint, Sink } from "../exec/hooks";
@@ -515,7 +515,7 @@ describe("sync pipes", () => {
 		expect(seen).toEqual(["b", null]);
 	});
 
-	test("onSnapshot that returns a Promise throws a TypeError marked phase snapshot", () => {
+	test("onSnapshot that returns a Promise throws EsteiraError sync-violation marked phase snapshot", () => {
 		const p = pipe.sync<number, number>("p")(
 			{ a: (s) => s.input },
 			{ b: (s) => s.a },
@@ -528,8 +528,11 @@ describe("sync pipes", () => {
 		} catch (e) {
 			error = e;
 		}
-		expect(error).toBeInstanceOf(TypeError);
-		expect(error).toBeInstanceOf(SyncViolation);
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({
+			code: "sync-violation",
+			details: { path: "a", reason: "promise" },
+		});
 		expect(failureOf(error)).toMatchObject({ path: "a", phase: "snapshot" });
 	});
 

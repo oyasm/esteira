@@ -15,6 +15,16 @@
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./observe": {
+			"types": "./dist/observe/index.d.ts",
+			"import": "./dist/observe/index.js",
+			"default": "./dist/observe/index.js"
+		},
+		"./spec": {
+			"types": "./dist/spec/index.d.ts",
+			"import": "./dist/spec/index.js",
+			"default": "./dist/spec/index.js"
+		},
 		"./testing": {
 			"types": "./dist/testing/index.d.ts",
 			"import": "./dist/testing/index.js",

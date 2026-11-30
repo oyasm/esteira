@@ -2,7 +2,7 @@
  * pipe(), pipe.sync() and the pipe object. A pipe is declared by a variadic call with one argument per
  * stage: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). The overloads stop at 12 stages; the
  * implementation accepts any number (pipes built from JSON have no limit). Declaring compiles and validates
- * the whole tree at once, so a malformed pipe throws DeclarationError where it is declared.
+ * the whole tree at once, so a malformed pipe throws EsteiraError "declaration" where it is declared.
  * Layer: declare.
  */
 import type { CompiledPipe } from "../domain/node";
@@ -15,12 +15,11 @@ import type {
 	RunOptions,
 	UntypedPipe,
 } from "../types";
-import { compilePipe, DeclarationError } from "./compile";
+import { compilePipe, declarationError } from "./compile";
 import {
 	DEF,
 	isPlainObject,
 	type PipeDef,
-	pipeDefOf,
 	type StageDef,
 } from "./nodes";
 
@@ -55,7 +54,7 @@ function topLevel(c: CompiledPipe, path: string): boolean {
 type Options = RunOptions<any>;
 
 /**
- * The use cases behind the methods of a pipe, handed in once by the composition root (src/compose.ts) with
+ * @internal The use cases behind the methods of a pipe, handed in once by the composition root (src/compose.ts) with
  * configurePipes(). The declare layer knows them only by shape: the hooks of a run are opaque to it and
  * travel from prepare() to execute() untouched.
  */
@@ -80,7 +79,7 @@ export interface PipeUseCases {
 
 let useCases: PipeUseCases | undefined;
 
-/** Wires the pipes to their use cases. Called once, explicitly, by the composition root; a later call replaces. */
+/** @internal Wires the pipes to their use cases. Called once, explicitly, by the composition root; a later call replaces. */
 export function configurePipes(cases: PipeUseCases): void {
 	useCases = cases;
 }
@@ -146,7 +145,7 @@ function stageOf(
 ): StageDef {
 	const where = { pipe, path: `#${index + 1}` };
 	if (!isPlainObject(stage)) {
-		throw new DeclarationError(
+		throw declarationError(
 			"stage-keys",
 			"a stage is a record with one key, or { parallel: {...} }",
 			where,
@@ -158,7 +157,7 @@ function stageOf(
 			(key) => key !== "parallel" && key !== "concurrency",
 		);
 		if (extra.length > 0) {
-			throw new DeclarationError(
+			throw declarationError(
 				"stage-keys",
 				`a parallel stage accepts only parallel and concurrency (found ${extra.join(", ")})`,
 				where,
@@ -166,7 +165,7 @@ function stageOf(
 		}
 		const branches = stage.parallel;
 		if (!isPlainObject(branches) || Object.keys(branches).length === 0) {
-			throw new DeclarationError(
+			throw declarationError(
 				"stage-keys",
 				"a parallel stage needs at least one branch",
 				where,
@@ -175,7 +174,7 @@ function stageOf(
 		const { concurrency } = stage;
 		if (concurrency !== undefined) {
 			if (mode === "sync") {
-				throw new DeclarationError(
+				throw declarationError(
 					"sync-concurrency",
 					"a sync pipe runs branches in order: concurrency is not accepted",
 					where,
@@ -188,7 +187,7 @@ function stageOf(
 					concurrency >= 1
 				)
 			) {
-				throw new DeclarationError(
+				throw declarationError(
 					"invalid-option",
 					"concurrency must be an integer >= 1",
 					where,
@@ -206,7 +205,7 @@ function stageOf(
 		});
 	}
 	if (keys.length !== 1) {
-		throw new DeclarationError(
+		throw declarationError(
 			"stage-keys",
 			keys.length === 0
 				? "a stage needs exactly one key"
@@ -225,7 +224,7 @@ export function createPipe(
 	stages: readonly unknown[],
 ): UntypedPipe {
 	if (typeof name !== "string" || name === "") {
-		throw new DeclarationError(
+		throw declarationError(
 			"invalid-pipe-name",
 			"a pipe name must be a non-empty string",
 		);
@@ -251,7 +250,7 @@ export function createPipe(
 
 function declarator(name: string, mode: Mode) {
 	if (typeof name !== "string" || name === "") {
-		throw new DeclarationError(
+		throw declarationError(
 			"invalid-pipe-name",
 			"a pipe name must be a non-empty string",
 		);
@@ -262,6 +261,19 @@ function declarator(name: string, mode: Mode) {
 /**
  * Declares a pipe of named steps: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). Each stage is a
  * record with one key (the step name, also its key in the state) or { parallel: {...}, concurrency }.
+ * A node is a function `(state, ctx) => output`, a pipe, { pipe, from }, { run, ...policy },
+ * { when, run, ...policy } or { strategy, cases, otherwise }. pipe.sync declares a pipe whose run returns
+ * the output directly; pipe.fromJSON builds one from a JSON spec.
+ * @throws EsteiraError "declaration" (details.code says why) when the declaration cannot run: a repeated
+ * or reserved name, a malformed node or option, an async node in a sync pipe.
+ * @example
+ * const checkout = pipe<{ userId: string }, Receipt>("checkout")(
+ *   { user: (s) => findUser(s.input.userId) },
+ *   { parallel: { profile: (s) => loadProfile(s.user), orders: (s) => loadOrders(s.user) } },
+ *   { payment: { strategy: (s) => s.orders.method, cases: { pix: payPix, card: { run: payCard, retry: { times: 2 } } } } },
+ *   { receipt: { when: (s) => s.payment.ok, run: (s) => issueReceipt(s.payment) } },
+ * );
+ * const receipt = await checkout.run({ userId: "u1" });
  */
 export const pipe: PipeFactory = Object.assign(
 	(name: string) => declarator(name, "async"),
@@ -271,5 +283,3 @@ export const pipe: PipeFactory = Object.assign(
 			configured().fromJSON(spec, registry as Registry),
 	},
 ) as unknown as PipeFactory;
-
-export { pipeDefOf };

@@ -13,10 +13,6 @@ const SEPARATE_EXPORTS = {
 	monitor: ["monitor: limit must be"],
 	toMermaid: ["flowchart TD"],
 };
-const PIPE_METHODS = {
-	"fromJSON / toJSON": ["InvalidSpec", "Invalid pipe spec"],
-	resume: ["SnapshotMismatch", "its structure changed"],
-};
 
 async function bundle(): Promise<string> {
 	const result = await Bun.build({
@@ -39,8 +35,6 @@ test("a bundle that only runs a pipe has no monitor and no toMermaid code", asyn
 	expect(present(code, SEPARATE_EXPORTS)).toEqual([]);
 });
 
-// toJSON, fromJSON and resume are methods of the pipe object, so a bundler cannot drop them while
-// pipe() is used: dropping them needs them out of the method API (for example a separate entry point).
-test.todo("a bundle that only runs a pipe has no toJSON, fromJSON or resume code", async () => {
-	expect(present(await bundle(), PIPE_METHODS)).toEqual([]);
-});
+// Not checked, by decision: resume, toJSON and pipe.fromJSON stay methods of the pipe (a smaller API, one
+// object to learn), so a bundle that uses pipe() keeps their code. Dropping it would need them out of the
+// method API, as separate exports, which the section 2b budget of the root entry does not allow.

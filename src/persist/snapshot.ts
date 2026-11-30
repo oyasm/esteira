@@ -5,7 +5,7 @@
  * The executor serializes the calls and marks what they throw (phase "snapshot").
  */
 
-import { SyncViolation } from "../domain/errors";
+import { EsteiraError } from "../domain/errors";
 import { type CompiledPipe, optionsOf } from "../domain/node";
 import { versionOf } from "../domain/version";
 import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
@@ -124,7 +124,7 @@ export function buildSnapshot(
  * The checkpoint hook of one run, or undefined without options.onSnapshot (then no snapshot is built, and
  * failureOf(error).snapshot is absent). Snapshots hold plain values even when capture is off: capture governs
  * events only. Use encode on a step to mask or drop fields, or snapshot: false to leave it out.
- * In a sync pipe, onSnapshot must be synchronous: a returned thenable throws SyncViolation.
+ * In a sync pipe, onSnapshot must be synchronous: a returned thenable throws EsteiraError "sync-violation".
  */
 export function createCheckpoint(
 	pipe: CompiledPipe,
@@ -162,7 +162,10 @@ export function createCheckpoint(
 		if (sync) {
 			failed = true;
 			Promise.resolve(result).then(undefined, () => {});
-			throw new SyncViolation(point.completed, "promise");
+			throw new EsteiraError("sync-violation", {
+				path: point.completed,
+				reason: "promise",
+			});
 		}
 		return Promise.resolve(result).then(
 			() => {

@@ -5,9 +5,12 @@
  */
 import type { Context } from "./context";
 
+/** How a pipe runs: "async" (run returns a promise) or "sync" (run returns the output). */
 export type Mode = "async" | "sync";
+/** What a node is. */
 export type NodeKind = "pipe" | "step" | "parallel" | "strategy" | "when";
 
+/** Gives the value an event carries in place of an input or output (capture). */
 export type Redact = (
 	value: unknown,
 	info: { path: string; side: "input" | "output" },
@@ -30,13 +33,13 @@ export interface StepOptions<Out = unknown, Encoded = unknown> {
 	snapshot?: false;
 }
 
-/** A user function held by a node, kept with its identity and never called by the domain. */
+/** @internal A user function held by a node, kept with its identity and never called by the domain. */
 export type NodeFn<Out = unknown> = (
 	state: unknown,
 	ctx: Context<unknown>,
 ) => Out;
 
-/** What every node has, whatever its kind. */
+/** @internal What every node has, whatever its kind. */
 export interface NodeBase<K extends NodeKind> {
 	readonly kind: K;
 	/** The key; for the root, the pipe name; for a parallel group, its path segment "(a+b)". */
@@ -51,21 +54,22 @@ interface StepBase extends NodeBase<"step"> {
 	readonly options?: StepOptions<unknown, unknown>;
 }
 
-/** A step that calls a function. */
+/** @internal A step that calls a function. */
 export interface FnStep extends StepBase {
 	readonly fn: NodeFn;
 	readonly target?: undefined;
 }
 
-/** { run: pipe }: a step whose work is a nested pipe at the same path. */
+/** @internal { run: pipe }: a step whose work is a nested pipe at the same path. */
 export interface TargetStep extends StepBase {
 	readonly target: PipeNode;
 	readonly fn?: undefined;
 }
 
+/** @internal */
 export type StepNode = FnStep | TargetStep;
 
-/** The root of a pipe, or a pipe mounted at a node (its stages compiled again under "path/"). */
+/** @internal The root of a pipe, or a pipe mounted at a node (its stages compiled again under "path/"). */
 export interface PipeNode extends NodeBase<"pipe"> {
 	/** Below the root: name of the nested pipe. */
 	readonly pipe?: string;
@@ -75,25 +79,27 @@ export interface PipeNode extends NodeBase<"pipe"> {
 	readonly stages: readonly CompiledNode[];
 }
 
+/** @internal */
 export interface ParallelNode extends NodeBase<"parallel"> {
 	/** The branches, in declaration order. */
 	readonly stages: readonly CompiledNode[];
 	readonly concurrency?: number;
 }
 
+/** @internal */
 export interface StrategyNode extends NodeBase<"strategy"> {
 	readonly selector: NodeFn<string>;
 	readonly cases: Readonly<Record<string, CompiledNode>>;
 	readonly otherwise?: CompiledNode;
 }
 
-/** { when, then }: the target shares the path of the when. */
+/** @internal { when, run } (or { when, then }): the target shares the path of the when. */
 export interface WhenNode extends NodeBase<"when"> {
 	readonly predicate: NodeFn<boolean>;
 	readonly target: CompiledNode;
 }
 
-/** Each kind and its node type: the table the kind definitions are typed against. */
+/** @internal Each kind and its node type: the table the kind definitions are typed against. */
 export interface NodeMap {
 	step: StepNode;
 	pipe: PipeNode;
@@ -102,21 +108,30 @@ export interface NodeMap {
 	when: WhenNode;
 }
 
+/** @internal */
 export type CompiledNode = NodeMap[NodeKind];
 
+/** The static tree of a pipe (pipe.describe()), without running anything: what renderTree and toMermaid draw. */
 export interface Description {
+	/** The node's key; for the root, the pipe name; for a parallel group, "(a+b)". */
 	name: string;
+	/** What the node is. */
 	kind: NodeKind;
+	/** Full path of the node ("" for the root). */
 	path: string;
+	/** Mode of the pipe the node belongs to. */
 	mode: Mode;
 	/** Name of a nested pipe. */
 	pipe?: string;
+	/** Nodes below this one, in order. */
 	children: Description[];
 	/** Strategy cases in declaration order, "otherwise" last. */
 	cases?: string[];
+	/** The declared policy: retry times, timeout ms, concurrency. */
 	policy?: { retry?: number; timeout?: number; concurrency?: number };
 }
 
+/** @internal */
 export interface CompiledPipe {
 	name: string;
 	mode: Mode;
@@ -126,7 +141,7 @@ export interface CompiledPipe {
 	describe(): Description;
 }
 
-/** The policy a node declares: only a step carries one. */
+/** @internal The policy a node declares: only a step carries one. */
 export function optionsOf(
 	node: CompiledNode,
 ): StepOptions<unknown, unknown> | undefined {

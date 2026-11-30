@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { codec } from "../declare/nodes";
 import { pipe } from "../declare/pipe";
 import type { Registry } from "../types";
-import { InvalidSpec, validateSpec } from "./index";
+import { invalidSpec } from "./errors";
+import { validateSpec } from "./index";
 
 const stub = (fn: unknown) => fn as never;
 const registry = (): Registry => ({
@@ -265,15 +266,15 @@ describe("validateSpec: registry", () => {
 		expect(codes(wrap({ value: 1 }), 5)).toEqual(["invalid_registry"]);
 		expect(codes(wrap({ value: 1 }), undefined)).toEqual([]);
 	});
-	test("InvalidSpec without issues and with a pointer-less issue", () => {
-		expect(new InvalidSpec([]).message).toContain("no issue");
-		const e = new InvalidSpec(
+	test("invalidSpec without issues and with a pointer-less issue", () => {
+		expect(invalidSpec([]).message).toContain("no issue");
+		const e = invalidSpec(
 			[{ code: "invalid_shape", pointer: "", message: "m", path: "a" }],
 			"x",
 		);
 		expect(e.message).toContain("at / (a)");
 		expect(
-			new InvalidSpec([{ code: "invalid_shape", pointer: "/a", message: "m" }])
+			invalidSpec([{ code: "invalid_shape", pointer: "/a", message: "m" }])
 				.message,
 		).not.toContain("(and");
 	});

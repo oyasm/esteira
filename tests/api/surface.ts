@@ -9,7 +9,30 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 /** Public entry points: subpath name -> source file. */
 export const ENTRIES: Record<string, string> = {
 	esteira: "src/index.ts",
+	"esteira/observe": "src/observe/index.ts",
+	"esteira/spec": "src/spec/index.ts",
 	"esteira/testing": "src/testing/index.ts",
+};
+
+/**
+ * Types of the declaration that no entry exports by name (helpers would break inference, so nodes are
+ * object literals typed by these) but whose keys the user writes: their hover is the documentation.
+ * Source file -> type names.
+ */
+export const DECLARATION_TYPES: Record<string, string[]> = {
+	"src/declare/types/stage.ts": [
+		"Run",
+		"When",
+		"WhenThen",
+		"Strategy",
+		"Mount",
+		"Retry",
+		"ParallelStage",
+	],
+	"src/declare/types/core.ts": ["Clock", "Codec"],
+	"src/declare/types/declare.ts": ["PipeFactory"],
+	"src/declare/types/options.ts": ["RunOptions"],
+	"src/domain/context.ts": ["TrailEntry"],
 };
 
 export interface PublicExport {
@@ -22,11 +45,15 @@ export interface PublicExport {
 export interface Surface {
 	checker: ts.TypeChecker;
 	exports: PublicExport[];
+	/** The symbols of DECLARATION_TYPES, as "file:name" -> symbol. */
+	declarationTypes: Map<string, ts.Symbol>;
 }
 
 export function loadSurface(): Surface {
 	const program = ts.createProgram(
-		Object.values(ENTRIES).map((file) => ROOT + file),
+		[...Object.values(ENTRIES), ...Object.keys(DECLARATION_TYPES)].map(
+			(file) => ROOT + file,
+		),
 		{
 			target: ts.ScriptTarget.ESNext,
 			module: ts.ModuleKind.Preserve,
@@ -53,5 +80,17 @@ export function loadSurface(): Surface {
 			exports.push({ entry, name: exported.name, kind, symbol });
 		}
 	}
-	return { checker, exports };
+	const declarationTypes = new Map<string, ts.Symbol>();
+	for (const [file, names] of Object.entries(DECLARATION_TYPES)) {
+		const source = program.getSourceFile(ROOT + file);
+		const moduleSymbol = source && checker.getSymbolAtLocation(source);
+		if (!moduleSymbol) throw new Error(`cannot load ${file}`);
+		const all = checker.getExportsOfModule(moduleSymbol);
+		for (const name of names) {
+			const symbol = all.find((s) => s.name === name);
+			if (!symbol) throw new Error(`${file} does not export ${name}`);
+			declarationTypes.set(`${file}:${name}`, symbol);
+		}
+	}
+	return { checker, exports, declarationTypes };
 }

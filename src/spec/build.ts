@@ -12,10 +12,10 @@ import type {
 	Template,
 	UntypedPipe,
 } from "../types";
-import { InvalidSpec } from "./errors";
+import { invalidSpec } from "./errors";
 import { compileTemplate, pathResolver, type State } from "./paths";
-import { NO_CTX, tagged } from "./tags";
 import { writtenWithThen } from "./serialize";
+import { NO_CTX, tagged } from "./tags";
 import { validateSpec } from "./validate";
 import { whenTargetKey } from "./validate-shared";
 
@@ -216,13 +216,13 @@ class Builder {
 	}
 }
 
-/** runtime.fromJSON: validates spec against registry (throws InvalidSpec) and builds the pipe. */
+/** runtime.fromJSON: validates spec against registry (throws EsteiraError "invalid-spec") and builds the pipe. */
 export function fromJSON(spec: unknown, registry: Registry): UntypedPipe {
 	const issues = validateSpec(spec, registry);
 	if (issues.length > 0) {
 		const name =
 			isPlainObject(spec) && typeof spec.name === "string" ? spec.name : "?";
-		throw new InvalidSpec(issues, name);
+		throw invalidSpec(issues, name);
 	}
 	const s = spec as PipeSpec;
 	return new Builder(registry ?? {}).pipe(s, s.mode ?? "async");

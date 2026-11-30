@@ -99,5 +99,5 @@ type ParPart<R, S, O> = R extends { parallel: unknown }
 type KeyedPart<R, S, O> = R extends { parallel: unknown }
 	? unknown
 	: KeyedCheck<R, S, O>;
-/** @internal Validation of a stage; O is the declared Output on the last stage, unknown elsewhere. */
+/** Validation of a stage; O is the declared Output on the last stage, unknown elsewhere. */
 export type Check<R, S, O> = ParPart<R, S, O> & KeyedPart<R, S, O>;

@@ -2,15 +2,25 @@ import { describe, expect, test } from "bun:test";
 import { prepare } from "../compose";
 import { codec } from "../declare/nodes";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf } from "../domain/errors";
+import {
+	EsteiraError,
+	type EsteiraErrorDetails,
+	failureOf,
+} from "../domain/errors";
 import { manualClock } from "../exec/clock";
 import type { Sink } from "../exec/hooks";
 import type { PipeEvent, Snapshot, SnapshotData } from "../types";
-import {
-	createResume,
-	SnapshotMismatch,
-	type SnapshotMismatchReason,
-} from "./resume";
+import { createResume } from "./resume";
+
+type SnapshotMismatchReason =
+	EsteiraErrorDetails["snapshot-mismatch"]["reason"];
+
+/** The details of an EsteiraError "snapshot-mismatch"; fails the test for any other error. */
+function mismatchOf(error: unknown): EsteiraErrorDetails["snapshot-mismatch"] {
+	if (error instanceof EsteiraError && error.code === "snapshot-mismatch")
+		return error.details;
+	throw error;
+}
 
 const resume = createResume(prepare);
 
@@ -100,9 +110,9 @@ describe("validation", () => {
 		snapshot: unknown,
 	): Promise<SnapshotMismatchReason> => {
 		const error = await rejection(p.resume(snapshot as never));
-		expect(error).toBeInstanceOf(SnapshotMismatch);
+		expect(error).toBeInstanceOf(EsteiraError);
 		expect(failureOf(error)?.phase).toBe("snapshot");
-		return (error as SnapshotMismatch).reason;
+		return mismatchOf(error).reason;
 	};
 	const good = async () => {
 		const { p: q, fail } = counted();
@@ -110,7 +120,7 @@ describe("validation", () => {
 		return failedSnapshot<SnapshotData>(q.run(1, { onSnapshot: () => {} }));
 	};
 
-	test("resume rejects a non-object with SnapshotMismatch reason shape", async () => {
+	test("resume rejects a non-object with EsteiraError snapshot-mismatch reason shape", async () => {
 		expect(await reasonOf(null)).toBe("shape");
 		expect(await reasonOf("x")).toBe("shape");
 	});
@@ -126,9 +136,11 @@ describe("validation", () => {
 	test("resume rejects a snapshot of another pipe (reason pipe)", async () => {
 		const s = await good();
 		const error = await rejection(p.resume({ ...s, pipe: "other" } as never));
-		expect((error as SnapshotMismatch).reason).toBe("pipe");
-		expect((error as SnapshotMismatch).expected).toBe("p");
-		expect((error as SnapshotMismatch).actual).toBe("other");
+		expect(mismatchOf(error)).toEqual({
+			reason: "pipe",
+			expected: "p",
+			actual: "other",
+		});
 	});
 
 	test("resume rejects a snapshot of a changed pipe (reason version)", async () => {
@@ -140,8 +152,7 @@ describe("validation", () => {
 			{ d: (s) => s.c },
 		);
 		const error = await rejection(changed.resume(s as never));
-		expect(error).toBeInstanceOf(SnapshotMismatch);
-		expect((error as SnapshotMismatch).reason).toBe("version");
+		expect(mismatchOf(error).reason).toBe("version");
 		expect((error as Error).message).toContain("structure changed");
 	});
 
@@ -163,17 +174,19 @@ describe("validation", () => {
 		expect(promise).toBeInstanceOf(Promise);
 		promise.catch(() => {});
 		const q = pipe.sync<number, number>("q")({ a: (s) => s.input });
-		expect(() => q.resume(null as never)).toThrow(SnapshotMismatch);
+		expect(() => q.resume(null as never)).toThrow(EsteiraError);
 	});
 
-	test("SnapshotMismatch is an Error with a reason", () => {
-		const e = new SnapshotMismatch("version", "m", {
-			expected: "a",
-			actual: "b",
-		});
+	test('EsteiraError "snapshot-mismatch" is an Error with a reason', () => {
+		const e = new EsteiraError(
+			"snapshot-mismatch",
+			{ reason: "version", expected: "a", actual: "b" },
+			"m",
+		);
 		expect(e).toBeInstanceOf(Error);
-		expect(e.name).toBe("SnapshotMismatch");
-		const reason: SnapshotMismatchReason = e.reason;
+		expect(e.name).toBe("EsteiraError");
+		expect(e.message).toBe("m");
+		const reason: SnapshotMismatchReason = e.details.reason;
 		expect(reason).toBe("version");
 	});
 });

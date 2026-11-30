@@ -6,10 +6,10 @@
  * Layer: declare.
  */
 
+import type { DeclarationCode } from "../domain/errors";
 import type { Codec, Mode } from "../types";
-import type { DeclarationCode } from "./compile";
 
-/** Runtime key of the definition carried by every pipe object. */
+/** @internal Runtime key of the definition carried by every pipe object. */
 export const DEF = "~esteira";
 
 /** @internal Runtime definition of a pipe. */
@@ -48,7 +48,7 @@ const RUN_KEYS = [
 	"snapshot",
 ] as const;
 
-/** Keys each literal node accepts. A when accepts the keys of a run; the deprecated { when, then } only these two. */
+/** @internal Keys each literal node accepts. A when accepts the keys of a run; the deprecated { when, then } only these two. */
 export const NODE_KEYS: {
 	readonly [K in Exclude<NodeShape, "function" | "pipe">]: readonly string[];
 } = {
@@ -176,6 +176,9 @@ export function refOf(node: unknown): string | undefined {
 /**
  * Pairs the encode and decode of a step output, for { run, codec: codec(encode, decode) }: the type of
  * decode is inferred from encode. Snapshots store what encode returns; resume gives what decode returns.
+ * @throws TypeError when encode or decode is not a function.
+ * @example
+ * { createdAt: { run: () => new Date(), codec: codec((d) => d.toISOString(), (iso) => new Date(iso)) } }
  */
 export function codec<Out, Encoded>(
 	encode: (value: Out) => Encoded,

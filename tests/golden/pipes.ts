@@ -14,7 +14,8 @@ import {
 	pay,
 	payPix,
 } from "../../src/checkout.fixtures";
-import { codec, pipe, type Registry } from "../../src/index";
+import { codec, pipe } from "../../src/index";
+import type { Registry } from "../../src/spec";
 
 export interface Faults {
 	[step: string]: boolean;

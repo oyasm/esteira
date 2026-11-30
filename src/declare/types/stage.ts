@@ -10,7 +10,7 @@ import type { AllowedMode, Codec, Ctx, pipeTypes, Ret } from "./core";
 
 // ---------- node shapes (object literals) ----------
 
-/** @internal A pipe accepted directly as a node: its entry accepts the whole state, its parent too. */
+/** A pipe accepted directly as a node: its entry accepts the whole state, its parent too. */
 export type PipeSlot<S, M extends Mode> = {
 	readonly [pipeTypes]: {
 		in: (entry: S) => void;
@@ -18,7 +18,7 @@ export type PipeSlot<S, M extends Mode> = {
 		mode: AllowedMode<M>;
 	};
 };
-/** @internal A pipe mounted with { pipe, from }: from gives the entry, the parent must accept the state. */
+/** A pipe mounted with { pipe, from }: from gives the entry, the parent must accept the state. */
 export type PipeAny<S, M extends Mode> = {
 	readonly [pipeTypes]: {
 		in: (entry: never) => void;
@@ -27,74 +27,106 @@ export type PipeAny<S, M extends Mode> = {
 	};
 };
 
-/** @internal */
+/** A step function: receives the state so far and the context, returns the step output. */
 export type Fn<S, M extends Mode> = (state: S, ctx: Ctx<S>) => Ret<M>;
-/** @internal */
+/** { pipe, from }: a nested pipe whose entry is computed from the state. */
 export type Mount<S, M extends Mode> = {
+	/** The nested pipe to run at this node; its steps get paths below this one ("node/step"). */
 	pipe: PipeAny<S, M>;
+	/** Computes the entry of the nested pipe from the state; without it the whole state is the entry. */
 	from?: (state: S, ctx: Ctx<S>) => unknown;
 };
-/** @internal */
+/** What a node runs: a function, a pipe given directly, or a mounted pipe { pipe, from }. */
 export type Target<S, M extends Mode> = Fn<S, M> | PipeSlot<S, M> | Mount<S, M>;
-/** @internal */
+/** The retry policy of a node. */
 export type Retry<M extends Mode> = {
+	/** Extra attempts after the first failure: the total is times + 1. */
 	times: number;
+	/** Wait between attempts, in ms or `(attempt) => ms` (async only; a sync pipe rejects it). */
 	delay?: M extends "sync" ? never : number | ((attempt: number) => number);
+	/** Retries only the errors for which it returns true; the others fail at once. */
 	when?: (error: unknown) => boolean;
 };
 /**
- * @internal { run, ...policy }. encode/decode written inline need annotated parameters, or codec(...).
- * `when?: never` keeps a when whose predicate does not type-check from passing as a plain run. Run and When are
- * written flat on purpose: an intersection or a shared generic base costs instantiations in every stage.
+ * { run, ...policy }: a step with a policy. encode/decode written inline need annotated parameters, or
+ * codec(...). `when?: never` keeps a when whose predicate does not type-check from passing as a plain run.
+ * Run and When are written flat on purpose: an intersection or a shared generic base costs instantiations
+ * in every stage.
  */
 export type Run<S, M extends Mode> = {
-	/** The function or the mounted pipe ({ pipe, from } or a pipe directly) this node runs. */
+	/** The function or the pipe (given directly or as { pipe, from }) this node runs. */
 	run: Target<S, M>;
+	/** Not allowed here: { when, run } is a conditional node. */
 	when?: never;
-	/** Attempts after the first failure; `delay` is ms or `(attempt) => ms` (async only); `when(error)` filters. */
+	/**
+	 * Retries after a failure: `times` extra attempts (the total is times + 1), `delay` in ms or
+	 * `(attempt) => ms` between them (async only), and `when(error)` to retry only some errors.
+	 * @example { run: charge, retry: { times: 2, delay: (n) => n * 100, when: (e) => e instanceof NetworkError } }
+	 */
 	retry?: Retry<M>;
-	/** Ms before the attempt fails with a timeout (async only). */
+	/**
+	 * Ms an attempt may take (async only). When it runs out, ctx.signal is aborted and the attempt fails with
+	 * EsteiraError "timeout"; a retry may follow. A sync pipe rejects it at declaration ("sync-timeout").
+	 */
 	timeout?: M extends "sync" ? never : number;
-	/** The form of the output stored in snapshots (annotate its parameter, or use codec). */
+	/**
+	 * The form of the output stored in snapshots (plain data). Annotate its parameter, or use `codec`.
+	 * Needs `decode` to resume.
+	 */
 	encode?: (value: never) => unknown;
-	/** Gives the output back from its encoded form on resume. */
+	/** Gives the output back from its encoded form when a run resumes from a snapshot. Pairs with `encode`. */
 	decode?: (data: never) => unknown;
-	/** encode and decode paired by codec(encode, decode). */
+	/** `encode` and `decode` paired and typed by codec(encode, decode); use it instead of the two keys. */
 	// biome-ignore lint/suspicious/noExplicitAny: checked against the output of run in CheckNode
 	codec?: Codec<any, any>;
-	/** false keeps the output out of snapshots: the node runs again on resume. */
+	/** false keeps the output out of snapshots: the node runs again when the run resumes. */
 	snapshot?: false;
-	/** false keeps the node's values out of events; a function redacts them. */
+	/**
+	 * false keeps the node's input and output out of events even when the run captures; a function
+	 * `(value, { path, side }) => redacted` redacts them.
+	 */
 	capture?: false | Redact;
 };
 /**
- * @internal { when, run, ...policy }: a { run, ...policy } that runs only when `when` returns true; skipped,
- * the step adds undefined. The policy applies to run, as in { run, ...policy }. Not a thenable, unlike the
+ * { when, run, ...policy }: a { run, ...policy } that runs only when `when` returns true; skipped, the
+ * step adds undefined. The policy applies to run, as in { run, ...policy }. Not a thenable, unlike the
  * deprecated { when, then }.
  */
 export type When<S, M extends Mode> = {
-	/** Runs `run` when it returns true; otherwise the step is skipped and its output is undefined. */
+	/** Runs `run` when it returns true; otherwise the step ends "skipped" and its output is undefined. */
 	when: (state: S, ctx: Ctx<S>) => boolean;
-	/** The function or the mounted pipe run when `when` returns true; the policy keys apply to it. */
+	/** The function or the pipe run when `when` returns true; the policy keys apply to it. */
 	run: Target<S, M>;
-	/** Attempts after the first failure; `delay` is ms or `(attempt) => ms` (async only); `when(error)` filters. */
+	/**
+	 * Retries after a failure: `times` extra attempts (the total is times + 1), `delay` in ms or
+	 * `(attempt) => ms` between them (async only), and `when(error)` to retry only some errors.
+	 * @example { run: charge, retry: { times: 2, delay: (n) => n * 100, when: (e) => e instanceof NetworkError } }
+	 */
 	retry?: Retry<M>;
-	/** Ms before the attempt fails with a timeout (async only). */
+	/**
+	 * Ms an attempt may take (async only). When it runs out, ctx.signal is aborted and the attempt fails with
+	 * EsteiraError "timeout"; a retry may follow. A sync pipe rejects it at declaration ("sync-timeout").
+	 */
 	timeout?: M extends "sync" ? never : number;
-	/** The form of the output stored in snapshots (annotate its parameter, or use codec). */
+	/**
+	 * The form of the output stored in snapshots (plain data). Annotate its parameter, or use `codec`.
+	 * Needs `decode` to resume.
+	 */
 	encode?: (value: never) => unknown;
-	/** Gives the output back from its encoded form on resume. */
+	/** Gives the output back from its encoded form when a run resumes from a snapshot. Pairs with `encode`. */
 	decode?: (data: never) => unknown;
-	/** encode and decode paired by codec(encode, decode). */
+	/** `encode` and `decode` paired and typed by codec(encode, decode); use it instead of the two keys. */
 	// biome-ignore lint/suspicious/noExplicitAny: checked against the output of run in CheckNode
 	codec?: Codec<any, any>;
-	/** false keeps the output out of snapshots: the node runs again on resume. */
+	/** false keeps the output out of snapshots: the node runs again when the run resumes. */
 	snapshot?: false;
-	/** false keeps the node's values out of events; a function redacts them. */
+	/**
+	 * false keeps the node's input and output out of events even when the run captures; a function
+	 * `(value, { path, side }) => redacted` redacts them.
+	 */
 	capture?: false | Redact;
 };
 /**
- * @internal
  * @deprecated `{ when, then }` is a thenable: `await` and `Promise.resolve` call its `then`. Use
  * `{ when, run, ...policy }`.
  */
@@ -102,24 +134,31 @@ export type WhenThen<S, M extends Mode> = {
 	/** Runs `then` when it returns true; otherwise the step is skipped and its output is undefined. */
 	when: (state: S, ctx: Ctx<S>) => boolean;
 	/**
+	 * What runs when `when` returns true.
 	 * @deprecated A node with a `then` key is a thenable (`await` calls it). Use `{ when, run, ...policy }`:
 	 * `{ when, then: fn }` is `{ when, run: fn }` and `{ when, then: { run, retry } }` is `{ when, run, retry }`.
 	 */
 	then: Target<S, M> | Run<S, M>;
 };
-/** @internal */
+/** { strategy, cases, otherwise? }: runs one of several nodes, chosen by a key computed from the state. */
 export type Strategy<S, M extends Mode> = {
+	/**
+	 * Returns the key of the case to run. A key with no case runs `otherwise`, or fails with
+	 * EsteiraError "unmatched-case" when there is none.
+	 */
 	strategy: (state: S, ctx: Ctx<S>) => string;
+	/** The nodes to choose from, by key; the chosen one runs at path "strategy:key". The others end "skipped". */
 	cases: { readonly [k: string]: Case<S, M> };
+	/** Runs when the key has no case (path "strategy:otherwise"). */
 	otherwise?: Case<S, M>;
 };
-/** @internal */
+/** What a case of a strategy may be: a target, { run, ...policy } or a conditional node. */
 export type Case<S, M extends Mode> =
 	| Target<S, M>
 	| Run<S, M>
 	| When<S, M>
 	| WhenThen<S, M>;
-/** @internal Anything that can be the value of a step key in a pipe whose state is S. */
+/** Anything that can be the value of a step key in a pipe whose state is S. */
 export type NodeV<S, M extends Mode> =
 	| Target<S, M>
 	| Run<S, M>
@@ -128,7 +167,7 @@ export type NodeV<S, M extends Mode> =
 	| Strategy<S, M>;
 
 type Forbidden = "/" | ":" | "+" | "(" | ")";
-/** @internal Keys already in the state (including "input"), "parallel" and malformed keys must be never. */
+/** Keys already in the state (including "input"), "parallel" and malformed keys must be never. */
 export type Guard<S> = {
 	readonly [K in keyof S as string extends K ? never : K]?: never;
 } & {
@@ -138,13 +177,17 @@ export type Guard<S> = {
 	readonly ""?: never;
 	readonly parallel?: never;
 };
-/** @internal */
 export type Keyed<S, M extends Mode> = {
 	readonly [k: string]: NodeV<S, M>;
 } & Guard<S>;
-/** @internal */
+/** { parallel: { ...branches }, concurrency? }: steps that run at the same time and all add to the state. */
 export type ParallelStage<S, M extends Mode> = {
+	/**
+	 * The branches, by step name; each sees the state before the group. The first branch to fail fails the
+	 * group and aborts the others. In a sync pipe the branches run one after the other.
+	 */
 	parallel: { readonly [k: string]: NodeV<S, M> } & Guard<S>;
+	/** How many branches may run at once (async only); all of them by default. */
 	concurrency?: M extends "sync" ? never : number;
 };
 /** A stage: a record with exactly one key (a named step), or { parallel: { ...branches }, concurrency? }. */
@@ -152,7 +195,7 @@ export type Stage<S, M extends Mode> = Keyed<S, M> | ParallelStage<S, M>;
 
 // ---------- outputs ----------
 
-/** @internal The value a node adds to the state under its key. */
+/** The value a node adds to the state under its key. */
 export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 	? O
 	: V extends (...a: never[]) => infer R
@@ -172,7 +215,7 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 /** undefined for a { when, run } node, which adds undefined when it is skipped. */
 type Skipped<V> = V extends { when: unknown } ? undefined : never;
 
-/** @internal The form of a step output in a snapshot. */
+/** The form of a step output in a snapshot. */
 export type EncOf<V> = V extends { encode: (v: never) => infer W }
 	? W | Skipped<V>
 	: V extends { codec: Codec<unknown, infer W> }

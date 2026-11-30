@@ -5,7 +5,8 @@ import {
 	type Tracer,
 	trace,
 } from "@opentelemetry/api";
-import type { Description, Observer, PipeEvent } from "esteira";
+import type { Observer, PipeEvent } from "esteira";
+import type { Description } from "esteira/observe";
 
 /** The instrumentation scope of the default tracer. */
 export const ESTEIRA_TRACER_NAME = "esteira-otel";
@@ -26,9 +27,16 @@ function collectKinds(node: Description, into: Map<string, string>): void {
 	for (const child of node.children) collectKinds(child, into);
 }
 
-/** The name of an error and nothing else: never a message, a stack or a value. */
+/**
+ * The name of an error and nothing else: never a message, a stack or a value. A failure of the library
+ * (EsteiraError) also gives its code, "EsteiraError:timeout", since its name alone says nothing.
+ */
 function errorName(error: unknown): string {
-	return error instanceof Error ? error.name : typeof error;
+	if (!(error instanceof Error)) return typeof error;
+	const code = (error as { code?: unknown }).code;
+	return error.name === "EsteiraError" && typeof code === "string"
+		? `${error.name}:${code}`
+		: error.name;
 }
 
 /** The last segment of a path and the path of its parent ("" for a root level node). */

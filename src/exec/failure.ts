@@ -4,10 +4,10 @@
  */
 
 import {
+	EsteiraError,
 	type FailurePhase,
 	failureOf,
 	markFailure,
-	StepTimeout,
 } from "../domain/errors";
 import type { CompiledNode } from "../domain/node";
 import { isClosed, type Scope } from "./scope";
@@ -19,7 +19,11 @@ export function statusOf(
 	node: CompiledNode,
 	signal: AbortSignal,
 ): "error" | "aborted" | "timeout" {
-	if (error instanceof StepTimeout && error.path === node.path)
+	if (
+		error instanceof EsteiraError &&
+		error.code === "timeout" &&
+		error.details.path === node.path
+	)
 		return "timeout";
 	return signal.aborted ? "aborted" : "error";
 }

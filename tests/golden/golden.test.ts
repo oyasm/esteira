@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { type NodeStatus, type PipeEvent, pipe } from "../../src/index";
+import { type PipeEvent, pipe } from "../../src/index";
+import type { NodeStatus } from "../../src/types";
 import {
 	ledger,
 	makeCheckout,

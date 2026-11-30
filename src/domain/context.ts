@@ -14,18 +14,29 @@ export type NodeStatus =
 	| "skipped"
 	| "restored";
 
+/** A node that finished in a run, in the order they finished. */
 export interface TrailEntry {
+	/** Full path of the node. */
 	path: string;
+	/** How it ended. */
 	status: NodeStatus;
+	/** Ms it took. */
 	duration: number;
+	/** Attempts it took (1 without retry). */
 	attempts: number;
+	/** Strategy: the case it chose. */
 	choice?: string;
 }
 
+/** What every function of a node receives as its second argument. */
 export interface Context<Parent> {
+	/** Aborted when the run is aborted, the attempt times out, or a parallel sibling fails. */
 	signal: AbortSignal;
+	/** Attempt number, from 1. */
 	attempt: number;
+	/** Full path of the node. */
 	path: string;
+	/** Id of the run. */
 	runId: string;
 	/** Name of the innermost pipe running the node. */
 	pipe: string;

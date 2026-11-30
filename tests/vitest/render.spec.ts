@@ -1,4 +1,4 @@
-import { monitor, renderTree } from "esteira";
+import { monitor, renderTree } from "esteira/observe";
 import { manualClock } from "esteira/testing";
 import { describe, expect, test } from "vitest";
 import { CardDeclined, makeCheckout, services } from "./checkout";

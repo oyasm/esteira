@@ -19,7 +19,7 @@ import type { OutOf, Stage } from "./stage";
 
 // biome-ignore lint/suspicious/noExplicitAny: rule A1, the provisional state of a stage not yet inferred
 type Loose = any;
-/** @internal Keys and outputs a stage adds to the state; `any` while the stage is still its constraint (A1). */
+/** Keys and outputs a stage adds to the state; `any` while the stage is still its constraint (A1). */
 export type Added<R> = R extends { parallel: infer B }
 	? string extends keyof B
 		? Loose
@@ -30,8 +30,11 @@ export type Added<R> = R extends { parallel: infer B }
 
 // ---------- declarator ----------
 
-/** @internal The state of the first stage. */
-export type S0<E, P> = { input: E } & WithParent<P>;
+/** The state of the first stage. */
+export type S0<E, P> = {
+	/** The entry the run was given. */
+	input: E;
+} & WithParent<P>;
 
 /** The call that receives the stages of a pipe: from 1 to 12; above that, nest pipes. */
 export interface Declarator<E, O, P, M extends Mode> {
@@ -833,12 +836,33 @@ export interface Declarator<E, O, P, M extends Mode> {
 	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12], M>;
 }
 
+/** The type of `pipe`: declares async pipes, sync pipes (pipe.sync) and pipes from JSON (pipe.fromJSON). */
 export interface PipeFactory {
-	/** Declares an async pipe: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). */
+	/**
+	 * Declares an async pipe: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12).
+	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name").
+	 */
 	<E, O = unknown, P = unknown>(name: string): Declarator<E, O, P, "async">;
-	/** Declares a sync pipe: run returns the output directly; no timeout, retry delay nor concurrency. */
+	/**
+	 * Declares a sync pipe: run returns the output directly; no timeout, retry delay nor concurrency.
+	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name").
+	 * @example
+	 * const price = pipe.sync<{ base: number }>("price")({ tax: (s) => s.input.base * 0.1 }, { total: (s) => s.input.base + s.tax });
+	 * price.run({ base: 100 }); // 110
+	 */
 	sync<E, O = unknown, P = unknown>(name: string): Declarator<E, O, P, "sync">;
-	/** Builds a pipe from a JSON spec and a registry of functions (0.3). It has no static types. */
+	/**
+	 * Builds a pipe from a JSON spec and a registry (0.3): "use", "pipe" and codec names are looked up in the
+	 * registry; "from", "when" and "strategy" are paths into the state ("$orders.method"). The pipe has no
+	 * static types; its mode comes from spec.mode ("async" by default).
+	 * @throws EsteiraError "invalid-spec" with every issue in details.issues (see validateSpec in esteira/spec).
+	 * @example
+	 * const p = pipe.fromJSON(
+	 *   { name: "greet", stages: [{ user: { use: "findUser", from: "$input.id" } }, { hello: { use: "greet" } }] },
+	 *   { functions: { findUser, greet: (s) => `hi ${s.user.name}` } },
+	 * );
+	 * await p.run({ id: 1 });
+	 */
 	fromJSON(
 		spec: PipeSpec & { readonly mode: "sync" },
 		registry: Registry,

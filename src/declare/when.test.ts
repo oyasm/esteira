@@ -121,7 +121,7 @@ describe("{ when, run, ...policy }", () => {
 			try {
 				loose("p")({ w: node });
 			} catch (error) {
-				return (error as { code?: string }).code;
+				return (error as { details?: { code?: string } }).details?.code;
 			}
 			return "ok";
 		};

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { makeCheckout, order, pay } from "../checkout.fixtures";
+import { EsteiraError } from "../domain/errors";
 import type {
 	CompiledNode,
 	FnStep,
@@ -9,15 +10,15 @@ import type {
 	TargetStep,
 	WhenNode,
 } from "../domain/node";
-import { compileNode, DeclarationError, validateName } from "./compile";
+import { compileNode, declarationError, validateName } from "./compile";
 import { compiledOf, pipe } from "./pipe";
 
 const code = (fn: () => unknown) => {
 	try {
 		fn();
 	} catch (error) {
-		if (error instanceof DeclarationError)
-			return { code: error.code, path: error.path };
+		if (error instanceof EsteiraError && error.code === "declaration")
+			return { code: error.details.code, path: error.details.path };
 		throw error;
 	}
 	throw new Error("did not throw");
@@ -292,17 +293,20 @@ describe("tree", () => {
 		).toEqual({ code: "invalid-node", path: "a" });
 	});
 
-	test("DeclarationError has name, code, pipe and path, and is instanceof Error", () => {
-		const error = new DeclarationError(
-			"duplicate-name",
-			"the step name is used",
-			{ pipe: "p", path: "a" },
-		);
+	test('EsteiraError "declaration" has name, code, pipe and path, and is instanceof Error', () => {
+		const error = declarationError("duplicate-name", "the step name is used", {
+			pipe: "p",
+			path: "a",
+		});
 		expect(error).toBeInstanceOf(Error);
-		expect(error.name).toBe("DeclarationError");
-		expect(error.code).toBe("duplicate-name");
-		expect(error.pipe).toBe("p");
-		expect(error.path).toBe("a");
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error.name).toBe("EsteiraError");
+		expect(error.code).toBe("declaration");
+		expect(error.details).toEqual({
+			code: "duplicate-name",
+			pipe: "p",
+			path: "a",
+		});
 		expect(error.message).toBe(
 			'esteira: the step name is used (pipe "p" at "a")',
 		);

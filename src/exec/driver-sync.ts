@@ -1,10 +1,10 @@
 /**
  * The sync mode: the same walk without promises. Retry is immediate, branches run in declaration order,
  * the signal is checked between nodes, and anything async that reaches it (a thenable from user code or
- * from the checkpoint, a timeout, an async node) throws SyncViolation. Layer: exec.
+ * from the checkpoint, a timeout, an async node) throws EsteiraError "sync-violation". Layer: exec.
  */
 
-import { SyncViolation } from "../domain/errors";
+import { EsteiraError } from "../domain/errors";
 import type { CompiledPipe } from "../domain/node";
 import { saveCheckpoint } from "./checkpoint";
 import type { Driver } from "./driver";
@@ -22,19 +22,25 @@ const syncDriver: Driver = {
 		if (node.mode !== "sync")
 			throw fail(
 				f,
-				new SyncViolation(node.path, "async-node"),
+				new EsteiraError("sync-violation", {
+					path: node.path,
+					reason: "async-node",
+				}),
 				node,
 				attempt,
 				"step",
 				scope,
 			);
 	},
-	/** Throws SyncViolation "promise" for a thenable, after silencing its rejection. */
+	/** Throws EsteiraError "sync-violation" "promise" for a thenable, after silencing its rejection. */
 	admitThenable(f, value, node, attempt, phase, scope) {
 		value.then(undefined, noop);
 		throw fail(
 			f,
-			new SyncViolation(node.path, "promise"),
+			new EsteiraError("sync-violation", {
+				path: node.path,
+				reason: "promise",
+			}),
 			node,
 			attempt,
 			phase,
@@ -46,7 +52,10 @@ const syncDriver: Driver = {
 	checkpoint: (f, checkpoint, node, out, attempts, scope) =>
 		saveCheckpoint(f, checkpoint, node, out, attempts, scope, (snapshot) => {
 			snapshot.then(undefined, noop);
-			throw new SyncViolation(node.path, "promise");
+			throw new EsteiraError("sync-violation", {
+				path: node.path,
+				reason: "promise",
+			});
 		}),
 };
 

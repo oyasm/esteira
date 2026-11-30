@@ -25,12 +25,13 @@ Esteira is private: depend on it by local path.
 
 - Zero runtime dependencies, ESM only.
 - Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
-- Two entry points: `esteira` and `esteira/testing`.
+- Four entry points: `esteira` (`pipe`, `codec`, `failureOf`, `EsteiraError`), `esteira/observe` (`monitor`, `renderTree`, `toMermaid`), `esteira/spec` (`validateSpec`) and `esteira/testing`.
 
 ## Quick start
 
 ```ts
-import { monitor, pipe, renderTree } from "esteira";
+import { pipe } from "esteira";
+import { monitor, renderTree } from "esteira/observe";
 
 const enrich = pipe<User, Profile, { user: User }>("enrich")(
 	// 3rd generic: state required from the parent
@@ -104,7 +105,7 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
 
 - **A step is a record key.** `{ user: fn }` declares the step `user`; its output is `s.user` for every later step.
 - **The state `s`** is `{ input }` plus one key per step already completed, fully typed. Reading a step that has not run yet is a type error. `input` is reserved.
-- **A stage** is one argument of the declaration: a record with **exactly one key** (a named step), or a parallel stage `{ parallel: { ... }, concurrency? }`. A record with two keys, a repeated key or a malformed node is a type error and throws `DeclarationError` where the pipe is declared.
+- **A stage** is one argument of the declaration: a record with **exactly one key** (a named step), or a parallel stage `{ parallel: { ... }, concurrency? }`. A record with two keys, a repeated key or a malformed node is a type error and throws `EsteiraError` with code `"declaration"` where the pipe is declared.
 - **The output** of a pipe is the output of its last stage (for a parallel stage, the record of its branches), checked against `Output`.
 - **Paths** name every node, at every level, and do not change when you insert a step:
   - a top-level step: `user`; the root is `""`;
@@ -144,7 +145,7 @@ Each branch is a named step and enters the state; branches receive the state fro
 { payment: { strategy: (s) => s.orders.method, cases: { pix: payPix, card: payCard } } }
 ```
 
-The selector returns a key; `cases` must cover the whole union of its type. When the type is an open `string`, `otherwise` is required. A key with no case and no `otherwise` throws `UnmatchedCase`. Each case accepts anything a step accepts, including a pipe. The chosen case appears in the `node:choice` event and in the monitor; the other cases end `skipped`. `describe()` lists every case.
+The selector returns a key; `cases` must cover the whole union of its type. When the type is an open `string`, `otherwise` is required. A key with no case and no `otherwise` throws `EsteiraError` with code `"unmatched-case"`. Each case accepts anything a step accepts, including a pipe. The chosen case appears in the `node:choice` event and in the monitor; the other cases end `skipped`. `describe()` lists every case.
 
 ### When
 
@@ -170,11 +171,31 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
 ## Errors, retry, timeout, cancellation
 
 - **Errors rise unwrapped:** the run rejects with the original error of the failing step, so `instanceof` keeps working.
+- **Failures of the library are one class, `EsteiraError`,** discriminated by `code`; checking the code narrows `details`:
+
+  | `code`                | When                                                     | `details`                                                   |
+  | --------------------- | -------------------------------------------------------- | ----------------------------------------------------------- |
+  | `"timeout"`           | a step ran out of time                                   | `path`, `timeout`                                           |
+  | `"unmatched-case"`    | a strategy got a key with no case and has no `otherwise` | `path`, `key`                                               |
+  | `"sync-violation"`    | something async reached a sync pipe                      | `path`, `reason` (`"promise"`, `"timeout"`, `"async-node"`) |
+  | `"declaration"`       | a declaration cannot run (thrown where it is declared)   | `code`, `pipe`, `path`                                      |
+  | `"invalid-spec"`      | `pipe.fromJSON` got a spec it cannot load                | `issues`, `pipe`                                            |
+  | `"snapshot-mismatch"` | `resume` got a snapshot this pipe cannot resume          | `reason`, `expected?`, `actual?`, `path?`                   |
+
+  ```ts
+  import { EsteiraError } from "esteira";
+
+  try {
+  	await checkout.run(input);
+  } catch (e) {
+  	if (e instanceof EsteiraError && e.code === "timeout") console.log(e.details.path, e.details.timeout);
+  }
+  ```
 - **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` (0.2) or `abort`.
 - **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
-- **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `StepTimeout` (the node ends `timeout`).
+- **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`).
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
-- **Clock:** every `now`, retry delay and timeout goes through `options.clock` (`systemClock` by default), so tests can use a manual clock.
+- **Clock:** every `now`, retry delay and timeout goes through `options.clock` (the system clock by default; any object with `now()` and `sleep(ms, signal?)`), so tests can use a manual clock.
 
 ## Concurrency is I/O concurrency
 
@@ -191,9 +212,9 @@ const totals = pipe.sync<Cart, Totals>("totals")(
 const result = totals.run(cart); // Totals, not a Promise
 ```
 
-Same declaration, same `describe()`, same events and monitor; `run` returns the output directly. A step that returns a `Promise` is a type error (and a `SyncViolation` at run time). A sync pipe can be mounted in an async one, not the other way round. What sync mode does **not** have:
+Same declaration, same `describe()`, same events and monitor; `run` returns the output directly. A step that returns a `Promise` is a type error (and an `EsteiraError` `"sync-violation"` at run time). A sync pipe can be mounted in an async one, not the other way round. What sync mode does **not** have:
 
-- `timeout` (type error and `DeclarationError`);
+- `timeout` (type error and `EsteiraError` `"declaration"`);
 - waiting between attempts: retries are immediate and `delay` is not accepted;
 - real parallelism: the branches of a parallel stage run in declaration order, and `concurrency` is not accepted;
 - cancellation in the middle of a step: the `signal` is checked only between nodes;
@@ -225,7 +246,7 @@ Then `node:start` carries `input` (a shallow copy of the state the node received
 
 ### `monitor()`
 
-`monitor()` is an observer that keeps the state of the last runs in memory:
+`monitor()` (from `esteira/observe`) is an observer that keeps the state of the last runs in memory:
 
 ```ts
 const live = monitor({ limit: 100 }); // keeps the last 100 runs (default)
@@ -242,7 +263,7 @@ When the limit is reached, the oldest finished run is evicted first. Captured va
 
 ### `renderTree` and `toMermaid`
 
-`renderTree(pipe.describe(), run?)` returns the tree as text (see the quick start); with a `RunView` from the monitor it shows status, chosen case, attempts and duration of each node. Without a run:
+`renderTree` and `toMermaid` come from `esteira/observe`. `renderTree(pipe.describe(), run?)` returns the tree as text (see the quick start); with a `RunView` from the monitor it shows status, chosen case, attempts and duration of each node. Without a run:
 
 ```
 checkout
@@ -310,7 +331,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot.
-- **`SnapshotMismatch`:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec and each `snapshot: false`. `resume` throws `SnapshotMismatch` when the snapshot does not fit the pipe: its `reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed) or `"path"` (an unknown path). Changing the body of a function without changing the structure is **not** detected.
+- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec and each `snapshot: false`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed) or `"path"` (an unknown path). Changing the body of a function without changing the structure is **not** detected.
 - Storing snapshots (file, database) is up to you.
 
 ## JSON definitions (0.3)
@@ -353,7 +374,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 
 - The registry is `{ functions?, pipes?, codecs?, retryWhen? }`, each a record by name. A `use` node without `from` gets `(state, ctx)`; with `from` (a path or a template with `$paths` and `{ "$literal": x }`) it gets the resolved value.
 - A `when` node is `{ "when": "$path", "run": node }`; the policy goes on the inner node. The deprecated `"then"` is still read, and `toJSON()` writes it back as `"then"` for a spec read that way (so it round-trips); every other `when` is written with `"run"`.
-- The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `InvalidSpec`, whose `issues` lists every problem found.
+- The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `EsteiraError` with code `"invalid-spec"`, whose `details.issues` lists every problem found. To list the issues without building the pipe, use `validateSpec(spec, registry)` from `esteira/spec`, which returns them (`[]` when the spec is valid).
 - `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node, `{ "opaque": "step", "path": "a", "reason": "function" }`, which `fromJSON` rejects.
 - A pipe built from JSON has **no static types**: its state, entry and output are `unknown`. It has no 12-stage limit.
 - Pass the parsed object, not the JSON text.
@@ -429,7 +450,20 @@ raw.resolve(value);
 
 **`recordEvents()`** is an observer that keeps every event: `rec.events`, `rec.of("node:end")` (narrowed by type), `rec.clear()`.
 
-## Types
+## API
+
+Each entry exports only what a user needs to name; everything else is an option or a method of what it exports. The hover of every export, of every `RunOptions` option and of every key of a node (`retry`, `timeout`, `capture`, `codec`, `when`, `strategy`, `parallel`, ...) documents it.
+
+| Entry             | Values                                                                                                                                           | Types                                                                                                                                               |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `runFrom`, `resume`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `Context`, `PipeEvent`, `Observer`, `FailureInfo`, `EsteiraErrorCode` |
+| `esteira/observe` | `monitor`, `renderTree`, `toMermaid`                                                                                                             | `RunView`, `MonitorNode`, `Description`                                                                                                             |
+| `esteira/spec`    | `validateSpec`                                                                                                                                   | `PipeSpec`, `Registry`, `SpecIssue`                                                                                                                 |
+| `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                              | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                          |
+
+Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`.
+
+### Types
 
 - `StateOf<P>`: the full state after the last stage.
 - `StateAt<P, "payment">`: the state a top-level step receives.

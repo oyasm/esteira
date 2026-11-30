@@ -26,7 +26,7 @@ await checkout.run(input, { observers: [otelObserver()] });
 | `esteira.attempt`                   | node spans                | last attempt (0 for restored nodes)                                                                            |
 | `esteira.outcome`                   | every span                | `ok`, `error`, `timeout`, `aborted`, `skipped` or `restored` for nodes; `ok`, `error` or `aborted` for the run |
 | `esteira.choice`                    | strategy and `when` spans | chosen case                                                                                                    |
-| `esteira.error.name`                | failed spans              | the error's name                                                                                               |
+| `esteira.error.name`                | failed spans              | the error's name (`EsteiraError:<code>` for a failure of the library)                                          |
 | `esteira.run_id`, `esteira.resumed` | run span                  | run id, resumed or not                                                                                         |
 
 Failures (`error`, `timeout`) set the span status to `ERROR` with the error name as message; success leaves the status unset.

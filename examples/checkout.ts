@@ -7,14 +7,8 @@
  * --plain prints only the final tree of each scenario (also the default when stdout is not a terminal);
  * --fast removes the artificial delays of the steps.
  */
-import {
-	failureOf,
-	monitor,
-	pipe,
-	renderTree,
-	type Snapshot,
-	toMermaid,
-} from "../src/index";
+import { failureOf, pipe, type Snapshot } from "../src/index";
+import { monitor, renderTree, toMermaid } from "../src/observe";
 
 // ---------- arguments ----------
 

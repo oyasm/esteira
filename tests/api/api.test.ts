@@ -3,17 +3,16 @@ import { ENTRIES, loadSurface } from "./surface";
 
 const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
 
-/** Section 2b budget per entry: root values and types the user must name. */
+/**
+ * Section 2b budget per entry: values and the types the user must name. A new export needs a line in its
+ * commit saying why it cannot be an option of an export that already exists.
+ */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },
-	"esteira/testing": { values: 6, types: Number.POSITIVE_INFINITY },
+	"esteira/observe": { values: 3, types: 3 },
+	"esteira/spec": { values: 1, types: 3 },
+	"esteira/testing": { values: 4, types: 7 },
 };
-
-/**
- * Off until agent G2 shrinks the root surface to the budget; then it is switched on and the
- * test fails whenever an entry exceeds BUDGET.
- */
-const BUDGET_ENFORCED = false;
 
 function render(): string {
 	const { exports } = loadSurface();
@@ -33,8 +32,9 @@ test("public API matches api.snapshot.txt (UPDATE_API=1 rewrites it)", async () 
 	expect(actual).toBe(await Bun.file(SNAPSHOT).text());
 });
 
-test.skipIf(!BUDGET_ENFORCED)("each entry stays within its budget", () => {
+test("each entry stays within its budget", () => {
 	const { exports } = loadSurface();
+	expect(Object.keys(BUDGET).sort()).toEqual(Object.keys(ENTRIES).sort());
 	for (const [entry, budget] of Object.entries(BUDGET)) {
 		const mine = exports.filter((e) => e.entry === entry);
 		expect(mine.filter((e) => e.kind === "value").length).toBeLessThanOrEqual(

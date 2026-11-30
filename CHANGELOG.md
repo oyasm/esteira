@@ -2,6 +2,28 @@
 
 ## Unreleased (0.4)
 
+- **BREAKING:** the errors of the library are one class, `EsteiraError`, discriminated by `code` with `details` typed
+  by code. It replaces `StepTimeout` (`"timeout"`: `path`, `timeout`), `UnmatchedCase` (`"unmatched-case"`: `path`,
+  `key`), `SyncViolation` (`"sync-violation"`: `path`, `reason`; no longer a `TypeError`), `DeclarationError`
+  (`"declaration"`: `code`, `pipe`, `path`), `InvalidSpec` (`"invalid-spec"`: `issues`, `pipe`) and
+  `SnapshotMismatch` (`"snapshot-mismatch"`: `reason`, `expected?`, `actual?`, `path?`). Messages are unchanged;
+  `name` is `"EsteiraError"`. `e instanceof EsteiraError && e.code === "timeout"` narrows `e.details`. Migrate
+  `e instanceof StepTimeout` to that check and `e.path` to `e.details.path` (likewise for the others). Errors thrown
+  by steps still rise unwrapped. `esteira-otel` reports a library failure as `EsteiraError:<code>`.
+- **BREAKING:** `monitor`, `renderTree` and `toMermaid` moved to `esteira/observe` (with the types `RunView`,
+  `MonitorNode` and `Description`).
+- **BREAKING:** `systemClock` is no longer exported (it is the default clock; `RunOptions.clock` still accepts any
+  object with `now()` and `sleep(ms, signal?)`). The JSON spec types other than `PipeSpec`, `Registry` and
+  `SpecIssue` left the public API, as did `AnyPipe`, `UntypedPipe`, `Clock`, `Codec`, `Mode`, `NodeKind`,
+  `NodeStatus`, `TrailEntry`, `Redact`, `RetryOptions`, `StepOptions`, `SnapshotData`, `Replacement`,
+  `SyncValue`, `FailurePhase`, `DeclarationCode`, `SnapshotMismatchReason`, `Monitor`, `MonitorOptions`,
+  `RunStatus` and `RunSummary`: they stay reachable from the exported types (`FailureInfo["phase"]`,
+  `RunOptions<P>["clock"]`, `ReturnType<typeof monitor>`, ...).
+- New entry `esteira/spec`: `validateSpec(spec, registry)` lists every issue of a spec without building it, with the
+  types `PipeSpec`, `Registry` and `SpecIssue`. `pipe.fromJSON` and `pipe.toJSON()` stay where they were.
+- The root entry exports exactly four values (`pipe`, `codec`, `failureOf`, `EsteiraError`) and twelve types; the
+  published declarations no longer carry internal modules (`stripInternal`). Every public export, every
+  `RunOptions` option and every key of a node literal has TSDoc, so the editor hover documents it.
 - Conditional: `{ when, run, ...policy }` is the canonical form, a `{ run, ...policy }` with a predicate. `s` and
   `ctx` are inferred in `when` and `run`, the policy keys apply to `run`, and the output stays `T | undefined`. Unlike
   `{ when, then }`, it is not a thenable, so `await` or `Promise.resolve` on a node calls nothing. `run` and

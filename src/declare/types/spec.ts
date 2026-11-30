@@ -4,6 +4,7 @@
  * reports. Layer: declare (types only).
  */
 import type { Context } from "../../domain/context";
+import type { SpecIssue } from "../../domain/errors";
 import type { Mode, NodeKind } from "../../domain/node";
 import type { AnyPipe, Codec } from "./core";
 
@@ -122,43 +123,32 @@ export interface InlinePipeSpec {
 	readonly mode?: Mode;
 	readonly stages: readonly StageSpec[];
 }
+/** A pipe written as JSON: what pipe.toJSON() gives and pipe.fromJSON(spec, registry) reads. */
 export interface PipeSpec {
+	/** Name of the pipe. */
 	readonly name: string;
 	/** Default "async"; toJSON() always writes it. */
 	readonly mode?: Mode;
+	/** The stages, in order: one key (the step name) with its node, or a parallel group. */
 	readonly stages: readonly StageSpec[];
 }
 
+/** A function in a registry: receives the state (or the value of from) and the context. */
 // biome-ignore lint/suspicious/noExplicitAny: registered functions are untyped by design
 export type RegisteredFunction = (value: any, ctx: Context<unknown>) => unknown;
 
+/** What the names in a JSON spec refer to: pipe.fromJSON(spec, registry) and validateSpec resolve them here. */
 export interface Registry {
+	/** Functions for "use" nodes, by name. */
 	readonly functions?: { readonly [name: string]: RegisteredFunction };
+	/** Pipes for "pipe" nodes, by name. */
 	readonly pipes?: { readonly [name: string]: AnyPipe };
+	/** Codecs for the "codec" policy key, by name. */
 	// biome-ignore lint/suspicious/noExplicitAny: registered codecs are untyped by design
 	readonly codecs?: { readonly [name: string]: Codec<any, any> };
+	/** Retry conditions for "retry": { "when": name }, by name. */
 	readonly retryWhen?: { readonly [name: string]: (error: unknown) => boolean };
 }
 
-export interface SpecIssue {
-	readonly code:
-		| "invalid_shape"
-		| "invalid_name"
-		| "reserved_name"
-		| "duplicate_key"
-		| "unknown_function"
-		| "unknown_pipe"
-		| "unknown_codec"
-		| "unknown_retry_when"
-		| "invalid_path"
-		| "unknown_path"
-		| "invalid_policy"
-		| "mode_mismatch"
-		| "opaque_node"
-		| "invalid_registry";
-	/** JSON Pointer (RFC 6901) into the spec: "/stages/3/payment/cases/card/use". */
-	readonly pointer: string;
-	/** Esteira path of the node, when there is one: "payment:card". */
-	readonly path?: string;
-	readonly message: string;
-}
+/** One problem found in a JSON spec (declared with the errors, which carry it). */
+export type { SpecIssue };

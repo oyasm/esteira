@@ -9,7 +9,8 @@
  * Each scenario is measured 5 times and the median is kept, to damp noise. Scenarios under 0.2 us are
  * reported but never fail the comparison: at that size the timer noise is larger than the 10% margin.
  */
-import { monitor, pipe } from "../src/index";
+import { pipe } from "../src/index";
+import { monitor } from "../src/observe";
 
 const REPETITIONS = 5;
 const SAMPLE_MS = 120;

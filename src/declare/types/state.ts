@@ -5,7 +5,6 @@
 import type { pipeTypes } from "./core";
 import type { Added } from "./declare";
 
-/** @internal */
 export type StagesOf<Pp> = Pp extends {
 	readonly [pipeTypes]: { stages: infer St };
 }
@@ -14,7 +13,6 @@ export type StagesOf<Pp> = Pp extends {
 type StateFrom<St, Acc> = St extends readonly [infer H, ...infer T]
 	? StateFrom<T, Acc & Added<H>>
 	: Acc;
-/** @internal */
 export type StageKeys<R> = R extends { parallel: infer B } ? keyof B : keyof R;
 /** Union of the step names of the top level of a pipe (parallel branches included). */
 export type StepsOf<Pp> =
@@ -30,13 +28,26 @@ type AtWalk<St, K, Acc> = St extends readonly [infer H, ...infer T]
 export type StateAt<Pp, K extends StepsOf<Pp>> = Pp extends {
 	readonly [pipeTypes]: { entry: infer E; stages: infer St };
 }
-	? AtWalk<St, K, { input: E }>
+	? AtWalk<
+			St,
+			K,
+			{
+				/** The entry the run was given. */
+				input: E;
+			}
+		>
 	: never;
 /** The state after the last stage: input plus every step. */
 export type StateOf<Pp> = Pp extends {
 	readonly [pipeTypes]: { entry: infer E; stages: infer St };
 }
-	? StateFrom<St, { input: E }>
+	? StateFrom<
+			St,
+			{
+				/** The entry the run was given. */
+				input: E;
+			}
+		>
 	: never;
 
 type Deeper = [unknown, unknown, unknown, unknown];

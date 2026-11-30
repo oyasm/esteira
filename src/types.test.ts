@@ -1,7 +1,7 @@
 /**
  * Type tests, checked by `bun check`: inference without annotations, and every misuse that must not compile
  * (each `@ts-expect-error` must be used). The cases live in a function that never runs, because several
- * declarations are invalid on purpose and would throw DeclarationError.
+ * declarations are invalid on purpose and would throw EsteiraError "declaration".
  */
 import { expect, test } from "bun:test";
 import {
@@ -9,12 +9,11 @@ import {
 	type PathsOf,
 	pipe,
 	type Snapshot,
-	type SnapshotData,
 	type StateAt,
 	type StateOf,
 	type StepsOf,
-	type UntypedPipe,
 } from "./index";
+import type { SnapshotData, UntypedPipe } from "./types";
 
 type User = { id: string; tenant: string };
 type Profile = { score: number };

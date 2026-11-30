@@ -13,7 +13,7 @@ type StoredEncoded<R> = {
 type Encoded<R> = R extends { parallel: infer B }
 	? StoredEncoded<B>
 	: StoredEncoded<R>;
-/** @internal Outputs below the top level, by path. */
+/** Outputs below the top level, by path. */
 export type NestedState = {
 	readonly [path: `${string}/${string}`]: unknown;
 	readonly [path: `${string}:${string}`]: unknown;
@@ -31,10 +31,15 @@ export type Snapshot<Pp> = Pp extends {
 	readonly [pipeTypes]: { entry: infer E; stages: infer St };
 }
 	? {
+			/** Name of the pipe it belongs to. */
 			pipe: string;
+			/** Hash of the pipe structure; resume rejects a snapshot whose version differs. */
 			version: string;
+			/** Id of the run; resume keeps it. */
 			runId: string;
+			/** The entry the run was given. */
 			input: E;
+			/** Nodes already finished, in order. */
 			trail: readonly TrailEntry[];
 		} & SnapWalk<St, unknown>
 	: never;

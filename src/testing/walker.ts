@@ -41,19 +41,23 @@ export interface WalkStep<P> {
 
 /** What until() returns: the node the walker stopped before. */
 export interface WalkPause {
+	/** Path of the node about to start. */
 	readonly path: string;
 	/** Shallow copy of the state the node is about to receive (in a nested pipe, the nested state). */
 	readonly state: unknown;
 }
 
+/** Runs a pipe step by step: walker(pipe, input). */
 export interface Walker<P extends AnyPipe> {
 	/** Runs the next top-level stage. Rejects with the original error if the run fails. */
 	next(): Promise<WalkStep<P>>;
 	/** Runs until the node at path is about to start (any level), and stops there. */
 	until(path: PathsOf<P>): Promise<WalkPause>;
+	/** The state so far: input, and the top-level steps that already ran. */
 	readonly state: WalkState<P>;
 	/** Nodes already ended, in order. */
 	readonly trail: readonly TrailEntry[];
+	/** True once the run finished (or failed). */
 	readonly done: boolean;
 	/** The error the run failed with; undefined while it did not fail. */
 	readonly error: unknown;

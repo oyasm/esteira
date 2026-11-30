@@ -3,7 +3,7 @@
  * run. Layer: exec.
  */
 
-import { UnmatchedCase } from "../domain/errors";
+import { EsteiraError } from "../domain/errors";
 import type { CompiledNode, StrategyNode } from "../domain/node";
 import { emitChoice, emitSkipped } from "./emit";
 import { fail } from "./failure";
@@ -32,7 +32,7 @@ function skipUnchosen(
 
 /**
  * The case a strategy runs for key, after node:choice and node:end "skipped" for the others. Without a
- * case and without otherwise, throws UnmatchedCase (phase "choice").
+ * case and without otherwise, throws EsteiraError "unmatched-case" (phase "choice").
  */
 export function choose(
 	f: Frame,
@@ -45,7 +45,7 @@ export function choose(
 	if (!chosen)
 		throw fail(
 			f,
-			new UnmatchedCase(node.path, key),
+			new EsteiraError("unmatched-case", { path: node.path, key }),
 			node,
 			attempt,
 			"choice",

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { enrich, makeCheckout, order, pay } from "../checkout.fixtures";
 import { useCases } from "../compose";
+import { EsteiraError } from "../domain/errors";
 import type { ParallelNode } from "../domain/node";
 import type { Internal } from "../exec/hooks";
-import { DeclarationError } from "./compile";
 import {
 	compiledOf,
 	configurePipes,
@@ -28,8 +28,12 @@ function declarationError(fn: () => unknown): {
 	try {
 		fn();
 	} catch (error) {
-		if (error instanceof DeclarationError)
-			return { code: error.code, path: error.path, pipe: error.pipe };
+		if (error instanceof EsteiraError && error.code === "declaration")
+			return {
+				code: error.details.code,
+				path: error.details.path,
+				pipe: error.details.pipe,
+			};
 		throw error;
 	}
 	throw new Error("did not throw");

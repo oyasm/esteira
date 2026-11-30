@@ -4,14 +4,14 @@
  *
  *   bun examples/workflows.ts            # prints the trees and writes .tmp/workflows.html
  */
+import { pipe } from "../src/index";
 import {
 	type Description,
 	monitor,
-	pipe,
 	type RunView,
 	renderTree,
 	toMermaid,
-} from "../src/index";
+} from "../src/observe";
 
 const wait = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));

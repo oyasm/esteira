@@ -2,10 +2,11 @@
  * Compilation of a pipe definition into the tree the executors walk, with paths by name:
  * `user`, `(profile+orders)`, `profile`, `profile/raw`, `payment`, `payment:card`, `payment:card/auth`.
  * Inserting a step does not change the path of the others. Compiling validates every node and throws
- * DeclarationError; user functions are kept as they are (same identity) and never called.
+ * EsteiraError "declaration"; user functions are kept as they are (same identity) and never called.
  * Layer: declare.
  */
 import { describeNode } from "../domain/describe";
+import { type DeclarationCode, EsteiraError } from "../domain/errors";
 import { kindOf } from "../domain/kinds";
 import type {
 	CompiledNode,
@@ -30,48 +31,25 @@ import {
 	shapeOf,
 } from "./nodes";
 
-export type DeclarationCode =
-	| "invalid-pipe-name"
-	| "empty-pipe"
-	| "invalid-name"
-	| "reserved-name"
-	| "duplicate-name"
-	| "stage-keys"
-	| "invalid-node"
-	| "invalid-option"
-	| "empty-cases"
-	| "otherwise-conflict"
-	| "sync-timeout"
-	| "sync-delay"
-	| "sync-concurrency"
-	| "async-in-sync";
-
-/** A pipe declaration that cannot run: thrown when the pipe is declared. */
-export class DeclarationError extends Error {
-	override readonly name = "DeclarationError";
-	readonly code: DeclarationCode;
-	/** The pipe being declared. */
-	readonly pipe: string;
-	/** Path of the offending node or name, when known. */
-	readonly path: string;
-	constructor(
-		code: DeclarationCode,
-		message: string,
-		info: { pipe?: string; path?: string } = {},
-	) {
-		const pipe = info.pipe ?? "";
-		const path = info.path ?? "";
-		const where = [pipe && `pipe "${pipe}"`, path && `at "${path}"`]
-			.filter(Boolean)
-			.join(" ");
-		super(`esteira: ${message}${where ? ` (${where})` : ""}`);
-		this.code = code;
-		this.pipe = pipe;
-		this.path = path;
-	}
+/** @internal Builds the EsteiraError "declaration" thrown where a pipe is declared. */
+export function declarationError(
+	code: DeclarationCode,
+	message: string,
+	info: { pipe?: string; path?: string } = {},
+): EsteiraError<"declaration"> {
+	const pipe = info.pipe ?? "";
+	const path = info.path ?? "";
+	const where = [pipe && `pipe "${pipe}"`, path && `at "${path}"`]
+		.filter(Boolean)
+		.join(" ");
+	return new EsteiraError(
+		"declaration",
+		{ code, pipe, path },
+		`esteira: ${message}${where ? ` (${where})` : ""}`,
+	);
 }
 
-/** @internal Throws DeclarationError for a malformed or reserved name. Case names may be "input" or "parallel". */
+/** @internal Throws EsteiraError "declaration" for a malformed or reserved name. Case names may be "input" or "parallel". */
 export function validateName(
 	name: unknown,
 	pipe: string,
@@ -80,7 +58,7 @@ export function validateName(
 ): void {
 	const problem = nameProblem(name, kind);
 	if (problem)
-		throw new DeclarationError(problem.code, problem.message, { pipe, path });
+		throw declarationError(problem.code, problem.message, { pipe, path });
 }
 
 interface At {
@@ -98,7 +76,7 @@ function isAsyncFunction(fn: unknown): boolean {
 
 function noAsyncInSync(fn: unknown, at: At, what: string): void {
 	if (at.mode === "sync" && isAsyncFunction(fn)) {
-		throw new DeclarationError(
+		throw declarationError(
 			"async-in-sync",
 			`a sync pipe cannot have an async ${what}`,
 			at,
@@ -117,11 +95,7 @@ function needFunction<Out = unknown>(
 	what: string,
 ): asserts value is NodeFn<Out> {
 	if (!isNodeFn<Out>(value)) {
-		throw new DeclarationError(
-			"invalid-node",
-			`${what} must be a function`,
-			at,
-		);
+		throw declarationError("invalid-node", `${what} must be a function`, at);
 	}
 }
 
@@ -135,7 +109,7 @@ function compileOptions(
 ): StepOptions<unknown, unknown> | undefined {
 	const options: StepOptions<unknown, unknown> = {};
 	const bad = (message: string): never => {
-		throw new DeclarationError("invalid-option", message, at);
+		throw declarationError("invalid-option", message, at);
 	};
 	if (node.retry !== undefined) {
 		const retry = node.retry;
@@ -147,7 +121,7 @@ function compileOptions(
 		if (!isCount(times, 0)) bad("retry.times must be an integer >= 0");
 		if (delay !== undefined) {
 			if (at.mode === "sync") {
-				throw new DeclarationError(
+				throw declarationError(
 					"sync-delay",
 					"a sync pipe retries at once: retry.delay is not accepted",
 					at,
@@ -174,11 +148,7 @@ function compileOptions(
 	}
 	if (node.timeout !== undefined) {
 		if (at.mode === "sync")
-			throw new DeclarationError(
-				"sync-timeout",
-				"a sync pipe has no timeout",
-				at,
-			);
+			throw declarationError("sync-timeout", "a sync pipe has no timeout", at);
 		const timeout = node.timeout;
 		if (
 			!(typeof timeout === "number" && Number.isFinite(timeout) && timeout > 0)
@@ -235,7 +205,7 @@ function compileNested(
 	select: NodeFn | undefined,
 ): PipeNode {
 	if (at.mode === "sync" && def.mode === "async") {
-		throw new DeclarationError(
+		throw declarationError(
 			"async-in-sync",
 			`the async pipe "${def.name}" cannot be mounted in a sync pipe`,
 			at,
@@ -258,8 +228,7 @@ function compileMount(value: unknown, at: At): PipeNode {
 	if (direct) return finish(compileNested(direct, at, undefined), value);
 	const node = value as { pipe: unknown; from?: unknown };
 	const def = pipeDefOf(node.pipe);
-	if (!def)
-		throw new DeclarationError("invalid-node", "pipe must be a pipe", at);
+	if (!def) throw declarationError("invalid-node", "pipe must be a pipe", at);
 	const from = node.from;
 	if (from === undefined)
 		return finish(compileNested(def, at, undefined), value);
@@ -294,7 +263,7 @@ function compileRun(value: Record<string, unknown>, at: At): StepNode {
 	}
 	const inner = shapeOf(target);
 	if (inner !== "pipe" && inner !== "mount") {
-		throw new DeclarationError(
+		throw declarationError(
 			"invalid-node",
 			"run must be a function, a pipe or { pipe, from }",
 			at,
@@ -314,12 +283,12 @@ function compileRun(value: Record<string, unknown>, at: At): StepNode {
 function whenTarget(value: Record<string, unknown>, at: At): unknown {
 	if (Object.hasOwn(value, "then")) {
 		if (value.then === undefined)
-			throw new DeclarationError("invalid-node", "when needs run", at);
+			throw declarationError("invalid-node", "when needs run", at);
 		return value.then;
 	}
 	const { when: _predicate, ...run } = value;
 	if (run.run === undefined)
-		throw new DeclarationError("invalid-node", "when needs run", at);
+		throw declarationError("invalid-node", "when needs run", at);
 	return Object.keys(run).length === 1 ? run.run : run;
 }
 
@@ -353,7 +322,7 @@ function compileStrategy(
 		!(typeof declared === "object" && declared !== null) ||
 		Object.keys(declared).length === 0
 	) {
-		throw new DeclarationError(
+		throw declarationError(
 			"empty-cases",
 			"a strategy needs at least one case",
 			at,
@@ -361,7 +330,7 @@ function compileStrategy(
 	}
 	const names = Object.keys(declared);
 	if (value.otherwise !== undefined && names.includes("otherwise")) {
-		throw new DeclarationError(
+		throw declarationError(
 			"otherwise-conflict",
 			'a case named "otherwise" cannot be used with the otherwise option',
 			at,
@@ -404,7 +373,7 @@ function compileStrategy(
 function compileValue(value: unknown, at: At): CompiledNode {
 	const shape = shapeOf(value);
 	if (typeof shape === "object")
-		throw new DeclarationError(shape.code, shape.message, at);
+		throw declarationError(shape.code, shape.message, at);
 	switch (shape) {
 		case "function":
 			return compileFunction(value, at);
@@ -429,7 +398,7 @@ function compileStages(def: PipeDef, prefix: string): CompiledNode[] {
 	const claim = (name: string) => {
 		validateName(name, pipe, "step", `${prefix}${name}`);
 		if (seen.has(name)) {
-			throw new DeclarationError(
+			throw declarationError(
 				"duplicate-name",
 				`the step name "${name}" is already used`,
 				{ pipe, path: `${prefix}${name}` },
@@ -479,17 +448,15 @@ function index(node: CompiledNode, byPath: Map<string, CompiledNode>): void {
 /** @internal Compiles a pipe definition; nested pipes are compiled again under each mount prefix. */
 export function compilePipe(def: PipeDef): CompiledPipe {
 	if (typeof def.name !== "string" || def.name === "") {
-		throw new DeclarationError(
+		throw declarationError(
 			"invalid-pipe-name",
 			"a pipe name must be a non-empty string",
 		);
 	}
 	if (def.stages.length === 0) {
-		throw new DeclarationError(
-			"empty-pipe",
-			"a pipe needs at least one stage",
-			{ pipe: def.name },
-		);
+		throw declarationError("empty-pipe", "a pipe needs at least one stage", {
+			pipe: def.name,
+		});
 	}
 	const root: PipeNode = Object.freeze({
 		kind: "pipe",

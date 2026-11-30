@@ -12,73 +12,126 @@ import type { StateAt, StepsOf } from "./state";
 
 // ---------- basics ----------
 
+/** The time source of a run (RunOptions.clock): every now(), retry delay and timeout goes through it. */
 export interface Clock {
+	/** Current time in ms (Date.now() by default). */
 	now(): number;
+	/** Resolves after ms; rejects with signal.reason when the signal aborts (at once if it already is). */
 	sleep(ms: number, signal?: AbortSignal): Promise<void>;
 }
 
+/** A function that receives every event of a run (RunOptions.observers). An observer that throws is ignored. */
 export type Observer = (event: PipeEvent) => void;
 
+/**
+ * An event of a run, discriminated by `type`: run:start and run:end once per run; node:start, node:retry,
+ * node:choice and node:end per node. Inputs and outputs are present only when the run captures.
+ */
 export type PipeEvent =
 	| {
+			/** The run started (or resumed). */
 			type: "run:start";
+			/** Id of the run (RunOptions.runId, or a generated one). */
 			runId: string;
+			/** Name of the pipe. */
 			pipe: string;
+			/** "async" or "sync". */
 			mode: Mode;
+			/** True when the run resumes from a snapshot. */
 			resumed: boolean;
+			/** When it happened, from the run clock (ms). */
 			at: number;
+			/** Static tree of the pipe, for observers that draw it. */
 			description?: Description;
 	  }
 	| {
+			/** The run ended. */
 			type: "run:end";
+			/** Id of the run. */
 			runId: string;
+			/** Name of the pipe. */
 			pipe: string;
+			/** How the run ended. */
 			status: "ok" | "error" | "aborted";
+			/** Ms from run:start. */
 			duration: number;
+			/** The error the run failed with. */
 			error?: unknown;
+			/** When it happened, from the run clock (ms). */
 			at: number;
 	  }
 	| {
+			/** An attempt of a node started. */
 			type: "node:start";
+			/** Id of the run. */
 			runId: string;
+			/** Full path of the node. */
 			path: string;
+			/** The node's key. */
 			name: string;
+			/** What the node is. */
 			kind: NodeKind;
+			/** Attempt number, from 1. */
 			attempt: number;
+			/** When it happened, from the run clock (ms). */
 			at: number;
+			/** What the node receives, when the run captures. */
 			input?: unknown;
 	  }
 	| {
+			/** An attempt failed and another one follows after delay. */
 			type: "node:retry";
+			/** Id of the run. */
 			runId: string;
+			/** Full path of the node. */
 			path: string;
+			/** The attempt that failed. */
 			attempt: number;
+			/** Ms until the next attempt. */
 			delay: number;
+			/** The error of the failed attempt. */
 			error: unknown;
+			/** When it happened, from the run clock (ms). */
 			at: number;
 	  }
 	| {
+			/** A strategy chose a case. */
 			type: "node:choice";
+			/** Id of the run. */
 			runId: string;
+			/** Full path of the strategy. */
 			path: string;
+			/** The case key chosen ("otherwise" for the fallback). */
 			choice: string;
+			/** When it happened, from the run clock (ms). */
 			at: number;
 	  }
 	| {
+			/** A node ended: ok, error, aborted, timeout, skipped or restored. */
 			type: "node:end";
+			/** Id of the run. */
 			runId: string;
+			/** Full path of the node. */
 			path: string;
+			/** How the node ended. */
 			status: NodeStatus;
+			/** The last attempt. */
 			attempt: number;
+			/** Ms from its node:start. */
 			duration: number;
+			/** When it happened, from the run clock (ms). */
 			at: number;
+			/** What the node returned, when the run captures. */
 			output?: unknown;
+			/** The error it ended with. */
 			error?: unknown;
 	  };
 
 /** Converts a step output to plain data for snapshots, and back. Build one with codec(encode, decode). */
 export interface Codec<Out = unknown, Encoded = unknown> {
+	/** The form of the output stored in snapshots. */
 	encode(value: Out): Encoded;
+	/** The output back from its stored form, on resume. */
 	decode(data: Encoded): Out;
 }
 
@@ -89,27 +142,22 @@ export declare const pipeTypes: unique symbol;
 /** Type-only key that carries the Parent of a pipe inside its state type. */
 export declare const parentType: unique symbol;
 
-/** @internal */
 export type WithParent<P> = { readonly [parentType]?: P };
-/** @internal */
 export type ParentOf<S> = S extends { readonly [parentType]?: infer P }
 	? P
 	: unknown;
-/** @internal */
 export type Ctx<S> = Context<ParentOf<S>>;
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined;
 /** What a step of a sync pipe may return: anything but a thenable. */
 // biome-ignore lint/suspicious/noConfusingVoidType: a sync step may return void
 export type SyncValue = Primitive | void | (object & { then?: never });
-/** @internal */
 export type Ret<M extends Mode> = M extends "sync" ? SyncValue : unknown;
-/** @internal */
 export type AllowedMode<M extends Mode> = M extends "sync" ? "sync" : Mode;
 
 // ---------- the pipe value ----------
 
-/** @internal Static information of a pipe. Functions make "in" and "needs" contravariant. */
+/** Static information of a pipe. Functions make "in" and "needs" contravariant. */
 export interface PipeTypes<E, O, P, M extends Mode, St> {
 	in: (entry: E) => void;
 	entry: E;
@@ -119,13 +167,16 @@ export interface PipeTypes<E, O, P, M extends Mode, St> {
 	stages: St;
 }
 
-/** @internal */
 export type Result<M extends Mode, O> = M extends "sync" ? O : Promise<O>;
-/** @internal run(input, options) needs options.parent when the pipe declares a Parent. */
+/** run(input, options) needs options.parent when the pipe declares a Parent. */
 export type RunArgs<Self, Parent> = unknown extends Parent
 	? [options?: RunOptions<Self>]
 	: [options: RunOptions<Self> & { parent: Parent }];
 
+/**
+ * A declared pipe: its static types (entry, output, parent, stages, mode) and the methods that run it,
+ * resume it and describe it. Build one with pipe(name)(...stages), pipe.sync or pipe.fromJSON.
+ */
 export interface Pipe<
 	Entry,
 	Output,
@@ -133,10 +184,23 @@ export interface Pipe<
 	Stages = unknown,
 	M extends Mode = Mode,
 > {
+	/** Static information of the pipe, for the types only: never present at runtime. */
 	readonly [pipeTypes]: PipeTypes<Entry, Output, Parent, M, Stages>;
+	/** The name given to pipe(name). */
 	readonly name: string;
+	/** "async" (run returns a promise) or "sync" (run returns the output). */
 	readonly mode: M;
-	/** Runs the pipe; a sync pipe returns the output directly. */
+	/**
+	 * Runs the pipe with input and returns its output (the value of the last stage); a sync pipe returns it
+	 * directly. Errors of your steps rise unwrapped; failureOf(error) tells where the run failed.
+	 * @throws EsteiraError "timeout" when a step runs out of time, "unmatched-case" when a strategy has no
+	 * case for its key, "sync-violation" when something async reaches a sync pipe.
+	 * @example
+	 * const receipt = await checkout.run(
+	 *   { userId: "u1" },
+	 *   { observers: [log], onSnapshot: (snapshot) => save(snapshot) },
+	 * );
+	 */
 	run(
 		input: Entry,
 		...options: RunArgs<Pipe<Entry, Output, Parent, Stages, M>, Parent>
@@ -147,7 +211,18 @@ export interface Pipe<
 		state: StateAt<Pipe<Entry, Output, Parent, Stages, M>, K>,
 		...options: RunArgs<Pipe<Entry, Output, Parent, Stages, M>, Parent>
 	): Result<M, Output>;
-	/** Resumes a run from a snapshot (0.2). */
+	/**
+	 * Resumes a run from a snapshot taken by onSnapshot (0.2): the steps it holds are restored, not run again,
+	 * and the run keeps its runId. The pipe must have the same structure as when the snapshot was taken.
+	 * @throws EsteiraError "snapshot-mismatch" for a malformed snapshot, one of another pipe, or one taken
+	 * before the structure of the pipe changed; and whatever run throws.
+	 * @example
+	 * try {
+	 *   await checkout.run(input, { onSnapshot: (s) => store.save(s) });
+	 * } catch {
+	 *   await checkout.resume(store.last()); // runs only what had not finished
+	 * }
+	 */
 	resume(
 		snapshot: Snapshot<Pipe<Entry, Output, Parent, Stages, M>>,
 		...options: RunArgs<Pipe<Entry, Output, Parent, Stages, M>, Parent>
@@ -158,6 +233,7 @@ export interface Pipe<
 	toJSON(): PipeSpec;
 }
 
+/** Any pipe, whatever its types. */
 // biome-ignore lint/suspicious/noExplicitAny: any pipe, whatever its types
 export type AnyPipe = Pipe<any, any, any, any, Mode>;
 /** A pipe with no static types: what fromJSON gives. State, entry and output are unknown. */

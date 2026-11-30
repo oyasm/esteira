@@ -1,4 +1,4 @@
-import { type Snapshot, SnapshotMismatch } from "esteira";
+import { EsteiraError, type Snapshot } from "esteira";
 import { manualClock, recordEvents } from "esteira/testing";
 import { describe, expect, test } from "vitest";
 import { CardDeclined, makeCheckout, services } from "./checkout";
@@ -60,7 +60,7 @@ describe("resume", () => {
 		);
 	});
 
-	test("a snapshot of another pipe throws SnapshotMismatch", async () => {
+	test("a snapshot of another pipe throws EsteiraError snapshot-mismatch", async () => {
 		const checkout = makeCheckout();
 		let last: Snapshot<typeof checkout> | undefined;
 		await checkout.run(
@@ -74,8 +74,10 @@ describe("resume", () => {
 		const other = { ...(last as object), pipe: "other" } as Snapshot<
 			typeof checkout
 		>;
-		await expect(checkout.resume(other)).rejects.toBeInstanceOf(
-			SnapshotMismatch,
-		);
+		await expect(checkout.resume(other)).rejects.toBeInstanceOf(EsteiraError);
+		await expect(checkout.resume(other)).rejects.toMatchObject({
+			code: "snapshot-mismatch",
+			details: { reason: "pipe" },
+		});
 	});
 });

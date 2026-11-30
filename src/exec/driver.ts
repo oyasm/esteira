@@ -41,7 +41,7 @@ export interface Driver {
 	admitNode(f: Frame, node: CompiledNode, attempt: number, scope: Scope): void;
 	/**
 	 * Accepts a thenable returned by user code (a function, gate, select, selector or predicate), which
-	 * the engine then waits for, or throws (marked): sync throws SyncViolation "promise".
+	 * the engine then waits for, or throws (marked): sync throws EsteiraError "sync-violation" "promise".
 	 */
 	admitThenable(
 		f: Frame,
@@ -53,7 +53,7 @@ export interface Driver {
 	): void;
 	/**
 	 * Runs an attempt under policy.timeout; its presence also means that a retry waits its delay. Undefined in a mode without timers (sync): a timeout is refused with
-	 * SyncViolation "timeout" and a retry follows at once, ignoring its delay.
+	 * EsteiraError "sync-violation" "timeout" and a retry follows at once, ignoring its delay.
 	 */
 	readonly timeout: TimeoutRunner | undefined;
 	/** The branches of a parallel group, merged into one object by branch name. */

@@ -1,6 +1,6 @@
 /**
  * Layer: domain. The version of a pipe, stored in every snapshot: a hash of its structure. resume compares it with the
- * version of the pipe it runs, and throws SnapshotMismatch when they differ. Pure and synchronous (it runs
+ * version of the pipe it runs, and throws EsteiraError "snapshot-mismatch" when they differ. Pure and synchronous (it runs
  * inside sync pipes), with no node: imports: TextEncoder and BigInt exist in Bun, Node >= 22 and browsers.
  */
 import { kindOf } from "./kinds";

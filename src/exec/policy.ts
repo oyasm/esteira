@@ -1,11 +1,11 @@
 /**
  * Retry and timeout of a node, for both modes. Retry: { times, delay?, when? }, where times counts the
  * extra attempts (the total is times + 1); no retry after an abort or an error from the checkpoint.
- * Timeout: the attempt gets a child signal that aborts with StepTimeout, and the node rejects without
+ * Timeout: the attempt gets a child signal that aborts with EsteiraError "timeout", and the node rejects without
  * waiting for it. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
  */
 
-import { StepTimeout, SyncViolation } from "../domain/errors";
+import { EsteiraError } from "../domain/errors";
 import type { CompiledNode } from "../domain/node";
 import type { StepOptions } from "../types";
 import { clearBelow } from "./checkpoint";
@@ -112,7 +112,10 @@ export function runWithPolicy(
 	if (ms !== undefined && timeout === undefined)
 		throw fail(
 			f,
-			new SyncViolation(node.path, "timeout"),
+			new EsteiraError("sync-violation", {
+				path: node.path,
+				reason: "timeout",
+			}),
 			node,
 			1,
 			"step",
@@ -162,7 +165,7 @@ function sleep(
 }
 
 /**
- * Runs work with a child signal that aborts with StepTimeout after ms. On timeout it rejects at once,
+ * Runs work with a child signal that aborts with EsteiraError "timeout" after ms. On timeout it rejects at once,
  * without waiting for work; the active nodes inside end "aborted" and their late results are dropped.
  * The timer is released as soon as work settles.
  */
@@ -189,7 +192,10 @@ export function withTimeout(
 		};
 		f.clock.sleep(ms, timer.signal).then(() => {
 			if (settled) return;
-			const error = new StepTimeout(node.path, ms);
+			const error = new EsteiraError("timeout", {
+				path: node.path,
+				timeout: ms,
+			});
 			done();
 			closeScope(f, inner);
 			ac.abort(error);

@@ -3,6 +3,7 @@
 	"compilerOptions": {
 		"paths": {
 			"esteira": ["../../src/index.ts"],
+			"esteira/observe": ["../../src/observe/index.ts"],
 			"esteira/testing": ["../../src/testing/index.ts"]
 		}
 	},

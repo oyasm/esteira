@@ -1,4 +1,4 @@
-import { monitor } from "esteira";
+import { monitor } from "esteira/observe";
 import { deferred } from "esteira/testing";
 import { describe, expect, test } from "vitest";
 import { makeCheckout, type Orders, services } from "./checkout";

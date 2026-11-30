@@ -4,21 +4,15 @@
  *
  *   bun examples/errors.ts            # prints the diagnoses and writes .tmp/errors.html
  */
+import { EsteiraError, failureOf, pipe } from "../src/index";
 import {
-	DeclarationError,
 	type Description,
-	failureOf,
-	InvalidSpec,
 	type MonitorNode,
 	monitor,
-	pipe,
 	type RunView,
 	renderTree,
-	StepTimeout,
-	SyncViolation,
 	toMermaid,
-	UnmatchedCase,
-} from "../src/index";
+} from "../src/observe";
 
 const wait = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -169,7 +163,7 @@ async function diagnose(
 		view?.failedAt === undefined ? undefined : find(view.root, view.failedAt);
 	const facts: [string, string][] = [
 		["error", String(error)],
-		["class check", expected(error)],
+		["EsteiraError code", expected(error)],
 		["failureOf(error).path", failure?.path ?? "(none)"],
 		["failureOf(error).phase", failure?.phase ?? "(none)"],
 		["failureOf(error).attempt", String(failure?.attempt ?? "(none)")],
@@ -221,11 +215,11 @@ await diagnose(
 
 await diagnose(
 	"3. A step exceeds its timeout",
-	"StepTimeout carries the path and the limit. The node ends as timeout, not error.",
+	"EsteiraError with code timeout carries the path and the limit. The node ends as timeout, not error.",
 	d,
 	(o) => transfer.run({ ...ok, to: "slow" }, o),
 	(e) =>
-		`error instanceof StepTimeout: ${e instanceof StepTimeout}${e instanceof StepTimeout ? ` (path ${e.path}, ${e.timeout}ms)` : ""}`,
+		`code: ${e instanceof EsteiraError ? e.code : "-"}${e instanceof EsteiraError && e.code === "timeout" ? ` (path ${e.details.path}, ${e.details.timeout}ms)` : ""}`,
 );
 
 await diagnose(
@@ -234,7 +228,7 @@ await diagnose(
 	d,
 	(o) => transfer.run({ ...ok, channel: "boleto" }, o),
 	(e) =>
-		`error instanceof UnmatchedCase: ${e instanceof UnmatchedCase}${e instanceof UnmatchedCase ? ` (key ${e.key})` : ""}`,
+		`code: ${e instanceof EsteiraError ? e.code : "-"}${e instanceof EsteiraError && e.code === "unmatched-case" ? ` (key ${e.details.key})` : ""}`,
 );
 
 await diagnose(
@@ -280,11 +274,11 @@ await diagnose(
 
 await diagnose(
 	"9. A promise shows up in a sync pipe",
-	"A sync pipe cannot wait. SyncViolation names the node and the reason.",
+	"A sync pipe cannot wait. EsteiraError with code sync-violation names the node and the reason.",
 	pricing.describe(),
 	(o) => pricing.run({ price: 100 }, o),
 	(e) =>
-		`error instanceof SyncViolation: ${e instanceof SyncViolation}${e instanceof SyncViolation ? ` (reason ${e.reason})` : ""}`,
+		`code: ${e instanceof EsteiraError ? e.code : "-"}${e instanceof EsteiraError && e.code === "sync-violation" ? ` (reason ${e.details.reason})` : ""}`,
 );
 
 // ---------- errors before any run ----------
@@ -298,18 +292,18 @@ try {
 } catch (error) {
 	cases.push({
 		title: "10. A malformed declaration",
-		how: "Caught where the pipe is declared, before any run. DeclarationError has a code, the pipe and the path.",
+		how: "Caught where the pipe is declared, before any run. EsteiraError with code declaration has details.code, the pipe and the path.",
 		facts: [
 			["error", String(error)],
 			[
-				"class check",
-				`error instanceof DeclarationError: ${error instanceof DeclarationError}`,
+				"EsteiraError code",
+				`code: ${error instanceof EsteiraError ? error.code : "-"}`,
 			],
-			...(error instanceof DeclarationError
+			...(error instanceof EsteiraError && error.code === "declaration"
 				? ([
-						["code", error.code],
-						["pipe", error.pipe],
-						["path", error.path],
+						["details.code", error.details.code],
+						["pipe", error.details.pipe],
+						["path", error.details.path],
 					] as [string, string][])
 				: []),
 		],
@@ -331,15 +325,15 @@ try {
 } catch (error) {
 	cases.push({
 		title: "11. An invalid JSON spec",
-		how: "Validated when loaded. InvalidSpec lists every problem at once, each with a JSON pointer.",
+		how: "Validated when loaded. EsteiraError with code invalid-spec lists every problem at once, each with a JSON pointer.",
 		facts: [
 			["error", String(error)],
 			[
-				"class check",
-				`error instanceof InvalidSpec: ${error instanceof InvalidSpec}`,
+				"EsteiraError code",
+				`code: ${error instanceof EsteiraError ? error.code : "-"}`,
 			],
-			...(error instanceof InvalidSpec
-				? error.issues.map((issue, index): [string, string] => [
+			...(error instanceof EsteiraError && error.code === "invalid-spec"
+				? error.details.issues.map((issue, index): [string, string] => [
 						`issue ${index + 1}`,
 						`${issue.code} at ${issue.pointer}: ${issue.message}`,
 					])

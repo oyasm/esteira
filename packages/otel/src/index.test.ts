@@ -180,7 +180,7 @@ describe("otelObserver", () => {
 		expect(a.attributes["esteira.outcome"]).toBe("timeout");
 		expect(a.status).toEqual({
 			code: SpanStatusCode.ERROR,
-			message: "StepTimeout",
+			message: "EsteiraError:timeout",
 		});
 	});
 

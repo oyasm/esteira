@@ -1,11 +1,39 @@
-// Runs the built package on plain Node: `bun run smoke`.
+// Runs the built package on plain Node, through every entry of package.json: `bun run smoke`.
 import assert from "node:assert/strict";
-import { codec, DeclarationError, pipe } from "../dist/index.js";
+import { readFile } from "node:fs/promises";
+import { codec, EsteiraError, failureOf, pipe } from "../dist/index.js";
+import { monitor, renderTree, toMermaid } from "../dist/observe/index.js";
+import { validateSpec } from "../dist/spec/index.js";
+import {
+	deferred,
+	manualClock,
+	recordEvents,
+	walker,
+} from "../dist/testing/index.js";
 
+// Every entry of package.json resolves to a built module.
+const pkg = JSON.parse(
+	await readFile(new URL("../package.json", import.meta.url), "utf8"),
+);
+for (const [entry, target] of Object.entries(pkg.exports)) {
+	if (typeof target === "string") continue;
+	const loaded = await import(new URL(`../${target.import}`, import.meta.url));
+	assert.ok(Object.keys(loaded).length > 0, `${entry} exports nothing`);
+}
+
+// esteira: exactly the four values of the budget.
+const root = await import("../dist/index.js");
+assert.deepEqual(Object.keys(root).sort(), [
+	"EsteiraError",
+	"codec",
+	"failureOf",
+	"pipe",
+]);
 assert.equal(typeof pipe, "function");
 assert.equal(typeof pipe.sync, "function");
+assert.equal(typeof pipe.fromJSON, "function");
 assert.equal(typeof codec, "function");
-assert.equal(typeof DeclarationError, "function");
+assert.equal(typeof EsteiraError, "function");
 
 const pay = pipe("pay")(
 	{ auth: () => true },
@@ -17,7 +45,7 @@ const smoke = pipe("smoke")(
 		parallel: { b: () => 2, c: { pipe: pay, from: () => ({}) } },
 		concurrency: 2,
 	},
-	{ d: { when: () => true, then: () => 3 } },
+	{ d: { when: () => true, run: () => 3 } },
 	{
 		e: {
 			strategy: () => "x",
@@ -42,21 +70,62 @@ assert.deepEqual(
 assert.equal(smoke.describe(), smoke.describe());
 assert.throws(
 	() => pipe("bad")({ a: () => 1 }, { a: () => 2 }),
-	DeclarationError,
+	(error) =>
+		error instanceof EsteiraError &&
+		error.code === "declaration" &&
+		error.details.code === "duplicate-name",
 );
-const out = await smoke.run(1);
+const watch = monitor();
+const records = recordEvents();
+const out = await smoke.run(1, { observers: [watch, records], runId: "r1" });
 assert.ok(out instanceof Date);
+assert.equal(watch.get("r1")?.status, "ok");
+assert.ok(records.events.length > 0);
+assert.match(renderTree(smoke.describe(), watch.get("r1")), /smoke/);
+assert.match(toMermaid(smoke.describe()), /flowchart TD/);
+
 const sync = pipe.sync("sync")(
 	{ a: (s) => s.input + 1 },
 	{ b: (s) => s.a * 2 },
 );
 assert.equal(sync.run(1), 4);
-// Parts not installed yet answer with a clear error instead of failing silently.
-if (typeof smoke.resume === "function") {
-	try {
-		await smoke.resume({});
-	} catch (error) {
-		assert.ok(error instanceof Error);
-	}
+
+// The errors of the library are one class, discriminated by code.
+const strategy = pipe.sync("s")({
+	k: { strategy: () => "z", cases: { a: () => 1 } },
+});
+try {
+	strategy.run(0);
+	assert.fail("did not throw");
+} catch (error) {
+	assert.ok(error instanceof EsteiraError);
+	assert.equal(error.code, "unmatched-case");
+	assert.deepEqual(error.details, { path: "k", key: "z" });
+	assert.equal(failureOf(error)?.phase, "choice");
 }
+await assert.rejects(smoke.resume({}), (error) => {
+	return error instanceof EsteiraError && error.code === "snapshot-mismatch";
+});
+
+// esteira/spec
+assert.deepEqual(
+	validateSpec(
+		{ name: "j", stages: [{ a: { use: "f" } }] },
+		{ functions: {} },
+	).map((issue) => issue.code),
+	["unknown_function"],
+);
+assert.throws(
+	() => pipe.fromJSON({ name: "j", stages: [{ a: { use: "f" } }] }, {}),
+	(error) => error instanceof EsteiraError && error.code === "invalid-spec",
+);
+
+// esteira/testing
+const clock = manualClock();
+assert.equal(clock.now(), 0);
+const gate = deferred();
+gate.resolve();
+await gate.promise;
+const steps = walker(sync, 1);
+assert.equal((await steps.next()).path, "a");
 console.log("smoke: ok");

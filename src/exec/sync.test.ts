@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { DeclarationError } from "../declare/compile";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, SyncViolation } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import type { CompiledNode, CompiledPipe, StepNode } from "../domain/node";
 import type { Clock, PipeEvent } from "../types";
 import { execute } from "./driver-async";
@@ -187,17 +186,19 @@ describe("executeSync", () => {
 		expect(failureOf(reason)).toMatchObject({ path: "b", phase: "abort" });
 	});
 
-	test("a step returning a promise throws SyncViolation, and its rejection is handled", async () => {
+	test("a step returning a promise throws EsteiraError sync-violation, and its rejection is handled", async () => {
 		const p = looseSync("p")({ a: () => Promise.reject(new Boom("async")) });
 		const error = thrown(() => p.run(0));
-		expect(error).toBeInstanceOf(SyncViolation);
-		expect((error as SyncViolation).reason).toBe("promise");
-		expect((error as SyncViolation).path).toBe("a");
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({
+			code: "sync-violation",
+			details: { reason: "promise", path: "a" },
+		});
 		expect(failureOf(error)).toMatchObject({ path: "a", phase: "step" });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 
-	test("a predicate, selector or from returning a promise throws SyncViolation", () => {
+	test("a predicate, selector or from returning a promise throws EsteiraError sync-violation", () => {
 		const inner = pipe.sync<unknown>("inner")({ x: () => 1 });
 		const cases = [
 			looseSync("p")({
@@ -210,13 +211,13 @@ describe("executeSync", () => {
 		];
 		const phases = cases.map((p) => {
 			const error = thrown(() => p.run(0));
-			expect(error).toBeInstanceOf(SyncViolation);
+			expect(error).toMatchObject({ code: "sync-violation" });
 			return failureOf(error)?.phase;
 		});
 		expect(phases).toEqual(["choice", "choice", "select"]);
 	});
 
-	test("a timeout or an async node reached by executeSync throws SyncViolation", () => {
+	test("a timeout or an async node reached by executeSync throws EsteiraError sync-violation", () => {
 		const step = (options?: StepNode["options"]): CompiledNode => ({
 			kind: "step",
 			name: "a",
@@ -245,13 +246,17 @@ describe("executeSync", () => {
 			}),
 		});
 		const timed = thrown(() => executeSync(tree(step({ timeout: 5 })), 0, {}));
-		expect(timed).toMatchObject({ name: "SyncViolation", reason: "timeout" });
+		expect(timed).toMatchObject({
+			name: "EsteiraError",
+			code: "sync-violation",
+			details: { reason: "timeout" },
+		});
 		const asyncPipe = pipe<number>("async")({ a: async (s) => s.input });
 		const asyncNode = thrown(() => executeSync(compiledOf(asyncPipe), 0, {}));
 		expect(asyncNode).toMatchObject({
-			name: "SyncViolation",
-			reason: "async-node",
-			path: "a",
+			name: "EsteiraError",
+			code: "sync-violation",
+			details: { reason: "async-node", path: "a" },
 		});
 		const sync = pipe.sync<number>("s")({ a: (s) => s.input });
 		const replaced = thrown(() =>
@@ -259,10 +264,10 @@ describe("executeSync", () => {
 				replace: { a: { run: () => 1, timeout: 5 } },
 			}),
 		);
-		expect(replaced).toBeInstanceOf(DeclarationError);
+		expect(replaced).toMatchObject({ code: "declaration" });
 	});
 
-	test("a checkpoint returning a promise throws SyncViolation with phase snapshot", () => {
+	test("a checkpoint returning a promise throws EsteiraError sync-violation with phase snapshot", () => {
 		const p = pipe.sync<number>("p")({ a: (s) => s.input }, { b: () => 2 });
 		let calls = 0;
 		const error = thrown(() =>
@@ -278,7 +283,7 @@ describe("executeSync", () => {
 				},
 			),
 		);
-		expect(error).toBeInstanceOf(SyncViolation);
+		expect(error).toMatchObject({ code: "sync-violation" });
 		expect(failureOf(error)).toMatchObject({ path: "a", phase: "snapshot" });
 		expect(calls).toBe(1);
 	});
@@ -409,7 +414,7 @@ describe("executeSync", () => {
 		const error = thrown(() =>
 			executeSync(c, 0, {}, { gate: () => Promise.resolve() }),
 		);
-		expect(error).toBeInstanceOf(SyncViolation);
+		expect(error).toMatchObject({ code: "sync-violation" });
 	});
 
 	test('throw "text" rejects with the string', () => {

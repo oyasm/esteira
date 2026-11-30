@@ -1,18 +1,20 @@
 /**
- * Errors raised by the executors, and the failure information of an error that made a run fail.
- * Errors from steps rise unwrapped, so instanceof keeps working; where a failure happened is kept aside,
- * in a WeakMap, and read with failureOf(error). The error object itself is never touched.
+ * Errors raised by Esteira itself, and the failure information of an error that made a run fail.
+ * Every failure of the library is one class, EsteiraError, discriminated by `code` with details typed by
+ * code. Errors from steps rise unwrapped, so instanceof keeps working; where a failure happened is kept
+ * aside, in a WeakMap, and read with failureOf(error). The error object itself is never touched.
+ * Layer: domain.
  */
 
 /** Where a failure started. */
 export type FailurePhase =
-	/** The function of a step threw, a StepTimeout, or a SyncViolation of a step. */
+	/** The function of a step threw, or a step failed with EsteiraError "timeout" or "sync-violation". */
 	| "step"
 	/** The from of a mounted pipe threw. */
 	| "select"
-	/** The selector of a strategy or the predicate of a when threw, or UnmatchedCase. */
+	/** The selector of a strategy or the predicate of a when threw, or EsteiraError "unmatched-case". */
 	| "choice"
-	/** The snapshot hook (onSnapshot, encode, decode) threw. */
+	/** The snapshot hook (onSnapshot, encode, decode) threw, or resume got EsteiraError "snapshot-mismatch". */
 	| "snapshot"
 	/** The run signal was aborted. */
 	| "abort";
@@ -25,55 +27,230 @@ export interface FailureInfo {
 	readonly path: string;
 	/** Attempt of that node (1 without retry). */
 	readonly attempt: number;
+	/** What was running when the failure started: the step, a from, a choice, the snapshot hook, or an abort. */
 	readonly phase: FailurePhase;
 	/** The last snapshot taken before the failure, when onSnapshot was given (0.2). */
 	readonly snapshot?: unknown;
 }
 
-/** A step did not finish within its timeout. Its ctx.signal is aborted with this error as reason. */
-export class StepTimeout extends Error {
-	override readonly name = "StepTimeout";
-	readonly path: string;
-	readonly timeout: number;
-	constructor(path: string, timeout: number) {
-		super(`Step "${path}" timed out after ${timeout}ms`);
-		this.path = path;
-		this.timeout = timeout;
-	}
+/** Why a pipe declaration was rejected (EsteiraError "declaration", in details.code). */
+export type DeclarationCode =
+	| "invalid-pipe-name"
+	| "empty-pipe"
+	| "invalid-name"
+	| "reserved-name"
+	| "duplicate-name"
+	| "stage-keys"
+	| "invalid-node"
+	| "invalid-option"
+	| "empty-cases"
+	| "otherwise-conflict"
+	| "sync-timeout"
+	| "sync-delay"
+	| "sync-concurrency"
+	| "async-in-sync";
+
+/**
+ * Why a snapshot cannot be resumed (EsteiraError "snapshot-mismatch", in details.reason): it is malformed
+ * ("shape"), belongs to another pipe ("pipe"), the structure of the pipe changed ("version"), or it names
+ * a path the pipe does not have ("path").
+ */
+export type SnapshotMismatchReason = "shape" | "pipe" | "version" | "path";
+
+/** Why something async reached a sync pipe (EsteiraError "sync-violation", in details.reason). */
+export type SyncViolationReason = "promise" | "timeout" | "async-node";
+
+/** One problem found in a JSON spec. */
+export interface SpecIssue {
+	/** What kind of problem it is. */
+	readonly code:
+		| "invalid_shape"
+		| "invalid_name"
+		| "reserved_name"
+		| "duplicate_key"
+		| "unknown_function"
+		| "unknown_pipe"
+		| "unknown_codec"
+		| "unknown_retry_when"
+		| "invalid_path"
+		| "unknown_path"
+		| "invalid_policy"
+		| "mode_mismatch"
+		| "opaque_node"
+		| "invalid_registry";
+	/** JSON Pointer (RFC 6901) into the spec: "/stages/3/payment/cases/card/use". */
+	readonly pointer: string;
+	/** Esteira path of the node, when there is one: "payment:card". */
+	readonly path?: string;
+	/** A readable description of the problem. */
+	readonly message: string;
 }
 
-/** A strategy selector returned a key with no case, and the strategy has no otherwise. */
-export class UnmatchedCase extends Error {
-	override readonly name = "UnmatchedCase";
-	readonly path: string;
-	readonly key: string;
-	constructor(path: string, key: string) {
-		super(`Strategy "${path}" has no case "${key}" and no otherwise`);
-		this.path = path;
-		this.key = key;
-	}
+/** The details of an EsteiraError, by code. */
+export interface EsteiraErrorDetails {
+	/** A step did not finish within its timeout; its ctx.signal is aborted with this error as reason. */
+	timeout: {
+		/** Path of the step that timed out. */
+		readonly path: string;
+		/** The timeout of the step, in ms. */
+		readonly timeout: number;
+	};
+	/** A strategy selector returned a key with no case, and the strategy has no otherwise. */
+	"unmatched-case": {
+		/** Path of the strategy. */
+		readonly path: string;
+		/** The key the selector returned. */
+		readonly key: string;
+	};
+	/**
+	 * Something async reached a sync pipe: a step, from, selector, predicate or snapshot hook returned a
+	 * thenable ("promise"), a node has a timeout ("timeout"), or a node is async ("async-node").
+	 */
+	"sync-violation": {
+		/** Path of the offending node. */
+		readonly path: string;
+		/** What was async. */
+		readonly reason: SyncViolationReason;
+	};
+	/** A pipe declaration that cannot run, thrown where the pipe is declared. */
+	declaration: {
+		/** Why the declaration was rejected. */
+		readonly code: DeclarationCode;
+		/** The pipe being declared ("" when unknown). */
+		readonly pipe: string;
+		/** Path of the offending node or name ("" when unknown). */
+		readonly path: string;
+	};
+	/** A JSON spec that cannot be loaded by pipe.fromJSON. */
+	"invalid-spec": {
+		/** Every problem found, in spec order. */
+		readonly issues: readonly SpecIssue[];
+		/** Name of the spec ("?" when unknown). */
+		readonly pipe: string;
+	};
+	/** A snapshot that this pipe cannot resume. */
+	"snapshot-mismatch": {
+		/** Why it cannot be resumed. */
+		readonly reason: SnapshotMismatchReason;
+		/** For "pipe" and "version": the pipe name or version the pipe expects. */
+		readonly expected?: string;
+		/** For "pipe" and "version": what the snapshot has. */
+		readonly actual?: string;
+		/** For "path" (and "shape" of a state entry): the offending path. */
+		readonly path?: string;
+	};
 }
 
-const VIOLATIONS = {
+/** The code of an EsteiraError: which failure of the library it is. */
+export type EsteiraErrorCode = keyof EsteiraErrorDetails;
+
+const VIOLATIONS: Record<SyncViolationReason, string> = {
 	promise: "returned a promise in a sync pipe",
 	timeout: "has a timeout, which a sync pipe does not support",
 	"async-node": "is async and cannot run in a sync pipe",
-} as const;
+};
+
+const MESSAGES: {
+	readonly [C in EsteiraErrorCode]: (details: EsteiraErrorDetails[C]) => string;
+} = {
+	timeout: (d) => `Step "${d.path}" timed out after ${d.timeout}ms`,
+	"unmatched-case": (d) =>
+		`Strategy "${d.path}" has no case "${d.key}" and no otherwise`,
+	"sync-violation": (d) => `Node "${d.path}" ${VIOLATIONS[d.reason]}`,
+	declaration: (d) => `esteira: invalid declaration (${d.code})`,
+	"invalid-spec": (d) => {
+		const first = d.issues[0];
+		const where = first
+			? `${first.message} at ${first.pointer || "/"}${first.path ? ` (${first.path})` : ""}`
+			: "no issue";
+		const more =
+			d.issues.length > 1 ? ` (and ${d.issues.length - 1} more)` : "";
+		return `Invalid pipe spec "${d.pipe}": ${where}${more}`;
+	},
+	"snapshot-mismatch": (d) =>
+		`esteira: snapshot cannot be resumed (${d.reason})`,
+};
+
+function messageOf<C extends EsteiraErrorCode>(
+	code: C,
+	details: EsteiraErrorDetails[C],
+): string {
+	const format: (details: EsteiraErrorDetails[C]) => string = MESSAGES[code];
+	return format(details);
+}
+
+/** An EsteiraError of one code: the shape `e.code === code` narrows to. */
+interface EsteiraErrorOf<C extends EsteiraErrorCode> extends Error {
+	/** Always "EsteiraError". */
+	readonly name: "EsteiraError";
+	/** Which failure of the library it is; narrows `details`. */
+	readonly code: C;
+	/** What failed, typed by `code`. */
+	readonly details: EsteiraErrorDetails[C];
+}
 
 /**
- * Something async reached the sync executor: a step, from, selector, predicate, gate or snapshot hook
- * that returned a thenable ("promise"), a node with a timeout ("timeout") or an async node ("async-node").
+ * A failure of the library itself (errors thrown by your steps rise unwrapped). One class, discriminated by
+ * `code`; checking the code narrows `details`:
+ * - "timeout": a step did not finish within its timeout (`details.path`, `details.timeout`);
+ * - "unmatched-case": a strategy got a key with no case and has no otherwise (`details.path`, `details.key`);
+ * - "sync-violation": something async reached a sync pipe (`details.path`, `details.reason`);
+ * - "declaration": a pipe declaration cannot run (`details.code`, `details.pipe`, `details.path`);
+ * - "invalid-spec": pipe.fromJSON got a spec it cannot load (`details.issues`);
+ * - "snapshot-mismatch": resume got a snapshot this pipe cannot resume (`details.reason`).
+ *
+ * @example
+ * try {
+ *   await checkout.run(input);
+ * } catch (e) {
+ *   if (e instanceof EsteiraError && e.code === "timeout") console.log(e.details.path, e.details.timeout);
+ * }
  */
-export class SyncViolation extends TypeError {
-	override readonly name = "SyncViolation";
-	readonly path: string;
-	readonly reason: "promise" | "timeout" | "async-node";
-	constructor(path: string, reason: SyncViolation["reason"]) {
-		super(`Node "${path}" ${VIOLATIONS[reason]}`);
-		this.path = path;
-		this.reason = reason;
+export type EsteiraError<C extends EsteiraErrorCode = EsteiraErrorCode> = {
+	[K in C]: EsteiraErrorOf<K>;
+}[C];
+
+/** The EsteiraError class: its instances are typed as the union of every code, so checking `code` narrows. */
+interface EsteiraErrorConstructor {
+	/**
+	 * Creates an EsteiraError. The message defaults to the library's message for the code.
+	 * @param code - which failure it is
+	 * @param details - what failed, typed by code
+	 * @param message - overrides the default message
+	 */
+	new <C extends EsteiraErrorCode>(
+		code: C,
+		details: EsteiraErrorDetails[C],
+		message?: string,
+	): EsteiraError<C>;
+	readonly prototype: EsteiraError;
+}
+
+class EsteiraErrorClass extends Error {
+	override readonly name = "EsteiraError";
+	readonly code: EsteiraErrorCode;
+	readonly details: EsteiraErrorDetails[EsteiraErrorCode];
+	constructor(
+		code: EsteiraErrorCode,
+		details: EsteiraErrorDetails[EsteiraErrorCode],
+		message?: string,
+	) {
+		super(message ?? messageOf(code, details));
+		this.code = code;
+		this.details = Object.freeze({ ...details });
 	}
 }
+
+/**
+ * A failure of the library itself, discriminated by `code` (see the EsteiraError type).
+ * @example
+ * if (e instanceof EsteiraError && e.code === "snapshot-mismatch") console.log(e.details.reason);
+ */
+export const EsteiraError: EsteiraErrorConstructor =
+	// Public type boundary: a class cannot declare a union instance type, so its constructor is typed as one
+	// whose instances (and prototype, which instanceof narrows to) are the union of every code. That makes
+	// `e instanceof EsteiraError && e.code === "timeout"` narrow `details` without a helper.
+	EsteiraErrorClass as unknown as EsteiraErrorConstructor;
 
 const failures = new WeakMap<object, FailureInfo>();
 
@@ -88,6 +265,12 @@ export function markFailure(error: unknown, info: FailureInfo): void {
 /**
  * Where and how a run failed: pipe, path, attempt and phase (and the last snapshot, with onSnapshot).
  * undefined for errors no run failed with, and for thrown primitives (throw "text").
+ * @example
+ * try {
+ *   await checkout.run(input);
+ * } catch (e) {
+ *   const where = failureOf(e); // { pipe: "checkout", path: "payment:card/auth", attempt: 3, phase: "step" }
+ * }
  */
 export function failureOf(error: unknown): FailureInfo | undefined {
 	return isObject(error) ? failures.get(error) : undefined;

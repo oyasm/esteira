@@ -3,7 +3,8 @@
  * committed. Run it only when a NEW golden is wanted (bun tests/golden/generate.ts): regenerating an
  * existing file would hide a compatibility break instead of catching it.
  */
-import { failureOf, type PipeSpec } from "../../src/index";
+import { failureOf } from "../../src/index";
+import type { PipeSpec } from "../../src/spec";
 import { ledger, makeCheckout, nested } from "./pipes";
 
 const dir = new URL("./", import.meta.url);

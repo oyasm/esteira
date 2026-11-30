@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, StepTimeout } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import type { PipeEvent, StepOptions } from "../types";
 import { manualClock } from "./clock";
 import { execute } from "./driver-async";
@@ -215,7 +215,7 @@ describe("retry", () => {
 });
 
 describe("timeout", () => {
-	test("rejects with StepTimeout without waiting for the step", async () => {
+	test("rejects with EsteiraError timeout without waiting for the step", async () => {
 		const clock = manualClock();
 		const { sink, types, events } = recordingSink();
 		const p = pipe<number>("p")({
@@ -225,8 +225,11 @@ describe("timeout", () => {
 		const caught = running.catch((error) => error);
 		await clock.advance(2000);
 		const error = await caught;
-		expect(error).toBeInstanceOf(StepTimeout);
-		expect(error).toMatchObject({ path: "a", timeout: 2000 });
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({
+			code: "timeout",
+			details: { path: "a", timeout: 2000 },
+		});
 		expect(failureOf(error)).toEqual({
 			pipe: "p",
 			path: "a",
@@ -243,7 +246,7 @@ describe("timeout", () => {
 		expect(events[3]).toMatchObject({ status: "error" });
 	});
 
-	test("aborts ctx.signal with the StepTimeout as reason", async () => {
+	test("aborts ctx.signal with the timeout error as reason", async () => {
 		const clock = manualClock();
 		let signal: AbortSignal | undefined;
 		const p = pipe<number>("p")({
@@ -320,7 +323,7 @@ describe("timeout", () => {
 		lateFail.reject(new Boom("late"));
 		await tick();
 		await tick();
-		expect(await caught).toBeInstanceOf(StepTimeout);
+		expect(await caught).toMatchObject({ code: "timeout" });
 	});
 
 	test("a timed-out nested pipe ends its active children as aborted", async () => {

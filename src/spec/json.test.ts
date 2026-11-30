@@ -2,7 +2,7 @@ import "../compose";
 import { describe, expect, test } from "bun:test";
 import { codec } from "../declare/nodes";
 import { compiledOf, pipe } from "../declare/pipe";
-import { failureOf, StepTimeout } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import type { FnStep } from "../domain/node";
 import { versionOf } from "../domain/version";
 import { manualClock } from "../exec/clock";
@@ -15,14 +15,10 @@ import type {
 	SpecIssue,
 	Template,
 } from "../types";
-import {
-	compileTemplate,
-	fromJSON,
-	InvalidSpec,
-	parsePath,
-	toJSON,
-	validateSpec,
-} from "./index";
+import { fromJSON } from "./build";
+import { compileTemplate, parsePath } from "./paths";
+import { toJSON } from "./serialize";
+import { validateSpec } from "./validate";
 
 const ctx = (parent: unknown) => ({ parent }) as Context<unknown>;
 
@@ -501,15 +497,17 @@ describe("validation", () => {
 		} catch (e) {
 			error = e;
 		}
-		expect(error).toBeInstanceOf(InvalidSpec);
-		const invalid = error as InvalidSpec;
-		expect(invalid.name).toBe("InvalidSpec");
+		expect(error).toBeInstanceOf(EsteiraError);
+		if (!(error instanceof EsteiraError && error.code === "invalid-spec"))
+			throw error;
+		expect(error.name).toBe("EsteiraError");
+		const invalid = error.details;
 		expect(invalid.issues.map((i) => i.code)).toEqual([
 			"unknown_function",
 			"unknown_path",
 			"invalid_policy",
 		]);
-		expect(invalid.message).toBe(
+		expect(error.message).toBe(
 			'Invalid pipe spec "checkout": no function "nope" in registry.functions at /stages/0/user/use (user) (and 2 more)',
 		);
 	});
@@ -690,7 +688,7 @@ describe("execution", () => {
 		await clock.runAll();
 		const error = await caught;
 		expect(calls).toBe(3);
-		expect(error).toBeInstanceOf(StepTimeout);
+		expect(error).toMatchObject({ code: "timeout" });
 		const q = fromJSON(
 			{
 				name: "q",
@@ -741,12 +739,12 @@ describe("execution", () => {
 		expect(p.run(1)).toBe(2);
 	});
 
-	test("sync: a registered function returning a Promise throws a TypeError", () => {
+	test("sync: a registered function returning a Promise throws EsteiraError sync-violation", () => {
 		const p = fromJSON(
 			{ name: "p", mode: "sync", stages: [{ a: { use: "later" } }] },
 			{ functions: { later: async () => 1 } },
 		);
-		expect(() => p.run(1)).toThrow(TypeError);
+		expect(() => p.run(1)).toThrow(EsteiraError);
 	});
 
 	test("snapshot and resume work for a loaded pipe", async () => {

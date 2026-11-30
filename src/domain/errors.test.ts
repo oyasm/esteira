@@ -1,40 +1,96 @@
 import { describe, expect, test } from "bun:test";
 import {
+	EsteiraError,
+	type EsteiraErrorCode,
 	type FailureInfo,
 	failureOf,
 	markFailure,
-	StepTimeout,
-	SyncViolation,
-	UnmatchedCase,
 } from "./errors";
 
 describe("errors", () => {
-	test("StepTimeout carries path and timeout", () => {
-		const error = new StepTimeout("pay/auth", 200);
+	test('EsteiraError "timeout" carries path and timeout', () => {
+		const error = new EsteiraError("timeout", {
+			path: "pay/auth",
+			timeout: 200,
+		});
 		expect(error).toBeInstanceOf(Error);
-		expect(error).toBeInstanceOf(StepTimeout);
-		expect(error.name).toBe("StepTimeout");
-		expect(error.path).toBe("pay/auth");
-		expect(error.timeout).toBe(200);
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error.name).toBe("EsteiraError");
+		expect(error.code).toBe("timeout");
+		expect(error.details).toEqual({ path: "pay/auth", timeout: 200 });
 		expect(error.message).toBe('Step "pay/auth" timed out after 200ms');
 	});
 
-	test("UnmatchedCase and SyncViolation carry their fields", () => {
-		const unmatched = new UnmatchedCase("payment", "boleto");
-		expect(unmatched).toBeInstanceOf(Error);
-		expect(unmatched.name).toBe("UnmatchedCase");
-		expect(unmatched.path).toBe("payment");
-		expect(unmatched.key).toBe("boleto");
+	test('"unmatched-case" and "sync-violation" carry their details', () => {
+		const unmatched = new EsteiraError("unmatched-case", {
+			path: "payment",
+			key: "boleto",
+		});
+		expect(unmatched.details).toEqual({ path: "payment", key: "boleto" });
 		expect(unmatched.message).toBe(
 			'Strategy "payment" has no case "boleto" and no otherwise',
 		);
-		const violation = new SyncViolation("a", "promise");
-		expect(violation).toBeInstanceOf(TypeError);
-		expect(violation.name).toBe("SyncViolation");
-		expect(violation.path).toBe("a");
-		expect(violation.reason).toBe("promise");
-		expect(new SyncViolation("b", "timeout").message).toContain('"b"');
-		expect(new SyncViolation("c", "async-node").reason).toBe("async-node");
+		const violation = new EsteiraError("sync-violation", {
+			path: "a",
+			reason: "promise",
+		});
+		expect(violation.details).toEqual({ path: "a", reason: "promise" });
+		expect(violation.message).toBe(
+			'Node "a" returned a promise in a sync pipe',
+		);
+		const timeout = new EsteiraError("sync-violation", {
+			path: "b",
+			reason: "timeout",
+		});
+		expect(timeout.message).toContain('"b"');
+	});
+
+	test("every code has a default message, and an explicit message wins", () => {
+		expect(
+			new EsteiraError("declaration", {
+				code: "empty-pipe",
+				pipe: "p",
+				path: "",
+			}).message,
+		).toBe("esteira: invalid declaration (empty-pipe)");
+		expect(
+			new EsteiraError("snapshot-mismatch", { reason: "pipe" }).message,
+		).toBe("esteira: snapshot cannot be resumed (pipe)");
+		expect(
+			new EsteiraError("invalid-spec", { issues: [], pipe: "x" }).message,
+		).toBe('Invalid pipe spec "x": no issue');
+		expect(
+			new EsteiraError("timeout", { path: "a", timeout: 1 }, "custom").message,
+		).toBe("custom");
+	});
+
+	test("details are frozen copies", () => {
+		const details = { path: "a", timeout: 1 };
+		const error = new EsteiraError("timeout", details);
+		expect(error.details).not.toBe(details);
+		expect(Object.isFrozen(error.details)).toBe(true);
+	});
+
+	test("instanceof and code narrow details, with no helper", () => {
+		const caught: unknown = new EsteiraError("unmatched-case", {
+			path: "s",
+			key: "k",
+		});
+		if (caught instanceof EsteiraError && caught.code === "unmatched-case") {
+			const key: string = caught.details.key;
+			expect(key).toBe("k");
+			// @ts-expect-error: timeout belongs to the details of "timeout"
+			expect(caught.details.timeout).toBeUndefined();
+		} else throw new Error("not narrowed");
+		const other: unknown = caught;
+		if (other instanceof EsteiraError) {
+			const code: EsteiraErrorCode = other.code;
+			expect(code).toBe("unmatched-case");
+			// @ts-expect-error: details is a union until code is checked
+			expect(other.details.key).toBe("k");
+		}
+		// @ts-expect-error: details must match the code
+		expect(new EsteiraError("timeout", { path: "a", key: "k" })).toBeDefined();
 	});
 
 	test("markFailure and failureOf keep the information aside", () => {

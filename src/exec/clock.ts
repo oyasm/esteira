@@ -5,7 +5,7 @@
 import type { Clock } from "../types";
 
 /**
- * Default clock: now() is Date.now(). sleep(ms, signal) rejects with signal.reason when the signal aborts
+ * @internal Default clock: now() is Date.now(). sleep(ms, signal) rejects with signal.reason when the signal aborts
  * (at once if it already is) and clears its timer.
  */
 export const systemClock: Clock = Object.freeze({
