@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import {
-	type Expr,
-	evaluate,
-	inspectExpr,
-	MAX_EXPR_DEPTH,
-	MAX_EXPR_NODES,
-} from "./expr";
+import { type Expr, evaluate, MAX_EXPR_DEPTH, MAX_EXPR_NODES } from "./expr";
+import { inspectExpr } from "./expr-inspect";
 
 const state: Record<string, unknown> = {
 	n: 5,

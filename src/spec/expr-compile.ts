@@ -3,7 +3,8 @@
  * are parsed once, and evaluation is the total evaluator of the domain.
  * Layer: spec
  */
-import { type Expr, evaluate, inspectExpr } from "../domain/expr";
+import { type Expr, evaluate } from "../domain/expr";
+import { inspectExpr } from "../domain/expr-inspect";
 import { pathResolver, type Resolver } from "./paths";
 
 /** A resolver for a path ("$a.b") or an already validated expression. */

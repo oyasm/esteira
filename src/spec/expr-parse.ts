@@ -4,12 +4,8 @@
  * Layer: spec
  */
 import { EsteiraError } from "../domain/errors";
-import {
-	type Expr,
-	type ExprPath,
-	inspectExpr,
-	MAX_EXPR_DEPTH,
-} from "../domain/expr";
+import { type Expr, type ExprPath, MAX_EXPR_DEPTH } from "../domain/expr";
+import { inspectExpr } from "../domain/expr-inspect";
 import { parsePath } from "./paths";
 
 interface Token {

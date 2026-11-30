@@ -3,7 +3,7 @@
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
-import { inspectExpr } from "../domain/expr";
+import { inspectExpr } from "../domain/expr-inspect";
 import { parsePath } from "./paths";
 import { at, type Sink } from "./validate-shared";
 
