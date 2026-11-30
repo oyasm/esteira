@@ -2,19 +2,30 @@
  * The nodes a snapshot holds as completed that have an undo, in the order they completed, as compensation calls
  * them: what pipe.cancel(snapshot) undoes, and what resume hands to the run so that a resumed run that fails
  * compensates them too. A node is completed when its last trail entry is ok or restored; a strategy that
- * completed also stands for the case it chose (trail entry choice), whose output is the strategy's. The output
+ * completed also stands for the case it chose (trail entry choice), whose output is the strategy's. A node
+ * whose last trail entry is "undone" was compensated already (the run that failed, a retry of its parent) and
+ * is left out, so a snapshot is never compensated twice. The output
  * is decoded when the undo runs (what decode throws fails that undo). The level an undo sees is rebuilt from
  * the snapshot: the outputs of its level by step name, with input only at the top level.
  *
  * Layer: persist
  */
+import { kindOf } from "../domain/kinds";
 import {
 	type CompiledNode,
 	type CompiledPipe,
+	type PipeNode,
 	type StrategyNode,
 	undoOf,
 } from "../domain/node";
-import { ITEM, lastSegment, normalizePath } from "../domain/path";
+import {
+	isItemPath,
+	itemIndexOf,
+	lastSegment,
+	levelPrefix,
+	normalizePath,
+	parentPath,
+} from "../domain/path";
 import type { SnapshotData } from "../domain/snapshot";
 import type { Done, UndoLevel } from "../exec/compensate";
 import type { TrailEntry } from "../types";
@@ -73,7 +84,7 @@ class SnapshotReader {
 			path,
 			node,
 			undo,
-			level: this.levelOf(levelPath(path)),
+			level: this.levelOf(levelPrefix(path)),
 			output: () => this.value(from, source),
 		};
 	}
@@ -97,7 +108,7 @@ class SnapshotReader {
 			if (node === undefined || stagePrefix(path) !== prefix) continue;
 			state[lastSegment(path)] = this.safeValue(path, node);
 		}
-		const index = itemIndex(prefix);
+		const index = itemIndexOf(prefix);
 		const level: UndoLevel = {
 			state,
 			parent:
@@ -120,31 +131,18 @@ class SnapshotReader {
 	private pipeNameAt(prefix: string): string {
 		if (prefix === "") return this.pipe.name;
 		const node = this.nodeAt(prefix);
-		const mounted =
-			node?.kind === "pipe"
-				? node
-				: node?.kind === "step"
-					? node.target
-					: node?.kind === "when" && node.target.kind === "pipe"
-						? node.target
-						: undefined;
+		const mounted = node && mountedPipe(node);
 		if (mounted) return mounted.pipe ?? mounted.name;
 		return this.pipeNameAt(outerLevel(prefix));
 	}
 }
 
-/** The path a case or an item stands under: "pay:card" -> "pay", "items/~3" -> "items"; others unchanged. */
-function outerOf(path: string): string {
-	const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf(":"));
-	return cut < 0 ? "" : path.slice(0, cut);
-}
-
-/** The prefix of the level a node at path runs in: its path up to the last "/" (a case runs in the level of its strategy). */
-function levelPath(path: string): string {
-	const base = path.replace(/:[^/:]*$/, "");
-	if (isItem(base)) return base;
-	const cut = base.lastIndexOf("/");
-	return cut < 0 ? "" : base.slice(0, cut);
+/** The pipe mounted at a node: the node itself, or the pipe its target (at the same path) mounts. */
+function mountedPipe(node: CompiledNode): PipeNode | undefined {
+	if (node.kind === "pipe") return node;
+	for (const child of kindOf(node).children(node))
+		if (child.path === node.path) return mountedPipe(child);
+	return undefined;
 }
 
 /**
@@ -152,25 +150,14 @@ function levelPath(path: string): string {
  * (the parent a mounted pipe and an item get).
  */
 function outerLevel(prefix: string): string {
-	return levelPath(isItem(prefix) ? outerOf(prefix) : prefix);
+	return levelPrefix(isItemPath(prefix) ? (parentPath(prefix) ?? "") : prefix);
 }
 
 /** The prefix of the level a stored stage belongs to, or undefined for a case or an item (not a stage). */
 function stagePrefix(path: string): string | undefined {
 	const slash = path.lastIndexOf("/");
-	if (path.lastIndexOf(":") > slash || isItem(path)) return undefined;
+	if (path.lastIndexOf(":") > slash || isItemPath(path)) return undefined;
 	return slash < 0 ? "" : path.slice(0, slash);
-}
-
-const ITEM_END = new RegExp(`(^|/)${ITEM}\\d+$`);
-
-/** True for the path of a map item ("items/~3"). */
-const isItem = (path: string): boolean => ITEM_END.test(path);
-
-/** The index of the innermost item a level lies in, or undefined outside map items. */
-function itemIndex(prefix: string): number | undefined {
-	const found = [...prefix.matchAll(/(?:^|\/)~(\d+)(?=$|[/:])/g)].at(-1);
-	return found ? Number(found[1]) : undefined;
 }
 
 /**
@@ -183,20 +170,33 @@ export function doneOf(
 	parent: unknown,
 ): Done[] {
 	const reader = new SnapshotReader(pipe, data, parent);
+	const last = lastEntries(data.trail);
+	const undone = new Set(
+		last.flatMap((entry) => (entry.status === "undone" ? [entry.path] : [])),
+	);
 	const out: Done[] = [];
-	for (const entry of lastEntries(data.trail)) {
+	for (const entry of last) {
 		if (!COMPLETED.has(entry.status)) continue;
 		const node = reader.nodeAt(entry.path);
 		if (node === undefined) continue;
-		if (node.kind === "strategy" && entry.choice !== undefined) {
-			const chosen = caseOf(node, entry.choice);
-			const found =
-				chosen &&
-				reader.done(`${entry.path}:${chosen.name}`, chosen, entry.path);
-			if (found) out.push(found);
-		}
+		const chosen = chosenCase(reader, node, entry, undone);
+		if (chosen) out.push(chosen);
 		const found = reader.done(entry.path, node, entry.path);
 		if (found) out.push(found);
 	}
 	return out;
+}
+
+/** The case a completed strategy chose, as a completed node, unless it was undone already. */
+function chosenCase(
+	reader: SnapshotReader,
+	node: CompiledNode,
+	entry: TrailEntry,
+	undone: ReadonlySet<string>,
+): Done | undefined {
+	if (node.kind !== "strategy" || entry.choice === undefined) return undefined;
+	const chosen = caseOf(node, entry.choice);
+	if (chosen === undefined) return undefined;
+	const path = `${entry.path}:${chosen.name}`;
+	return undone.has(path) ? undefined : reader.done(path, chosen, entry.path);
 }

@@ -3,16 +3,22 @@
  * with run:start, run:end and the last snapshot on failure when anybody observes the run. A run that
  * suspended (a wait without its signal) ends with the snapshot of the suspension, run:end "suspended" and
  * EsteiraError "suspended". A run that failed first compensates the nodes it remembered (their undo, last
- * completed first), then ends with run:end and the original error. Layer: exec.
+ * completed first, after the late work of closed scopes has settled) and takes its snapshot once more with the
+ * undone nodes, then ends with run:end and the original error. Layer: exec.
  */
 import { EsteiraError, failureOf, markFailure } from "../domain/errors";
 import type { CompiledPipe } from "../domain/node";
 import type { WaitInfo } from "../domain/snapshot";
-import { compensate } from "./compensate";
+import {
+	compensate,
+	earlierFailures,
+	remembered,
+	settleLate,
+} from "./compensate";
 import type { Driver } from "./driver";
 import { emitRunEnd, emitRunStart } from "./emit";
 import { runAny } from "./engine";
-import { attachSnapshot } from "./failure";
+import { attachSnapshot, snapshotUndone } from "./failure";
 import type { AnyRunOptions, Internal } from "./hooks";
 import { initialState, startIndex } from "./restore";
 import { runSequence } from "./sequence";
@@ -77,16 +83,26 @@ function observed(
 }
 
 /**
- * The compensation of a failed run, once the pending checkpoints are done: the undos of the remembered nodes,
- * whose failures go to failureOf(error).compensation. Nothing to do when nothing with an undo completed.
+ * The compensation of a failed run, once the pending checkpoints are done and the late work under closed scopes
+ * has settled: the undos of the remembered nodes, whose failures (with those of earlier undos, by a retry) go
+ * to failureOf(error).compensation, then the snapshot with the undone nodes. Nothing to do when nothing with an
+ * undo completed.
  */
 function compensateRun(f: Frame, error: unknown): Maybe<void> {
-	const done = f.done;
-	if (done === undefined || done.size === 0) return undefined;
+	if (f.done === undefined) return undefined;
 	return chain(f.queue, () =>
-		chain(compensate(f, done.values()), ({ failed }) => {
-			const info = failureOf(error);
-			if (info) markFailure(error, { ...info, compensation: failed });
+		chain(settleLate(f), () => {
+			const list = remembered(f);
+			const earlier = earlierFailures(f);
+			if (list.length === 0 && earlier === undefined) return undefined;
+			return chain(compensate(f, list), ({ compensated, failed }) => {
+				const info = failureOf(error);
+				const compensation = earlier ? [...earlier, ...failed] : failed;
+				if (info) markFailure(error, { ...info, compensation });
+				// The trail changed (undone entries): the last snapshot no longer tells what is still done.
+				if (compensated.length === 0 && earlier === undefined) return undefined;
+				return snapshotUndone(f, compensated.at(-1) ?? "");
+			});
 		}),
 	);
 }

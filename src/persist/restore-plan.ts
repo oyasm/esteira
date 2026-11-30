@@ -30,13 +30,25 @@ export interface RestorePlan {
 
 const DONE = new Set(["ok", "skipped", "restored"]);
 
-/** Paths done in the snapshot: in state, or with a last trail entry ok, skipped or restored. */
+/**
+ * Paths done in the snapshot: in state, or with a last trail entry ok, skipped or restored. A path whose last
+ * entry is "undone" was compensated (its effect was undone): neither it, nor what lies within it, nor what it
+ * lies within is done, so it runs again on resume, inside the nodes around it.
+ */
 function donePaths(snapshot: SnapshotData): Set<string> {
 	const lastStatus = new Map<string, string>();
 	for (const entry of snapshot.trail) lastStatus.set(entry.path, entry.status);
 	const done = new Set<string>(Object.keys(snapshot.state));
 	for (const [path, status] of lastStatus) if (DONE.has(status)) done.add(path);
+	for (const [path, status] of lastStatus)
+		if (status === "undone") forgetAround(done, path);
 	return done;
+}
+
+/** Drops from done the path, every path within it and every path it lies within. */
+function forgetAround(done: Set<string>, path: string): void {
+	for (const at of [...done])
+		if (isWithin(at, path) || isWithin(path, at)) done.delete(at);
 }
 
 /**
@@ -175,7 +187,8 @@ function forget(
 
 /**
  * Decodes and plans. A path is done when it is in state, or when its last trail entry is ok, skipped or
- * restored (a step that returned undefined, a when that was skipped: JSON drops undefined). A strategy not
+ * restored (a step that returned undefined, a when that was skipped: JSON drops undefined), unless an undone
+ * node lies within it or it lies within one (see donePaths). A strategy not
  * done with something done below a case keeps that case; a when not done with something done below it keeps
  * running its target. A map stored as its item count (it stopped among its items) is not done: its count goes
  * to counts and its done items are restored one by one. The paths in rerun, and everything within them, are

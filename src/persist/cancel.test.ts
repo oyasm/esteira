@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
 import { codec } from "../declare/nodes";
 import { EsteiraError, failureOf } from "../domain/errors";
+import { monitor } from "../observe/monitor";
 import type { PipeEvent, SnapshotData } from "../types";
 
 class Boom extends Error {
@@ -67,15 +68,80 @@ describe("pipe.cancel(snapshot)", () => {
 		expect(
 			events.map(
 				(e) =>
-					e.type === "node:undo" &&
-					`${e.runId === outcome.snapshot.runId} ${e.path} ${e.status}`,
+					`${e.runId === outcome.snapshot.runId} ${e.type} ${"path" in e ? e.path : ""} ${"status" in e ? e.status : ""}`,
 			),
 		).toEqual([
-			"true items/~1 ok",
-			"true items/~0 ok",
-			"true at ok",
-			"true hold ok",
+			"true run:start  ",
+			"true node:undo items/~1 ok",
+			"true node:undo items/~0 ok",
+			"true node:undo at ok",
+			"true node:undo hold ok",
+			"true run:end  ok",
 		]);
+	});
+
+	test("observers see the cancel as a run: run:start (resumed), the undos, run:end; the monitor shows it", async () => {
+		const refund = new Error("refund down");
+		const flow = pipe<number>("watched")(
+			{ a: { run: () => 1, undo: () => undefined } },
+			{
+				b: {
+					run: () => 2,
+					undo: () => {
+						throw refund;
+					},
+				},
+			},
+			{ approval: { wait: {} } },
+		);
+		const outcome = await flow.start(0, { runId: "w1" });
+		if (outcome.status !== "suspended")
+			throw new Error("expected a suspension");
+		const watch = monitor();
+		const events: PipeEvent[] = [];
+		await flow.cancel(outcome.snapshot, {
+			observers: [watch, (e) => events.push(e)],
+		});
+		const start = events[0];
+		expect(start?.type === "run:start" && start.resumed).toBe(true);
+		const end = events.at(-1);
+		expect(end?.type === "run:end" && [end.status, end.error]).toEqual([
+			"error",
+			refund,
+		]);
+		const view = watch.get("w1");
+		expect(view?.status).toBe("error");
+		expect(
+			view?.root.children
+				.filter((n) => n.path === "a" || n.path === "b")
+				.map((n) => [n.path, n.status]),
+		).toEqual([
+			["a", "undone"],
+			// A failed undo leaves the node as it was; the cancel run never ran it.
+			["b", "pending"],
+		]);
+	});
+
+	test("the snapshot of a run that compensated itself has nothing left to cancel", async () => {
+		const { calls, undo } = journal();
+		const flow = pipe<number>("done-already")(
+			{ a: { run: () => 1, undo: undo("a") } },
+			{
+				ship: () => {
+					throw new Boom("ship");
+				},
+			},
+		);
+		const error = await flow
+			.run(0, { onSnapshot: () => undefined })
+			.catch((e: unknown) => e);
+		expect(calls).toEqual(["a:1"]);
+		const snapshot = failureOf(error)?.snapshot as SnapshotData;
+		expect(await flow.cancel(snapshot as never)).toEqual({
+			compensated: [],
+			failed: [],
+		});
+		expect(calls).toEqual(["a:1"]);
 	});
 
 	test("compensates a failed run of compensate: false; failures are returned, not thrown", async () => {
