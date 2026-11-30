@@ -165,9 +165,20 @@ The EventStore holds what the engine captured. Keep `capture` off, or set `redac
 - **Trigger:** `engine.connect(trigger)` wires a source of runs (a queue, a webhook, a cron) to `engine.start`; pass the idempotency key of the message so a redelivery gives the same run.
 - **Transport:** `engine.handle(command)` and `engine.subscribe(filter, onEvent)` are the server side; `@esteira/http` serves them over HTTP and SSE (`fetchHandler`) and gives the client side (`httpTransport`). It has no authentication: put yours in front.
 
+## Deploying a new version
+
+A run that is suspended or failed keeps the snapshot of the pipe that ran it. When a deploy changes the structure of that pipe (or its manual `version`), the new code cannot resume the old snapshot as it is. There are two ways to carry such runs across a deploy, and they combine.
+
+- **Draining:** give the engine the old version next to the new one, current first: `createEngine({ pipes: { checkout: [checkoutV2, checkoutV1] }, store })`. New runs start in v2; a stored run goes on with the version of its snapshot while that version is in the list, so old runs end on the old code. Drop v1 from the list once `list({ pipe: "checkout", status })` shows no run left with its `version`. Every version in a list must be of the same pipe name, with distinct versions.
+- **Migration:** give the new version `migrate` (TypeScript only), keyed by the version old snapshots have (a manual `version`, or the hash `"1:…"` that `RunRecord.version` shows): `pipe("checkout", { version: "2", migrate: { "1": (s) => ({ ...s, version: "2", state: rename(s.state) }) } })`. When the engine has no exact version for a run, the current one migrates its snapshot and resumes it. The exact version always wins, so a list may hold both.
+
+Whichever pipe goes on with the run is written to `RunRecord.version` when the run is claimed. A run that no version can resume is refused before it is claimed: `signal`, `retry` and `cancel` reject with `EsteiraError` `"snapshot-mismatch"` (`failureOf` phase `"snapshot"`) and nothing is written, so the run stays as it was until you deploy a version or a migration that takes it.
+
+Signal by token when you can. A migration may rename or move a wait: the token stays in the migrated snapshot, but the old path does not, so `signal({ runId, path })` with the old path is refused (`"snapshot-mismatch"` with reason `"signal"`) while `signal({ token })` reaches the wait wherever it is now.
+
 ## What to expect
 
 - A step runs at least once. If the process dies after the effect and before the checkpoint, a retry runs it again: use `${ctx.runId}:${ctx.path}` as the idempotency key towards the outside.
-- There is no deterministic replay: a resumed run does not re-execute the finished steps to rebuild state; it restores their outputs from the snapshot. Changing the structure of a pipe while runs are in flight is a `"snapshot-mismatch"` unless you pin `version`.
+- There is no deterministic replay: a resumed run does not re-execute the finished steps to rebuild state; it restores their outputs from the snapshot. Changing the structure of a pipe while runs are in flight is a `"snapshot-mismatch"` unless you pin `version`, keep the old version in the engine or migrate (see [Deploying a new version](#deploying-a-new-version)).
 - Snapshots (and so records) hold step outputs in clear text. Use `encode` or `snapshot: false` on sensitive steps; see [SECURITY.md](../../SECURITY.md).
 - The engine has no server of its own; run it in as many processes as you like over the same store.

@@ -3,6 +3,7 @@ import { makeCheckout, order, pay } from "../checkout.fixtures";
 import { pipe, useCases } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import type { ParallelNode } from "../domain/node";
+import { versionOf } from "../domain/version";
 import type { Internal } from "../exec/hooks";
 import {
 	compiledOf,
@@ -442,6 +443,23 @@ describe("pipe options", () => {
 		expect(declaredWith({ version: 1 }).code).toBe("invalid-option");
 		expect(declaredWith({ other: 1 }).code).toBe("invalid-option");
 		expect(declaredWith(null).code).toBe("invalid-option");
+	});
+
+	test("migrate must map non-empty versions to functions, without the version of the pipe", () => {
+		const step = (s: unknown) => s;
+		for (const migrate of [5, null, [], () => 1, { "1": 2 }, { "": step }])
+			expect(declaredWith({ migrate }).code).toBe("invalid-option");
+		expect(declaredWith({ version: "7", migrate: { "7": step } }).code).toBe(
+			"invalid-option",
+		);
+		const hash = versionOf(compiledOf(pipe("p")({ a: () => 1 })));
+		expect(declaredWith({ migrate: { [hash]: step } }).code).toBe(
+			"invalid-option",
+		);
+		const ok = pipe("p", { version: "2", migrate: { "1": (s) => s } })({
+			a: () => 1,
+		});
+		expect(isPipe(ok)).toBe(true);
 	});
 
 	test("the version is kept with the compiled pipe; without it nothing changes", () => {

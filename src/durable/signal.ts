@@ -1,21 +1,28 @@
 /**
- * What engine.signal does before it claims a run: finds the run and the wait a signal targets, and admits
- * the payload through the validate of that wait, so that a refused signal rejects with the error of validate
- * and writes nothing (the run stays suspended, at the same revision). Layer: durable.
+ * What engine.signal does before it claims a run: finds the run and the wait a signal targets, picks the
+ * version of the pipe that goes on with it (versions.ts), checks its snapshot against that pipe (as resume
+ * would, migrating it) and admits the payload through the validate of that wait, so
+ * that a snapshot the pipe cannot resume, or a refused signal, rejects and writes nothing (the run stays
+ * suspended, at the same revision). Layer: durable.
  */
 import { compiledOf } from "../declare/pipe";
 import { EsteiraError } from "../domain/errors";
-import { admitAhead } from "../persist/signals";
 import type { SnapshotData } from "../domain/snapshot";
-import type { AnyPipe } from "../types";
-import { pipeNamed } from "./handle";
+import { validateMarked } from "../persist/resume";
+import { admitAhead, signalsOf } from "../persist/signals";
 import type { RunRecord, RunStore } from "./ports";
 import type { SignalTarget } from "./protocol";
+import type { DurablePipe } from "./turn";
+import { type PipeTable, pipeFor } from "./versions";
 
 /** A suspended run a signal targets, and what to resume it with. */
 export interface SignalTurn {
 	readonly record: RunRecord;
-	/** The snapshot the run is suspended with. */
+	/** The pipe that resumes the run (see pipeFor). */
+	readonly pipe: DurablePipe;
+	/** The version of pipe. */
+	readonly version: string;
+	/** The snapshot the run is suspended with, validated against pipe. */
 	readonly snapshot: SnapshotData;
 	/** options.signals of the resume, already admitted: resume does not validate it again. */
 	readonly signals: Readonly<Record<string, unknown>>;
@@ -44,14 +51,15 @@ async function targetOf(
 }
 
 /**
- * Reads the run a signal targets, checks it waits there and admits the payload, writing nothing.
+ * Reads the run a signal targets, checks it waits there, validates its snapshot against the pipe and admits
+ * the payload, writing nothing.
  * @throws EsteiraError "conflict" (no such run or token, or the run is not suspended), "snapshot-mismatch"
- * with reason "signal" (the run does not wait at that path or token), or what the validate of the wait threw
- * (failureOf phase "signal").
+ * (reason "signal": the run does not wait at that path or token; any other reason: the pipe cannot resume
+ * its snapshot, failureOf phase "snapshot"), or what the validate of the wait threw (failureOf phase "signal").
  */
 export async function admitSignal(
 	store: RunStore,
-	pipes: Readonly<Record<string, AnyPipe>>,
+	pipes: PipeTable,
 	target: SignalTarget,
 	payload: unknown,
 ): Promise<SignalTurn> {
@@ -69,8 +77,13 @@ export async function admitSignal(
 			reason: "signal",
 			path: key,
 		});
+	const { pipe, version } = pipeFor(pipes, record);
+	const compiled = compiledOf(pipe);
+	// Validated before the payload: the validate of a wait must not run against a snapshot of another structure.
+	const snapshot = validateMarked(compiled, record.snapshot);
 	const signals = { [key]: payload };
-	const pipe = compiledOf(pipeNamed(pipes, record.pipe));
-	await admitAhead(pipe, signals, new Map([[wait.path, payload]]));
-	return { record, snapshot: record.snapshot, signals };
+	const byPath =
+		signalsOf(snapshot, signals) ?? new Map([[wait.path, payload]]);
+	await admitAhead(compiled, signals, byPath);
+	return { record, pipe, version, snapshot, signals };
 }

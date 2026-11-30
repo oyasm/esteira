@@ -6,11 +6,12 @@ import type { AnyPipe } from "../types";
 import type { Engine } from "./engine";
 import type { Command, Reply } from "./protocol";
 import { detailsOf, errorInfo } from "./record";
+import { type PipeTable, versionsNamed } from "./versions";
 
 /** Applies command to engine; never rejects. */
 export async function handleCommand(
 	engine: Engine,
-	pipes: Readonly<Record<string, AnyPipe>>,
+	pipes: PipeTable,
 	command: Command,
 ): Promise<Reply> {
 	try {
@@ -29,7 +30,7 @@ export async function handleCommand(
 
 async function apply(
 	engine: Engine,
-	pipes: Readonly<Record<string, AnyPipe>>,
+	pipes: PipeTable,
 	command: Command,
 ): Promise<Reply> {
 	switch (command.type) {
@@ -69,12 +70,7 @@ async function apply(
 	}
 }
 
-/** The pipe of the engine with this name. @throws TypeError when there is none. */
-export function pipeNamed(
-	pipes: Readonly<Record<string, AnyPipe>>,
-	name: string,
-): AnyPipe {
-	const pipe = Object.hasOwn(pipes, name) ? pipes[name] : undefined;
-	if (!pipe) throw new TypeError(`esteira: the engine has no pipe "${name}"`);
-	return pipe;
+/** The current pipe of the engine with this name (the first of its versions). @throws TypeError when there is none. */
+export function pipeNamed(pipes: PipeTable, name: string): AnyPipe {
+	return versionsNamed(pipes, name).current;
 }
