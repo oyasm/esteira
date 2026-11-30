@@ -97,7 +97,7 @@ packages/        adaptadores externos: otel, http, ui-model, dashboard, editor, 
 
   Nenhum valor exportado novo por causa deles.
 - **Uma classe de erro só:** `EsteiraError` com `code` discriminado.
-  - Códigos: `"timeout" | "unmatched-case" | "sync-violation" | "declaration" | "invalid-spec" | "snapshot-mismatch" | "suspended"`.
+  - Códigos: `"timeout" | "unmatched-case" | "sync-violation" | "declaration" | "invalid-spec" | "snapshot-mismatch" | "suspended" | "conflict"` (o último entrou na Fase 3, para o CAS do motor durável).
   - Os detalhes vêm tipados por código: `path`, `issues`, `reason`, `snapshot`...
   - Ela substitui `StepTimeout`, `UnmatchedCase`, `SyncViolation`, `DeclarationError`, `InvalidSpec` e `SnapshotMismatch`, além do `Suspended` que estava planejado.
   - Uso: `e instanceof EsteiraError && e.code === "timeout"`.
@@ -246,7 +246,7 @@ Cada nó entra como um `KindDef` (domínio), mais o tratamento em `exec`, o caso
 
 | Onda | Agente | Modelo | Tarefa |
 |---|---|---|---|
-| 8 | O | **Opus** | Escrever `durable/ports.ts`:<br>• `RunStore`: `create`, `get`, `update(rec, expectedRevision)` (CAS), `findWait`, `list`<br>• `EventStore`<br>• `Scheduler`<br>• `Trigger`<br>• `Transport`, com `Command` como união JSON<br>Escrever `durable/engine.ts` com `createEngine({ pipes, store, events?, scheduler?, clock? })`, que oferece `start`, `signal`, `retry`, `cancel`, `get`, `list` e `history`. O motor persiste via `onSnapshot` com CAS e expõe `ctx.idempotencyKey` |
+| 8 | O | **Opus** | Escrever `durable/ports.ts`:<br>• `RunStore`: `create`, `get`, `update(rec, expectedRevision)` (CAS), `findWait`, `list`<br>• `EventStore`<br>• `Scheduler`<br>• `Trigger`<br>• `Transport`, com `Command` como união JSON<br>Escrever `durable/engine.ts` com `createEngine({ pipes, store, events?, scheduler?, clock? })`, que oferece `start`, `signal`, `retry`, `cancel`, `get`, `list` e `history`. O motor persiste via `onSnapshot` com CAS; a chave de idempotência por passo é `${ctx.runId}:${ctx.path}` (documentada, sem API nova) |
 | 9 ∥ | P | Sonnet | Escrever, em `testing/`, as referências `memoryStore`, `memoryEvents` e `manualScheduler`, e as suítes de contrato `runStoreContract` e `schedulerContract` |
 | 9 ∥ | Q | Sonnet | Criar `packages/http` com `fetchHandler(engine)` (Web `Request`/`Response` e SSE) e `httpTransport(url)` |
 | R | Revisor | **Opus** | Revisar com os cenários de aprovação, prazo, crash depois de N checkpoints e dois workers disputando o CAS |
