@@ -154,7 +154,7 @@ export interface MapNode extends NodeBase<"map"> {
 export interface WaitNode extends NodeBase<"wait"> {
 	/** Gives what the host is told about the wait (the waits of the outcome, snapshot.suspended). */
 	readonly data?: NodeFn;
-	/** Checks the payload of the signal and gives the output; what it throws is the error of the node. */
+	/** Checks the payload of the signal and gives the output; what it throws refuses the signal (resume rejects with it and the run stays suspended). */
 	readonly validate?: (raw: unknown) => unknown;
 	/** Ms after the suspension by which the host should act; data for the host, the run never sleeps. */
 	readonly deadline?: number;

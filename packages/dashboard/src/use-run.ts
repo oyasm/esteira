@@ -1,12 +1,16 @@
 /**
- * The live hooks of one run: its record (useRunRecord) and its record, events and tree (useRunView), kept
- * current by a subscription on the Transport. Layer: dashboard
+ * The live hooks of one run: its record (useRunRecord) and its record, events and tree (useRunView). Both read
+ * the shared feed of the run (run-feed.ts), so any number of components on one run make one live pull over
+ * the one stream of the transport. Layer: dashboard
  */
-import type { PipeEvent } from "esteira";
-import type { Description } from "esteira/observe";
-import { applyEvent, createRunView, type RunView } from "esteira/observe";
-import { useEffect, useMemo, useState } from "react";
-import { replyError, startLivePull } from "./live-pull";
+import type { RunView } from "esteira/observe";
+import { useCallback, useSyncExternalStore } from "react";
+import {
+	followRun,
+	type RunFeedState,
+	runState,
+	setRunRecord,
+} from "./run-feed";
 import type { RunEvent, RunRecord, Transport } from "./types";
 
 /** What useRunRecord gives. */
@@ -15,7 +19,7 @@ export interface RunRecordState {
 	record: RunRecord | undefined;
 	/** The message of the last failed request, cleared by the next good one. */
 	error: string | undefined;
-	/** Replaces the record, for an action that already holds the new one. */
+	/** Replaces the record (for every component on the run), for an action that already holds the new one. */
 	setRecord(record: RunRecord): void;
 }
 
@@ -27,17 +31,23 @@ export interface RunViewState {
 	events: readonly RunEvent[];
 	/** The tree of the pipe with the state of the run; undefined until the description arrives. */
 	view: RunView | undefined;
+	/**
+	 * True when the history is empty (the engine has no EventStore) and the run has stopped: the tree then
+	 * comes from the trail of the last snapshot of the record.
+	 */
+	fromSnapshot: boolean;
 	/** The message of the last failed request. */
 	error: string | undefined;
 }
 
-async function readRecord(
-	transport: Transport,
-	runId: string,
-): Promise<RunRecord | string> {
-	const reply = await transport.request({ type: "get", runId });
-	if (reply.type === "run") return reply.run ?? `run ${runId} not found`;
-	return replyError(reply) ?? "unexpected reply";
+/** The shared state of the run, current while the run emits events. */
+function useRunFeed(transport: Transport, runId: string): RunFeedState {
+	const follow = useCallback(
+		(changed: () => void) => followRun(transport, runId, changed),
+		[transport, runId],
+	);
+	const read = () => runState(transport, runId);
+	return useSyncExternalStore(follow, read, read);
 }
 
 /** The run record, current while the run emits events. */
@@ -45,87 +55,24 @@ export function useRunRecord(
 	transport: Transport,
 	runId: string,
 ): RunRecordState {
-	const [record, setRecord] = useState<RunRecord>();
-	const [error, setError] = useState<string>();
-	useEffect(() => {
-		setRecord(undefined);
-		setError(undefined);
-		return startLivePull(transport, runId, async (alive) => {
-			const got = await readRecord(transport, runId);
-			if (!alive()) return;
-			if (typeof got === "string") return setError(got);
-			setError(undefined);
-			setRecord(got);
-		});
-	}, [transport, runId]);
+	const { record, error } = useRunFeed(transport, runId);
+	const setRecord = useCallback(
+		(next: RunRecord) => setRunRecord(transport, runId, next),
+		[transport, runId],
+	);
 	return { record, error, setRecord };
-}
-
-/** A recorded event as the reducer takes it: a retry event always has its error there (absent: it was not captured). */
-function pipeEventOf(event: RunEvent): PipeEvent {
-	return event.type === "node:retry"
-		? { ...event, error: event.error ?? null }
-		: event;
-}
-
-/** The description of a pipe, asked once per pipe name. */
-function useDescription(
-	transport: Transport,
-	pipe: string | undefined,
-): Description | undefined {
-	const [found, setFound] = useState<{
-		pipe: string;
-		description: Description;
-	}>();
-	useEffect(() => {
-		if (pipe === undefined) return;
-		let live = true;
-		void transport.request({ type: "describe", pipe }).then((reply) => {
-			if (live && reply.type === "description")
-				setFound({ pipe, description: reply.description });
-		});
-		return () => {
-			live = false;
-		};
-	}, [transport, pipe]);
-	return found?.pipe === pipe ? found?.description : undefined;
 }
 
 /**
  * The record, the events and the live tree of a run. The tree is the description of the pipe (command
- * "describe") with every recorded event folded by applyEvent, so it equals what monitor() shows for the run.
- * Needs an EventStore in the engine: the history is what the tree is built from.
+ * "describe") with the recorded events folded by applyEvent, so it equals what monitor() shows for the run;
+ * each new event is folded onto the last tree. Without an EventStore in the engine the history is empty, and
+ * the tree of a stopped run comes from the trail of its snapshot (fromSnapshot).
  */
 export function useRunView(transport: Transport, runId: string): RunViewState {
-	const { record, error } = useRunRecord(transport, runId);
-	const [events, setEvents] = useState<readonly RunEvent[]>([]);
-	const [historyError, setHistoryError] = useState<string>();
-	const description = useDescription(transport, record?.pipe);
-	useEffect(() => {
-		setEvents([]);
-		setHistoryError(undefined);
-		let count = 0;
-		return startLivePull(transport, runId, async (alive) => {
-			const reply = await transport.request({
-				type: "history",
-				runId,
-				after: count,
-			});
-			if (!alive()) return;
-			if (reply.type !== "events") return setHistoryError(replyError(reply));
-			count += reply.events.length;
-			if (reply.events.length > 0)
-				setEvents((seen) => [...seen, ...reply.events]);
-		});
-	}, [transport, runId]);
-	const view = useMemo(
-		() =>
-			description &&
-			events.reduce(
-				(acc, event) => applyEvent(acc, pipeEventOf(event)),
-				createRunView(description, runId),
-			),
-		[description, events, runId],
+	const { record, events, view, fromSnapshot, error } = useRunFeed(
+		transport,
+		runId,
 	);
-	return { record, events, view, error: error ?? historyError };
+	return { record, events, view, fromSnapshot, error };
 }

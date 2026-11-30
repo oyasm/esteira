@@ -81,12 +81,13 @@ function Node({
 /**
  * The tree of a run with the same symbols as renderTree, per node: its status, kind, attempts, the case a
  * strategy chose, "done/total" for a map, its duration and the values the engine captured (already redacted by
- * the server). It follows the run live. The engine needs an EventStore.
+ * the server). It follows the run live. Without an EventStore in the engine there is no history: the tree of a
+ * stopped run then comes from the trail of its last snapshot, with a notice saying so.
  * @example
  * <RunTree transport={transport} runId="r1" />
  */
 export function RunTree({ transport, runId }: RunTreeProps) {
-	const { view, error } = useRunView(transport, runId);
+	const { view, error, fromSnapshot } = useRunView(transport, runId);
 	return (
 		<section className="esteira-dash" aria-label={`Run ${runId}`}>
 			{error && (
@@ -98,6 +99,12 @@ export function RunTree({ transport, runId }: RunTreeProps) {
 			{view && (
 				<>
 					<h3>{`${view.pipe} ${view.status}`}</h3>
+					{fromSnapshot && (
+						<p className="ed-muted" data-notice="no-history">
+							No event history (the engine has no EventStore): the tree shows
+							the last snapshot.
+						</p>
+					)}
 					<ul className="ed-tree">
 						<Node node={view.root} current={view.current} />
 					</ul>

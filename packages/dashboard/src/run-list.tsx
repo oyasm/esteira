@@ -4,7 +4,12 @@
  */
 import { useState } from "react";
 import { timeLabel } from "./format";
-import { RUN_STATUSES, type RunStatus, type Transport } from "./types";
+import {
+	RUN_STATUSES,
+	type RunRecord,
+	type RunStatus,
+	type Transport,
+} from "./types";
 import { type RunFilters, useRuns } from "./use-runs";
 
 /** Props of RunList. */
@@ -21,6 +26,77 @@ export interface RunListProps {
 
 const isStatus = (value: string): value is RunStatus =>
 	RUN_STATUSES.some((status) => status === value);
+
+interface FilterBarProps {
+	pipe: string;
+	status: RunStatus | undefined;
+	onPipe(pipe: string): void;
+	onStatus(status: RunStatus | undefined): void;
+}
+
+/** The pipe filter and the status filter. */
+function FilterBar({ pipe, status, onPipe, onStatus }: FilterBarProps) {
+	return (
+		<div className="ed-toolbar">
+			<label>
+				Pipe <input value={pipe} onChange={(e) => onPipe(e.target.value)} />
+			</label>
+			<label>
+				Status{" "}
+				<select
+					value={status ?? ""}
+					onChange={(e) =>
+						onStatus(isStatus(e.target.value) ? e.target.value : undefined)
+					}
+				>
+					<option value="">all</option>
+					{RUN_STATUSES.map((item) => (
+						<option key={item} value={item}>
+							{item}
+						</option>
+					))}
+				</select>
+			</label>
+		</div>
+	);
+}
+
+/** One row per run; a click selects it. */
+function RunTable({
+	runs,
+	onSelect,
+}: Pick<RunListProps, "onSelect"> & { runs: readonly RunRecord[] }) {
+	return (
+		<table>
+			<thead>
+				<tr>
+					<th>Run</th>
+					<th>Pipe</th>
+					<th>Status</th>
+					<th>Updated</th>
+				</tr>
+			</thead>
+			<tbody>
+				{runs.map((run) => (
+					<tr
+						key={run.runId}
+						data-selectable=""
+						onClick={() => onSelect?.(run.runId)}
+					>
+						<td>{run.runId}</td>
+						<td>{run.pipe}</td>
+						<td>
+							<span className="ed-badge" data-status={run.status}>
+								{run.status}
+							</span>
+						</td>
+						<td className="ed-muted">{timeLabel(run.updatedAt)}</td>
+					</tr>
+				))}
+			</tbody>
+		</table>
+	);
+}
 
 /**
  * A table of runs, current while runs start and end, with a pipe filter, a status filter and a "Load more"
@@ -43,60 +119,18 @@ export function RunList({
 	);
 	return (
 		<section className="esteira-dash" aria-label="Runs">
-			<div className="ed-toolbar">
-				<label>
-					Pipe <input value={pipe} onChange={(e) => setPipe(e.target.value)} />
-				</label>
-				<label>
-					Status{" "}
-					<select
-						value={status ?? ""}
-						onChange={(e) =>
-							setStatus(isStatus(e.target.value) ? e.target.value : undefined)
-						}
-					>
-						<option value="">all</option>
-						{RUN_STATUSES.map((item) => (
-							<option key={item} value={item}>
-								{item}
-							</option>
-						))}
-					</select>
-				</label>
-			</div>
+			<FilterBar
+				pipe={pipe}
+				status={status}
+				onPipe={setPipe}
+				onStatus={setStatus}
+			/>
 			{state.error && (
 				<p className="ed-error" role="alert">
 					{state.error}
 				</p>
 			)}
-			<table>
-				<thead>
-					<tr>
-						<th>Run</th>
-						<th>Pipe</th>
-						<th>Status</th>
-						<th>Updated</th>
-					</tr>
-				</thead>
-				<tbody>
-					{state.runs.map((run) => (
-						<tr
-							key={run.runId}
-							data-selectable=""
-							onClick={() => onSelect?.(run.runId)}
-						>
-							<td>{run.runId}</td>
-							<td>{run.pipe}</td>
-							<td>
-								<span className="ed-badge" data-status={run.status}>
-									{run.status}
-								</span>
-							</td>
-							<td className="ed-muted">{timeLabel(run.updatedAt)}</td>
-						</tr>
-					))}
-				</tbody>
-			</table>
+			<RunTable runs={state.runs} onSelect={onSelect} />
 			{!state.loading && state.runs.length === 0 && (
 				<p className="ed-muted">No runs.</p>
 			)}
