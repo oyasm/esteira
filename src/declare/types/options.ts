@@ -61,7 +61,7 @@ export interface RunOptions<P> {
 	 * hook calls `next()`, which runs the node and returns what the node returns, a value or a promise.
 	 * Use it to keep a context open while the node runs (a trace span, a transaction). It runs after
 	 * node:start of the attempt. An error thrown by the hook is the error of the node; one that comes out of
-	 * next() passes unchanged. In a sync pipe the hook must be synchronous: a promise from it is an
+	 * next() passes unchanged. next() may be called once: a second call throws TypeError "esteira: around called next() twice". The hook may skip next() to short-circuit the node: what it returns becomes the node's output. In a sync pipe the hook must be synchronous: a promise from it is an
 	 * EsteiraError "sync-violation". Without it the run costs nothing extra.
 	 */
 	around?: (node: NodeInfo, next: () => unknown) => unknown;

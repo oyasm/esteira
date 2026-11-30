@@ -12,7 +12,11 @@ import type { Scope } from "./scope";
 import type { Frame, Level } from "./state";
 import { isThenable, type Maybe } from "./util";
 
-/** The attempt wrapped by the around hook of the run, or the attempt itself without one. */
+/**
+ * The attempt wrapped by the around hook of the run, or the attempt itself without one. next() may be
+ * called once: a second call throws TypeError. Not calling it is allowed: the hook short-circuits the node
+ * and its return value becomes the output.
+ */
 export function withAround(
 	d: Driver,
 	f: Frame,
@@ -23,38 +27,52 @@ export function withAround(
 	const around = f.around;
 	if (around === undefined) return attempt;
 	return (n, scope) => {
-		let inner: { error: unknown } | undefined;
-		const next = (): unknown => {
-			try {
-				const out = attempt(n, scope);
-				return isThenable(out)
-					? Promise.resolve(out).then(undefined, (error) => {
-							inner = { error };
-							throw error;
-						})
-					: out;
-			} catch (error) {
-				inner = { error };
-				throw error;
-			}
-		};
+		const guarded = guardNext(() => attempt(n, scope));
 		const own = (error: unknown): unknown =>
-			inner !== undefined && Object.is(inner.error, error)
-				? error
-				: fail(f, error, node, n, "step", scope);
+			guarded.raised(error) ? error : fail(f, error, node, n, "step", scope);
+		const info = {
+			path: node.path,
+			name: node.name,
+			kind: node.kind,
+			pipe: level.pipe,
+			runId: f.runId,
+			attempt: n,
+		};
 		return callHook(d, f, node, n, scope, own, () =>
-			around(
-				{
-					path: node.path,
-					name: node.name,
-					kind: node.kind,
-					pipe: level.pipe,
-					runId: f.runId,
-					attempt: n,
-				},
-				next,
-			),
+			around(info, guarded.next),
 		);
+	};
+}
+
+interface GuardedNext {
+	readonly next: () => unknown;
+	/** True for an error that came out of next() (already marked where it started). */
+	raised(error: unknown): boolean;
+}
+
+/** next() for one attempt: runs it at most once and remembers the error it raised. */
+function guardNext(run: () => unknown): GuardedNext {
+	let called = false;
+	let inner: { error: unknown } | undefined;
+	const next = (): unknown => {
+		if (called) throw new TypeError("esteira: around called next() twice");
+		called = true;
+		try {
+			const out = run();
+			return isThenable(out)
+				? Promise.resolve(out).then(undefined, (error) => {
+						inner = { error };
+						throw error;
+					})
+				: out;
+		} catch (error) {
+			inner = { error };
+			throw error;
+		}
+	};
+	return {
+		next,
+		raised: (error) => inner !== undefined && Object.is(inner.error, error),
 	};
 }
 
