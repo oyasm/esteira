@@ -7,7 +7,7 @@ This guide builds one flow from nothing: declare it, run it, watch it, make it f
 A pipe is a list of named stages. Each stage is an object with **one key**: the key is the name of the step, and what the function returns becomes `s.<name>` for every later stage. The two type parameters are the entry (`s.input`) and the output.
 
 ```ts
-import { pipe } from "esteira";
+import { pipe } from "@esteira/core";
 
 type Order = { id: string; amount: number };
 type Receipt = { chargeId: string };
@@ -53,8 +53,8 @@ try {
 ## 3. Watch it
 
 ```ts
-import { failureOf } from "esteira";
-import { monitor, renderTree } from "esteira/observe";
+import { failureOf } from "@esteira/core";
+import { monitor, renderTree } from "@esteira/core/observe";
 
 const live = monitor();
 try {
@@ -81,7 +81,7 @@ orders  ✗ error 26ms Error: card declined
 Ask for snapshots and keep the last one. A snapshot is plain data: store it anywhere.
 
 ```ts
-import type { Snapshot } from "esteira";
+import type { Snapshot } from "@esteira/core";
 
 let last: Snapshot<typeof flow> | undefined;
 try {

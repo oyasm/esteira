@@ -1,5 +1,5 @@
 {
-	"name": "esteira-otel",
+	"name": "@esteira/otel",
 	"version": "0.0.0",
 	"private": true,
 	"description": "OpenTelemetry spans for esteira pipes: one span per node, nested as the pipe is, with no value in any span.",
@@ -13,7 +13,7 @@
 	},
 	"peerDependencies": {
 		"@opentelemetry/api": "^1.9.0",
-		"esteira": "*"
+		"@esteira/core": "*"
 	},
 	"devDependencies": {
 		"@opentelemetry/api": "^1.9.0",

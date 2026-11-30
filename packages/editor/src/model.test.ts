@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { parseExpr, type SpecIssue } from "esteira/spec";
-import { freeStepName, setAt } from "esteira-ui-model";
+import { parseExpr, type SpecIssue } from "@esteira/core/spec";
+import { freeStepName, setAt } from "@esteira/ui-model";
 import { newStage } from "./blocks";
 import { convert, readLiteral } from "./expr-model";
 import { exprToText, readExprText } from "./expr-text";

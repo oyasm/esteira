@@ -2,14 +2,14 @@
  * One block of the column, 1:1 with a node of the spec: its kind, its name (renamed through the model),
  * its live issues, the undo attached to it and the body of its kind. Layer: editor
  */
-import type { BlockKind } from "esteira-ui-model";
+import type { BlockKind } from "@esteira/ui-model";
 import {
 	isRecord,
 	policyKeysOf,
 	replaceNode,
 	scopeAt,
 	setPolicy,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { type ReactNode, useId } from "react";
 import { type NewKind, NODE_KINDS, newNode } from "./blocks";
 import { MapBody, StrategyBody, WhenBody } from "./branches";

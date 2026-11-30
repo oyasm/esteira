@@ -33,7 +33,7 @@ export const isSpec = (value: unknown): value is Spec =>
 const specAt = (s: Spec, key: string): Spec => {
 	const value = s[key];
 	if (!isSpec(value))
-		throw new TypeError(`esteira-codegen: "${key}" must be a node object`);
+		throw new TypeError(`@esteira/codegen: "${key}" must be a node object`);
 	return value;
 };
 const text = (s: Spec, key: string): string => String(s[key]);
@@ -241,11 +241,11 @@ export function nodeCode(
 	level: Level,
 ): Code {
 	if (!isSpec(spec))
-		throw new TypeError(`esteira-codegen: the node "${path}" is not an object`);
+		throw new TypeError(`@esteira/codegen: the node "${path}" is not an object`);
 	const shape = SHAPES.find(([key]) => Object.hasOwn(spec, key));
 	if (shape === undefined)
 		throw new TypeError(
-			`esteira-codegen: the node "${path}" has no code (${Object.hasOwn(spec, "opaque") ? "opaque" : "unknown shape"})`,
+			`@esteira/codegen: the node "${path}" has no code (${Object.hasOwn(spec, "opaque") ? "opaque" : "unknown shape"})`,
 		);
 	return shape[1](gen, spec, path, level);
 }

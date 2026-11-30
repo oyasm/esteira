@@ -2,9 +2,9 @@
  * The standalone dashboard: an in-memory engine with three example pipes, its HTTP binding under /api and the
  * React app at /. Run with `bun run dashboard:dev`. Layer: dashboard (app)
  */
-import { createEngine } from "esteira/durable";
-import { memoryEvents, memoryStore } from "esteira/testing";
-import { fetchHandler } from "esteira-http";
+import { createEngine } from "@esteira/core/durable";
+import { memoryEvents, memoryStore } from "@esteira/core/testing";
+import { fetchHandler } from "@esteira/http";
 import html from "./index.html";
 import { booking, refund, thumbnails } from "./pipes";
 import { seed } from "./seed";

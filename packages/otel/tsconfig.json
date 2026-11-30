@@ -2,9 +2,9 @@
 	"extends": "../../tsconfig.json",
 	"compilerOptions": {
 		"paths": {
-			"esteira": ["../../src/index.ts"],
-			"esteira/observe": ["../../src/observe/index.ts"],
-			"esteira/testing": ["../../src/testing/index.ts"]
+			"@esteira/core": ["../../src/index.ts"],
+			"@esteira/core/observe": ["../../src/observe/index.ts"],
+			"@esteira/core/testing": ["../../src/testing/index.ts"]
 		}
 	},
 	"include": ["src"],

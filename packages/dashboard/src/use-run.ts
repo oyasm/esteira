@@ -3,7 +3,7 @@
  * the shared feed of the run (run-feed.ts), so any number of components on one run make one live pull over
  * the one stream of the transport. Layer: dashboard
  */
-import type { RunView } from "esteira/observe";
+import type { RunView } from "@esteira/core/observe";
 import { useCallback, useSyncExternalStore } from "react";
 import {
 	followRun,

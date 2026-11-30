@@ -7,10 +7,10 @@
 import { access, readFile } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { codec, pipe } from "esteira";
-import type { RunRecord } from "esteira/durable";
-import type { Description } from "esteira/observe";
-import type { PipeSpec, Registry } from "esteira/spec";
+import { codec, pipe } from "@esteira/core";
+import type { RunRecord } from "@esteira/core/durable";
+import type { Description } from "@esteira/core/observe";
+import type { PipeSpec, Registry } from "@esteira/core/spec";
 import { UsageError } from "./io";
 
 /** A pipe as the CLI uses it: only what it calls, with loose types (the pipe comes from user code). */

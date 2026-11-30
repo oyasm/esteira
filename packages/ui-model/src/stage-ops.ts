@@ -2,7 +2,7 @@
  * Operations on the stages of a pipe: insert, move, remove and rename a step. Immutable and total: an
  * operation that cannot be done gives the spec as it was and the issues. Layer: ui-model
  */
-import type { PipeSpec, SpecIssue } from "esteira/spec";
+import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
 import {
 	done,
 	indexIssue,

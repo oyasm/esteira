@@ -1,16 +1,16 @@
-# esteira-editor
+# @esteira/editor
 
-A React block editor of esteira JSON specs (`PipeSpec`), built on `esteira-ui-model`. It is controlled:
+A React block editor of esteira JSON specs (`PipeSpec`), built on `@esteira/ui-model`. It is controlled:
 the spec is the state, and every change reaches `onChange` as a new spec. Its only output is the JSON spec.
 
 ```tsx
-import { SpecEditor } from "esteira-editor";
+import { SpecEditor } from "@esteira/editor";
 
 <SpecEditor spec={spec} manifest={manifest} onChange={setSpec} />;
 ```
 
 - `spec`: the `PipeSpec` being edited (it may be invalid; it stays editable).
-- `manifest`: a `RegistryManifest` of `esteira-ui-model` (function, pipe, codec and retry condition names,
+- `manifest`: a `RegistryManifest` of `@esteira/ui-model` (function, pipe, codec and retry condition names,
   with titles and JSON Schemas): what the pickers list and what validation checks names against.
 - `onChange(spec)`: gets every new spec.
 
@@ -33,7 +33,7 @@ import { SpecEditor } from "esteira-editor";
   model refuses shows its issues and leaves the spec as it was.
 - "copy JSON" and "download" give the spec; `specJSON`, `copySpec` and `downloadSpec` are exported too.
 
-Every structural change is an operation of `esteira-ui-model` (`insertStage`, `moveStage`, `removeStage`,
+Every structural change is an operation of `@esteira/ui-model` (`insertStage`, `moveStage`, `removeStage`,
 `renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`); the editor repeats none of
 their rules. The blocks carry class names (`block`, `block-<kind>`, `invalid`, `selected`, `lane`, ...) and no
 styles: `app/styles.css` is an example.
@@ -41,9 +41,9 @@ styles: `app/styles.css` is an example.
 ## Run the example
 
 `bun run editor:dev` (from the root, port 3000 or `PORT`) starts `app/server.ts`: an in-memory engine
-(`memoryStore` and `memoryEvents` of `esteira/testing`) over an example registry, `esteira-http` under `/api`
+(`memoryStore` and `memoryEvents` of `@esteira/core/testing`) over an example registry, `@esteira/http` under `/api`
 and the app at `/`, served by Bun's HTML bundler. The page has the editor on the left and, on the right, the
-components of `esteira-dashboard` (`RunList`, `RunActions`, `RunTree`, `RunTimeline`) over `httpTransport`.
+components of `@esteira/dashboard` (`RunList`, `RunActions`, `RunTree`, `RunTimeline`) over `httpTransport`.
 
 1. Edit the spec (the default one ends in a `wait` named `approval`).
 2. Press **Run**: the app posts the spec to `POST /api/pipes`, which validates it and builds it with
@@ -59,4 +59,4 @@ its signal with a snapshot mismatch. `app/roundtrip.test.ts` runs these steps ov
 
 `bun run test:editor`: `bun:test` with happy-dom (`src/dom.ts`, preloaded by `bunfig.toml`).
 
-Peer dependencies: `esteira`, `react` and `react-dom` ^19.
+Peer dependencies: `@esteira/core`, `react` and `react-dom` ^19.

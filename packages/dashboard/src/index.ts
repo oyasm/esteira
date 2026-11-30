@@ -1,5 +1,5 @@
 /**
- * esteira-dashboard: React components over a Transport of esteira/durable. RunList lists runs, RunTree and
+ * @esteira/dashboard: React components over a Transport of @esteira/core/durable. RunList lists runs, RunTree and
  * RunTimeline follow one run live, RunActions answers waits, retries and cancels. Layer: dashboard
  */
 export { RunActions, type RunActionsProps } from "./run-actions";

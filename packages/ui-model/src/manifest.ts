@@ -3,13 +3,13 @@
  * arity of a registered one) so validateSpec can check a spec in an editor that has no functions.
  * Layer: ui-model
  */
-import { codec, pipe } from "esteira";
+import { codec, pipe } from "@esteira/core";
 import {
 	type PipeSpec,
 	type Registry,
 	type SpecIssue,
 	validateSpec,
-} from "esteira/spec";
+} from "@esteira/core/spec";
 import type { RegistryManifest } from "./types";
 
 type Ghosts<T> = { [name: string]: T };

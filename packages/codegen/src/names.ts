@@ -69,7 +69,7 @@ export class Imports {
 		const ref = refOf(this.table[kind], name);
 		if (ref === undefined)
 			throw new TypeError(
-				`esteira-codegen: no import for ${kind} "${name}" (give options.imports.${kind}["${name}"])`,
+				`@esteira/codegen: no import for ${kind} "${name}" (give options.imports.${kind}["${name}"])`,
 			);
 		return this.#bind(`${kind}:${name}`, ref, name, false);
 	}

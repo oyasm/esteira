@@ -2,7 +2,7 @@
  * A parallel stage: one lane per branch (renamed through the model), its concurrency and settle, and
  * buttons to add and remove branches. Layer: editor
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import {
 	addBranch,
 	childPointer,
@@ -10,7 +10,7 @@ import {
 	removeBranch,
 	renameStep,
 	type StageSpec,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { Limits } from "./branches";
 import { useApplyAt } from "./context";
 import { NodeBlock } from "./NodeBlock";

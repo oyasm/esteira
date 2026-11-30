@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { pipe } from "esteira";
-import { createEngine, type EventStore, type RunStore } from "esteira/durable";
+import { pipe } from "@esteira/core";
+import { createEngine, type EventStore, type RunStore } from "@esteira/core/durable";
 import { fetchHandler, httpTransport } from "./index";
 import type { Command, RunEvent } from "./types";
 

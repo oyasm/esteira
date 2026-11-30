@@ -2,7 +2,7 @@
  * Live validation placed on blocks: each issue of validateSpecWith goes to the deepest block its pointer
  * is in (an issue on a stage goes to its first block); what fits no block stays on the root. Layer: editor
  */
-import type { SpecIssue } from "esteira/spec";
+import type { SpecIssue } from "@esteira/core/spec";
 
 /** The issues of each block pointer; "" holds the ones of the pipe itself. */
 export type IssueMap = ReadonlyMap<string, readonly SpecIssue[]>;

@@ -21,7 +21,7 @@ export function pathCode(path: string, scope: Scope): string {
 const isLiteral = (value: Record<string, unknown>): boolean =>
 	Object.hasOwn(value, "$literal") && Object.keys(value).length === 1;
 
-/** The code of a template: what compileTemplate of esteira/spec resolves it to. */
+/** The code of a template: what compileTemplate of @esteira/core/spec resolves it to. */
 export function templateCode(template: unknown, scope: Scope): Code {
 	if (isPath(template)) return pathCode(template, scope);
 	if (Array.isArray(template))
@@ -79,7 +79,7 @@ function inlineValue(value: unknown): string {
 }
 
 /**
- * The code of an expression, as evaluate of esteira/spec computes it: a path read that never throws, eq and in
+ * The code of an expression, as evaluate of @esteira/core/spec computes it: a path read that never throws, eq and in
  * by deep equality, order only between two numbers or two strings, and, or and not over truthiness. The
  * spec is validated, so every operator is known and within the limits.
  */

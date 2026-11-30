@@ -1,12 +1,12 @@
-# esteira-http
+# @esteira/http
 
-The HTTP binding of an [Esteira](../../README.md) durable engine (`esteira/durable`): `fetchHandler` serves an engine, `httpTransport` is the `Transport` that talks to it. Private package, consumed by path; peer of `esteira`. Standard Web APIs only (`Request`, `Response`, `fetch`, streams).
+The HTTP binding of an [Esteira](../../README.md) durable engine (`@esteira/core/durable`): `fetchHandler` serves an engine, `httpTransport` is the `Transport` that talks to it. Private package, consumed by path; peer of `@esteira/core`. Standard Web APIs only (`Request`, `Response`, `fetch`, streams).
 
 ## Server
 
 ```ts
-import { createEngine } from "esteira/durable";
-import { fetchHandler } from "esteira-http";
+import { createEngine } from "@esteira/core/durable";
+import { fetchHandler } from "@esteira/http";
 
 const engine = createEngine({ pipes: { refunds }, store, events, scheduler });
 
@@ -36,7 +36,7 @@ Errors are plain `{ name, code?, message, details? }`; stack traces are never se
 ## Client
 
 ```ts
-import { httpTransport } from "esteira-http";
+import { httpTransport } from "@esteira/http";
 
 const transport = httpTransport("https://api.example.com/esteira", {
 	headers: { authorization: `Bearer ${token}` },

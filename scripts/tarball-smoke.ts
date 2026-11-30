@@ -15,13 +15,13 @@ const work = mkdtempSync(join(base, "esteira-tarball-"));
 
 const SMOKE = `
 import assert from "node:assert/strict";
-import { pipe, codec, failureOf, EsteiraError } from "esteira";
-import { monitor, renderTree } from "esteira/observe";
-import { validateSpec } from "esteira/spec";
-import { createEngine } from "esteira/durable";
-import { memoryStore, manualClock } from "esteira/testing";
+import { pipe, codec, failureOf, EsteiraError } from "@esteira/core";
+import { monitor, renderTree } from "@esteira/core/observe";
+import { validateSpec } from "@esteira/core/spec";
+import { createEngine } from "@esteira/core/durable";
+import { memoryStore, manualClock } from "@esteira/core/testing";
 
-assert.deepEqual(Object.keys(await import("esteira")).sort(), ["EsteiraError", "codec", "failureOf", "pipe"]);
+assert.deepEqual(Object.keys(await import("@esteira/core")).sort(), ["EsteiraError", "codec", "failureOf", "pipe"]);
 assert.equal(typeof codec, "function");
 assert.equal(typeof failureOf, "function");
 assert.equal(typeof EsteiraError, "function");

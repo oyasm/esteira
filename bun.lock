@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "esteira",
+      "name": "@esteira/core",
       "devDependencies": {
         "@biomejs/biome": "^2.6.8",
         "@types/bun": "^1.4.4",
@@ -11,18 +11,31 @@
         "typescript-language-service": "npm:typescript@5.9.3",
       },
     },
+    "packages/cli": {
+      "name": "@esteira/cli",
+      "version": "0.0.0",
+      "bin": {
+        "esteira": "./src/main.ts",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+      },
+      "peerDependencies": {
+        "@esteira/core": "*",
+      },
+    },
     "packages/codegen": {
-      "name": "esteira-codegen",
+      "name": "@esteira/codegen",
       "version": "0.0.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "esteira": "*",
+        "@esteira/core": "*",
       },
     },
     "packages/dashboard": {
-      "name": "esteira-dashboard",
+      "name": "@esteira/dashboard",
       "version": "0.0.0",
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -33,45 +46,45 @@
         "react-dom": "^19.3.1",
       },
       "peerDependencies": {
-        "esteira": "*",
+        "@esteira/core": "*",
         "react": "^19",
         "react-dom": "^19",
       },
     },
     "packages/editor": {
-      "name": "esteira-editor",
+      "name": "@esteira/editor",
       "version": "0.0.0",
       "dependencies": {
-        "esteira-ui-model": "workspace:*",
+        "@esteira/ui-model": "workspace:*",
       },
       "devDependencies": {
+        "@esteira/dashboard": "workspace:*",
+        "@esteira/http": "workspace:*",
         "@types/bun": "^1.4.4",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
-        "esteira-dashboard": "workspace:*",
-        "esteira-http": "workspace:*",
         "happy-dom": "^21.0.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
       "peerDependencies": {
-        "esteira": "*",
+        "@esteira/core": "*",
         "react": "^19",
         "react-dom": "^19",
       },
     },
     "packages/http": {
-      "name": "esteira-http",
+      "name": "@esteira/http",
       "version": "0.0.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "esteira": "*",
+        "@esteira/core": "*",
       },
     },
     "packages/otel": {
-      "name": "esteira-otel",
+      "name": "@esteira/otel",
       "version": "0.0.0",
       "devDependencies": {
         "@opentelemetry/api": "^1.9.0",
@@ -80,23 +93,23 @@
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
+        "@esteira/core": "*",
         "@opentelemetry/api": "^1.9.0",
-        "esteira": "*",
       },
     },
     "packages/ui-model": {
-      "name": "esteira-ui-model",
+      "name": "@esteira/ui-model",
       "version": "0.0.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "esteira": "*",
+        "@esteira/core": "*",
       },
     },
   },
   "overrides": {
-    "esteira": "link:.",
+    "@esteira/core": "link:.",
   },
   "packages": {
     "@biomejs/biome": ["@biomejs/biome@2.6.9", "", { "optionalDependencies": { "@biomejs/cli-android-arm64": "2.6.9", "@biomejs/cli-android-x64": "2.6.9", "@biomejs/cli-darwin-arm64": "2.6.9", "@biomejs/cli-darwin-x64": "2.6.9", "@biomejs/cli-linux-arm64": "2.6.9", "@biomejs/cli-linux-arm64-musl": "2.6.9", "@biomejs/cli-linux-x64": "2.6.9", "@biomejs/cli-linux-x64-musl": "2.6.9", "@biomejs/cli-win32-arm64": "2.6.9", "@biomejs/cli-win32-x64": "2.6.9" }, "bin": { "biome": "bin/biome" } }, "sha512-RelCBDzTXu4DBU8c35P4iMrDO80SUjW0OgjDA7CT1z3UcCU5IclWTZ2XnMelI4frQL//xg2K2BQxAhcOKxdPQA=="],
@@ -120,6 +133,22 @@
     "@biomejs/cli-win32-arm64": ["@biomejs/cli-win32-arm64@2.6.9", "", { "os": "win32", "cpu": "arm64" }, "sha512-4yvNG4nQGJsJA/PTVAt8IBFXvY6hXk4UdjtPlTf4QTMIjH7ysOwBew78bKThkRv1eyRwH2mGLIk4lAZp8tfAdw=="],
 
     "@biomejs/cli-win32-x64": ["@biomejs/cli-win32-x64@2.6.9", "", { "os": "win32", "cpu": "x64" }, "sha512-mwarNc4GEg5JknsRaJDyJDFr4kICD7snsGM8yYFOoIHimSU1ekWNbcZ44QDa6/30fUZC9077wbBpXE8fp03aug=="],
+
+    "@esteira/cli": ["@esteira/cli@workspace:packages/cli"],
+
+    "@esteira/codegen": ["@esteira/codegen@workspace:packages/codegen"],
+
+    "@esteira/core": ["@esteira/core@link:.", {}],
+
+    "@esteira/dashboard": ["@esteira/dashboard@workspace:packages/dashboard"],
+
+    "@esteira/editor": ["@esteira/editor@workspace:packages/editor"],
+
+    "@esteira/http": ["@esteira/http@workspace:packages/http"],
+
+    "@esteira/otel": ["@esteira/otel@workspace:packages/otel"],
+
+    "@esteira/ui-model": ["@esteira/ui-model@workspace:packages/ui-model"],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 
@@ -194,20 +223,6 @@
     "csstype": ["csstype@3.2.4", "", {}, "sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ=="],
 
     "entities": ["entities@7.0.1", "", {}, "sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA=="],
-
-    "esteira": ["esteira@link:.", {}],
-
-    "esteira-codegen": ["esteira-codegen@workspace:packages/codegen"],
-
-    "esteira-dashboard": ["esteira-dashboard@workspace:packages/dashboard"],
-
-    "esteira-editor": ["esteira-editor@workspace:packages/editor"],
-
-    "esteira-http": ["esteira-http@workspace:packages/http"],
-
-    "esteira-otel": ["esteira-otel@workspace:packages/otel"],
-
-    "esteira-ui-model": ["esteira-ui-model@workspace:packages/ui-model"],
 
     "happy-dom": ["happy-dom@21.0.4", "", { "dependencies": { "@types/node": ">=20.0.0", "@types/whatwg-mimetype": "^3.0.2", "@types/ws": "^8.18.1", "buffer-image-size": "^0.6.4", "entities": "^7.0.1", "whatwg-mimetype": "^3.0.0", "ws": "^8.21.0" } }, "sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw=="],
 

@@ -3,8 +3,8 @@
  * (run list, actions, tree, timeline) of the server in app/server.ts. Run registers the spec (POST
  * /api/pipes) and starts it; approving the wait is done in the dashboard. Layer: editor (example)
  */
-import type { PipeSpec } from "esteira/spec";
-import { httpTransport } from "esteira-http";
+import type { PipeSpec } from "@esteira/core/spec";
+import { httpTransport } from "@esteira/http";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {

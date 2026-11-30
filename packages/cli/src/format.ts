@@ -3,7 +3,7 @@
  * recognized by shape as well as by class, so a pipe built by another copy of esteira still prints well.
  * Layer: cli
  */
-import { failureOf } from "esteira";
+import { failureOf } from "@esteira/core";
 
 /** JSON that survives what JSON.stringify drops or throws on: errors, bigints, Maps, Sets, cycles. */
 /** pretty: indented (the default) or one line. */

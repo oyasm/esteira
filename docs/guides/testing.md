@@ -1,9 +1,9 @@
 # Testing
 
-`esteira/testing` returns plain data and has no matchers of its own, so it works with bun:test, vitest and jest.
+`@esteira/core/testing` returns plain data and has no matchers of its own, so it works with bun:test, vitest and jest.
 
 ```ts
-import { deferred, manualClock, recordEvents, walker } from "esteira/testing";
+import { deferred, manualClock, recordEvents, walker } from "@esteira/core/testing";
 ```
 
 **`walker(pipe, input, options?)`** runs one top-level stage at a time:
@@ -33,11 +33,11 @@ await checkout.runFrom("payment", state);
 
 Unlike `resume`, it needs no snapshot, checks no version and applies no codec. A parallel branch starts its whole group.
 
-**Durable references and contract suites.** For tests and development of `esteira/durable` (never production: nothing survives the process), `memoryStore()` (RunStore), `memoryEvents()` (EventStore) and `manualScheduler()` (Scheduler, with `due(now)` and `fireDue(engine, now)`, which can deliver a job twice) implement the ports. `runStoreContract(make, api?)` and `schedulerContract(make, api?)` register the cases a real store or scheduler must pass (create, idempotency key, compare-and-set under two concurrent updates, findWait, pagination, defensive copies); `api` is `{ describe, test, expect }` of your runner, or omitted to use its globals (vitest with globals, jest).
+**Durable references and contract suites.** For tests and development of `@esteira/core/durable` (never production: nothing survives the process), `memoryStore()` (RunStore), `memoryEvents()` (EventStore) and `manualScheduler()` (Scheduler, with `due(now)` and `fireDue(engine, now)`, which can deliver a job twice) implement the ports. `runStoreContract(make, api?)` and `schedulerContract(make, api?)` register the cases a real store or scheduler must pass (create, idempotency key, compare-and-set under two concurrent updates, findWait, pagination, defensive copies); `api` is `{ describe, test, expect }` of your runner, or omitted to use its globals (vitest with globals, jest).
 
 ```ts
 import { describe, expect, test } from "bun:test";
-import { runStoreContract } from "esteira/testing";
+import { runStoreContract } from "@esteira/core/testing";
 
 runStoreContract(() => new PostgresRunStore(pool), { describe, test, expect });
 ```
@@ -82,7 +82,7 @@ raw.resolve(value);
 
 ```ts
 import { expect, test } from "bun:test";
-import { manualClock, recordEvents } from "esteira/testing";
+import { manualClock, recordEvents } from "@esteira/core/testing";
 
 test("the charge is retried after 200 ms", async () => {
 	let calls = 0;

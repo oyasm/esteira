@@ -2,7 +2,7 @@
  * The example pipes of the standalone dashboard: an approval, a map and a failure that compensates.
  * Layer: dashboard (app)
  */
-import { pipe } from "esteira";
+import { pipe } from "@esteira/core";
 
 const wait = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));

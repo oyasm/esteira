@@ -2,7 +2,7 @@
  * Operations that change the shape of a block: group stages in parallel, split a group, turn a step into a
  * map and set a policy. Immutable and total, like the ones in stage-ops. Layer: ui-model
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import {
 	done,
 	indexIssue,

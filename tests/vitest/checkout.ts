@@ -1,5 +1,5 @@
 // A checkout pipe written as a user of esteira would write it. The specs swap its slow or failing parts.
-import { pipe } from "esteira";
+import { pipe } from "@esteira/core";
 
 export interface User {
 	id: string;

@@ -1,11 +1,11 @@
 # Durable runs and ports: implementing a RunStore
 
-`esteira/durable` keeps runs across processes, but ships no database, queue or timer. You implement a few small interfaces (ports) over what you already run, and the engine works over them. This guide shows the contract and a store you can start from.
+`@esteira/core/durable` keeps runs across processes, but ships no database, queue or timer. You implement a few small interfaces (ports) over what you already run, and the engine works over them. This guide shows the contract and a store you can start from.
 
 Everything that crosses a port is JSON data, and every method is async.
 
 ```ts
-import { createEngine } from "esteira/durable";
+import { createEngine } from "@esteira/core/durable";
 
 const engine = createEngine({ pipes: { refunds }, store, events, scheduler }); // events, scheduler, clock, capture: optional
 const run = await engine.start("refunds", { orderId: "o1" }, { idempotencyKey: "order-o1" });
@@ -40,7 +40,7 @@ Treat records as plain JSON and keep copies in and out, so the engine never shar
 A starting point, with a `Map` (one process only; it shows the shape, not durability):
 
 ```ts
-import type { RunRecord, RunStore } from "esteira/durable";
+import type { RunRecord, RunStore } from "@esteira/core/durable";
 
 type RunQuery = Parameters<RunStore["list"]>[0];
 type RunPage = Awaited<ReturnType<RunStore["list"]>>;
@@ -96,11 +96,11 @@ class MapStore implements RunStore {
 
 ## Check it with the contract
 
-`esteira/testing` has the cases a store must pass: create and get, the idempotency key, compare-and-set under two concurrent updates (exactly one wins), `findWait`, pagination and defensive copies.
+`@esteira/core/testing` has the cases a store must pass: create and get, the idempotency key, compare-and-set under two concurrent updates (exactly one wins), `findWait`, pagination and defensive copies.
 
 ```ts
 import { describe, expect, test } from "bun:test";
-import { runStoreContract } from "esteira/testing";
+import { runStoreContract } from "@esteira/core/testing";
 
 runStoreContract(() => new MapStore(), { describe, test, expect }); // one fresh, empty store per case
 ```
@@ -112,7 +112,7 @@ With vitest (globals) or jest the second argument can be omitted. For a real dat
 - **EventStore:** `append(runId, events)` adds to the end of a run's history and `read(runId, after?)` skips the first `after`. Order per run is all it needs. Events are plain data; inputs and outputs are in them only when the engine has `capture`, after its `redact`.
 - **Scheduler:** `schedule(job)` keeps a job until it is due and resolves its id, `cancel(id)` drops it (an unknown id is not an error). When a job is due, your code calls `engine.fire(job)`; delivery may be late or twice, and a job that no longer applies is a no-op. `schedulerContract(() => manualScheduler(), api)` checks the due and cancel rules for a scheduler that can say what is due.
 - **Trigger:** `engine.connect(trigger)` wires a source of runs (a queue, a webhook, a cron) to `engine.start`; pass the idempotency key of the message so a redelivery gives the same run.
-- **Transport:** `engine.handle(command)` and `engine.subscribe(filter, onEvent)` are the server side; `esteira-http` serves them over HTTP and SSE (`fetchHandler`) and gives the client side (`httpTransport`). It has no authentication: put yours in front.
+- **Transport:** `engine.handle(command)` and `engine.subscribe(filter, onEvent)` are the server side; `@esteira/http` serves them over HTTP and SSE (`fetchHandler`) and gives the client side (`httpTransport`). It has no authentication: put yours in front.
 
 ## What to expect
 

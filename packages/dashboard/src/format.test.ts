@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "esteira";
-import { createRunView, renderTree } from "esteira/observe";
+import { pipe } from "@esteira/core";
+import { createRunView, renderTree } from "@esteira/core/observe";
 import { duration, SYMBOLS } from "./format";
 
 // The symbols are kept here (the core does not export them); this checks they stay those renderTree prints.

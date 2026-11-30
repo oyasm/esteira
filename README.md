@@ -13,7 +13,7 @@ A pipe is a list of named steps. Each step's name is its key in the accumulated 
 - what each step received and returned (events with `capture`, redacted);
 - where a run failed (`failureOf(error)`) and where to resume it.
 
-On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`esteira/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](docs/comparison.md) says honestly when another tool is the better choice.
+On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](docs/comparison.md) says honestly when another tool is the better choice.
 
 ## Install
 
@@ -27,17 +27,17 @@ cd esteira && bun install && bun run build   # creates dist/
 { "dependencies": { "esteira": "file:../esteira" } }
 ```
 
-(or `bun link`). The companion packages live in `packages/` and are consumed the same way (`esteira-otel`, `esteira-http`, `esteira-ui-model`, `esteira-codegen`, `esteira-dashboard`, `esteira-editor`, `esteira-cli`). Installing from npm will be documented when the package is published.
+(or `bun link`). The companion packages live in `packages/` and are consumed the same way (`@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard`, `@esteira/editor`, `@esteira/cli`). Installing from npm will be documented when the package is published.
 
 - Zero runtime dependencies, ESM only.
 - Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
-- Five entry points: `esteira`, `esteira/observe`, `esteira/spec`, `esteira/durable` and `esteira/testing` (see [API](#api)).
+- Five entry points: `@esteira/core`, `@esteira/core/observe`, `@esteira/core/spec`, `@esteira/core/durable` and `@esteira/core/testing` (see [API](#api)).
 
 ## Quick start
 
 ```ts
-import { pipe } from "esteira";
-import { monitor, renderTree } from "esteira/observe";
+import { pipe } from "@esteira/core";
+import { monitor, renderTree } from "@esteira/core/observe";
 
 type Order = { id: string; amount: number };
 declare function chargeCard(order: Order): Promise<{ id: string }>; // your code
@@ -70,8 +70,8 @@ Step by step, with a failure and a resume: [docs/guides/first-flow.md](docs/guid
 ### A larger example
 
 ```ts
-import { pipe } from "esteira";
-import { monitor, renderTree } from "esteira/observe";
+import { pipe } from "@esteira/core";
+import { monitor, renderTree } from "@esteira/core/observe";
 
 const enrich = pipe<User, Profile, { user: User }>("enrich")(
 	// 3rd generic: state required from the parent
@@ -263,7 +263,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   | `"snapshot-mismatch"` | `resume` got a snapshot this pipe cannot resume          | `reason`, `expected?`, `actual?`, `path?`                   |
 
   ```ts
-  import { EsteiraError } from "esteira";
+  import { EsteiraError } from "@esteira/core";
 
   try {
   	await checkout.run(input);
@@ -307,7 +307,7 @@ As in async mode, the first error ends the run.
 
 ## Observing a run
 
-Pass observers in `run(input, { observers })`: an observer is a function that receives each event (`run:start`, `node:start`, `node:end`, `node:retry`, `node:choice`, `node:items`, `node:undo`, `run:end`). **Values are off by default**: no event carries an input or an output unless you pass `capture` (with a `redact`). `monitor()` keeps the state of the last runs, `renderTree` and `toMermaid` draw a pipe, with or without a run, and `around` wraps every attempt of every node for a host. A host that keeps a `RunView` of its own (a UI) builds it with `createRunView(pipe.describe())` and `applyEvent(view, event)` from `esteira/observe`; `specSchema` from `esteira/spec` is the JSON Schema of a `PipeSpec`. All of it, with OpenTelemetry and the dashboard, is in [docs/guides/observability.md](docs/guides/observability.md).
+Pass observers in `run(input, { observers })`: an observer is a function that receives each event (`run:start`, `node:start`, `node:end`, `node:retry`, `node:choice`, `node:items`, `node:undo`, `run:end`). **Values are off by default**: no event carries an input or an output unless you pass `capture` (with a `redact`). `monitor()` keeps the state of the last runs, `renderTree` and `toMermaid` draw a pipe, with or without a run, and `around` wraps every attempt of every node for a host. A host that keeps a `RunView` of its own (a UI) builds it with `createRunView(pipe.describe())` and `applyEvent(view, event)` from `@esteira/core/observe`; `specSchema` from `@esteira/core/spec` is the JSON Schema of a `PipeSpec`. All of it, with OpenTelemetry and the dashboard, is in [docs/guides/observability.md](docs/guides/observability.md).
 
 ## Snapshots and resume
 
@@ -334,7 +334,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 
 `Snapshot<P>` is discriminated by `at`: after `if (snapshot.at === "payment")`, `snapshot.state` has the encoded type of every step before `payment`.
 
-- **Codec:** `{ run, encode: (v: Date) => v.toISOString(), decode: (x: string) => new Date(x) }`, or `{ run, codec: codec(encode, decode) }` (`codec` is exported by `esteira`), turns an output into plain data and back (`Date`, `Map` and class instances do not survive `JSON.stringify`); `encode` can also mask fields. `encode` and `decode` need annotated types: it is the only place without inference.
+- **Codec:** `{ run, encode: (v: Date) => v.toISOString(), decode: (x: string) => new Date(x) }`, or `{ run, codec: codec(encode, decode) }` (`codec` is exported by `@esteira/core`), turns an output into plain data and back (`Date`, `Map` and class instances do not survive `JSON.stringify`); `encode` can also mask fields. `encode` and `decode` need annotated types: it is the only place without inference.
 - **`snapshot: false`** leaves a step out of the snapshot; such a step runs again on resume.
 - **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
@@ -363,13 +363,13 @@ Project documents: [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md
 
 | Package | What it is |
 | --- | --- |
-| `esteira-otel` | an observer that makes one OpenTelemetry span per node, with no values in spans |
-| `esteira-http` | `fetchHandler` serves a durable engine with Web APIs; `httpTransport` is the client |
-| `esteira-ui-model` | the framework-free model of an editor or dashboard: spec operations, scope, live tree |
-| `esteira-codegen` | `toTypeScript(spec, ...)`: the TypeScript declaration of a JSON spec |
-| `esteira-dashboard` | React components to list, watch and operate durable runs |
-| `esteira-editor` | a React block editor whose state is the JSON spec |
-| `esteira-cli` | the `esteira` command: list, draw (tree, Mermaid, mermaid.live link, HTML page), run, resume and inspect pipes and snapshots |
+| `@esteira/otel` | an observer that makes one OpenTelemetry span per node, with no values in spans |
+| `@esteira/http` | `fetchHandler` serves a durable engine with Web APIs; `httpTransport` is the client |
+| `@esteira/ui-model` | the framework-free model of an editor or dashboard: spec operations, scope, live tree |
+| `@esteira/codegen` | `toTypeScript(spec, ...)`: the TypeScript declaration of a JSON spec |
+| `@esteira/dashboard` | React components to list, watch and operate durable runs |
+| `@esteira/editor` | a React block editor whose state is the JSON spec |
+| `@esteira/cli` | the `esteira` command: list, draw (tree, Mermaid, mermaid.live link, HTML page), run, resume and inspect pipes and snapshots |
 
 Each has its own README in `packages/`. All are private, like the core.
 
@@ -379,11 +379,11 @@ Each entry exports only what a user needs to name; everything else is an option 
 
 | Entry             | Values                                                                                                                                                    | Types                                                                                                                                         |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON`; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
-| `esteira/observe` | `monitor`, `renderTree`, `toMermaid`, `applyEvent`, `createRunView`                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
-| `esteira/spec`    | `validateSpec`, `parseExpr`, `specSchema`                                                                                                                | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
-| `esteira/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
-| `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
+| `@esteira/core` | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON`; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
+| `@esteira/core/observe` | `monitor`, `renderTree`, `toMermaid`, `applyEvent`, `createRunView`                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
+| `@esteira/core/spec`    | `validateSpec`, `parseExpr`, `specSchema`                                                                                                                | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
+| `@esteira/core/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
+| `@esteira/core/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
 
 Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`, and `EsteiraError["code"]` for the union of the error codes.
 

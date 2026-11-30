@@ -1,5 +1,5 @@
 {
-	"name": "esteira",
+	"name": "@esteira/core",
 	"version": "0.1.0",
 	"private": true,
 	"description": "Typed pipes of named steps: which steps exist, which ran, where it is, which branch it took and where to resume.",
@@ -51,7 +51,7 @@
 		"packages/*"
 	],
 	"overrides": {
-		"esteira": "link:."
+		"@esteira/core": "link:."
 	},
 	"files": [
 		"dist",

@@ -2,7 +2,7 @@
  * What every block operation shares: the result of an edit, the stages of a spec and the rules of step names.
  * Layer: ui-model
  */
-import type { PipeSpec, SpecIssue } from "esteira/spec";
+import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
 import { isParallelStage, isPipeSpec } from "./guards";
 import {
 	child,

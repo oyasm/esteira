@@ -1,5 +1,5 @@
 {
-	"name": "esteira-dashboard",
+	"name": "@esteira/dashboard",
 	"version": "0.0.0",
 	"private": true,
 	"description": "React dashboard for esteira durable engines: run list, live run tree, timeline and actions, over a Transport.",
@@ -13,7 +13,7 @@
 		"dev": "bun app/server.ts"
 	},
 	"peerDependencies": {
-		"esteira": "*",
+		"@esteira/core": "*",
 		"react": "^19",
 		"react-dom": "^19"
 	},

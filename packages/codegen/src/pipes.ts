@@ -71,7 +71,7 @@ function partsOf(stages: readonly unknown[]): unknown[][] {
 	parts.push(rest);
 	if (parts.length > MAX_STAGES)
 		throw new RangeError(
-			`esteira-codegen: a pipe of ${stages.length} stages is over the 133 a split pipe holds`,
+			`@esteira/codegen: a pipe of ${stages.length} stages is over the 133 a split pipe holds`,
 		);
 	return parts;
 }

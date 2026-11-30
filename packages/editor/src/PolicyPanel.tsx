@@ -8,7 +8,7 @@ import {
 	policyKeysOf,
 	selectBlock,
 	setPolicy,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { useEditor } from "./context";
 import { NameSelect, NumberField } from "./fields";
 

@@ -1,4 +1,4 @@
-import { walker } from "esteira/testing";
+import { walker } from "@esteira/core/testing";
 import { describe, expect, test } from "vitest";
 import { makeCheckout } from "./checkout";
 

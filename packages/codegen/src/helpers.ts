@@ -1,6 +1,6 @@
 /**
  * The local helpers a generated file may need: reading a path, calling a registered function, and the total
- * comparisons of expressions (the same semantics as the evaluator of esteira/spec, written out so the
+ * comparisons of expressions (the same semantics as the evaluator of @esteira/core/spec, written out so the
  * generated file needs nothing from esteira but pipe). Only the helpers the code calls are written.
  * Layer: packages (codegen).
  */

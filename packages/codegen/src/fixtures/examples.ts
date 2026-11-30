@@ -1,13 +1,13 @@
 /**
- * The registry of the example specs (the specs of the esteira/spec tests, and the ones written for codegen),
+ * The registry of the example specs (the specs of the @esteira/core/spec tests, and the ones written for codegen),
  * one export per name, for the modules generated in the equivalence test to import. Calls are recorded in
  * calls, which reset() empties before each run.
  * Layer: packages (codegen), test fixture.
  */
 
-import type { Context } from "esteira";
-import { codec, pipe } from "esteira";
-import type { Registry } from "esteira/spec";
+import type { Context } from "@esteira/core";
+import { codec, pipe } from "@esteira/core";
+import type { Registry } from "@esteira/core/spec";
 
 export const calls: string[] = [];
 let attempts = 0;

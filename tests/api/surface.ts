@@ -8,11 +8,11 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 
 /** Public entry points: subpath name -> source file. */
 export const ENTRIES: Record<string, string> = {
-	esteira: "src/index.ts",
-	"esteira/observe": "src/observe/index.ts",
-	"esteira/spec": "src/spec/index.ts",
-	"esteira/durable": "src/durable/index.ts",
-	"esteira/testing": "src/testing/index.ts",
+	"@esteira/core": "src/index.ts",
+	"@esteira/core/observe": "src/observe/index.ts",
+	"@esteira/core/spec": "src/spec/index.ts",
+	"@esteira/core/durable": "src/durable/index.ts",
+	"@esteira/core/testing": "src/testing/index.ts",
 };
 
 /**

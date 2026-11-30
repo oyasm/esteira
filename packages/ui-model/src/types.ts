@@ -2,7 +2,7 @@
  * The types of the UI model: the registry manifest, the result of an edit and the shapes of blocks and scope.
  * Layer: ui-model
  */
-import type { PipeSpec, SpecIssue } from "esteira/spec";
+import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
 
 /** One stage of a spec: one key (the step name) with its node, or a parallel group. */
 export type StageSpec = PipeSpec["stages"][number];

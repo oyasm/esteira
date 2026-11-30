@@ -3,13 +3,13 @@
 	"compilerOptions": {
 		"jsx": "react-jsx",
 		"paths": {
-			"esteira": ["../../src/index.ts"],
-			"esteira/durable": ["../../src/durable/index.ts"],
-			"esteira/observe": ["../../src/observe/index.ts"],
-			"esteira/testing": ["../../src/testing/index.ts"],
-			"esteira-http": ["../http/src/index.ts"],
-			"esteira-ui-model": ["../ui-model/src/index.ts"],
-			"esteira-dashboard": ["./src/index.ts"]
+			"@esteira/core": ["../../src/index.ts"],
+			"@esteira/core/durable": ["../../src/durable/index.ts"],
+			"@esteira/core/observe": ["../../src/observe/index.ts"],
+			"@esteira/core/testing": ["../../src/testing/index.ts"],
+			"@esteira/http": ["../http/src/index.ts"],
+			"@esteira/ui-model": ["../ui-model/src/index.ts"],
+			"@esteira/dashboard": ["./src/index.ts"]
 		}
 	},
 	"include": ["src", "app"],

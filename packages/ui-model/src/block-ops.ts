@@ -3,7 +3,7 @@
  * strategy and replace a node by another. Immutable and total, like the ones in stage-ops. Layer: ui-model
  */
 
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import {
 	done,
 	freeStepName,

@@ -3,7 +3,7 @@
  * The symbols, duration and itemProgress repeat src/observe/format.ts on purpose (the core does not export
  * them); format.test.ts checks them against the output of renderTree. Layer: dashboard
  */
-import type { RunView } from "esteira/observe";
+import type { RunView } from "@esteira/core/observe";
 
 type NodeView = RunView["root"];
 

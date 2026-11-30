@@ -2,7 +2,7 @@
  * The client side: httpTransport is a Transport over fetch. request posts a command; subscribe reads the SSE
  * stream with fetch (no EventSource, so it runs in Bun and Node), reconnecting with backoff. Layer: http
  */
-import type { Transport } from "esteira/durable";
+import type { Transport } from "@esteira/core/durable";
 import { sseParser } from "./sse";
 import { errorReply } from "./status";
 import type { EventFilter, Reply, RunEvent } from "./types";

@@ -1,4 +1,4 @@
-# esteira
+# @esteira/core
 type Context
 type FailureInfo
 type Observer
@@ -16,7 +16,7 @@ value codec
 value failureOf
 value pipe
 
-# esteira/observe
+# @esteira/core/observe
 type Description
 type MonitorNode
 type RunView
@@ -26,7 +26,7 @@ value monitor
 value renderTree
 value toMermaid
 
-# esteira/spec
+# @esteira/core/spec
 type Expr
 type PipeSpec
 type Registry
@@ -35,7 +35,7 @@ value parseExpr
 value specSchema
 value validateSpec
 
-# esteira/durable
+# @esteira/core/durable
 type EventStore
 type RunRecord
 type RunStore
@@ -43,7 +43,7 @@ type Scheduler
 type Transport
 value createEngine
 
-# esteira/testing
+# @esteira/core/testing
 type ContractApi
 type Deferred
 type EventRecorder

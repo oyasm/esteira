@@ -1,4 +1,4 @@
-# esteira-ui-model
+# @esteira/ui-model
 
 The model behind an esteira editor or dashboard, with no framework: everything is a pure function over the
 JSON spec (`PipeSpec`), so any UI can render it.
@@ -10,6 +10,6 @@ JSON spec (`PipeSpec`), so any UI can render it.
   `moveStage`, `removeStage`, `renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`;
   `selectBlock` reads a block by JSON Pointer.
 - `blocksOf(spec)`: the flat list of blocks of the vertical column (parallel and strategy become lanes).
-- `liveTree(description, events)`: the run tree of a stream of events, by the reducer of `esteira/observe`.
+- `liveTree(description, events)`: the run tree of a stream of events, by the reducer of `@esteira/core/observe`.
 
-Peer dependency: `esteira`.
+Peer dependency: `@esteira/core`.

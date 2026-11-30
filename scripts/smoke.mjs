@@ -108,7 +108,7 @@ await assert.rejects(smoke.resume({}), (error) => {
 	return error instanceof EsteiraError && error.code === "snapshot-mismatch";
 });
 
-// esteira/spec
+// @esteira/core/spec
 assert.deepEqual(
 	validateSpec(
 		{ name: "j", stages: [{ a: { use: "f" } }] },
@@ -121,7 +121,7 @@ assert.throws(
 	(error) => error instanceof EsteiraError && error.code === "invalid-spec",
 );
 
-// esteira/durable: an engine over a store of the smoke itself (the library ships none).
+// @esteira/core/durable: an engine over a store of the smoke itself (the library ships none).
 const runs = new Map();
 const store = {
 	async create(record) {
@@ -156,7 +156,7 @@ assert.equal(answered.status, "ok");
 assert.equal(answered.output, "yes");
 assert.equal((await engine.start("sync", 1)).output, 4);
 
-// esteira/testing
+// @esteira/core/testing
 const clock = manualClock();
 assert.equal(clock.now(), 0);
 const gate = deferred();

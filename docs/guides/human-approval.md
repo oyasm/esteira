@@ -57,6 +57,6 @@ if (run.status === "suspended") {
 }
 ```
 
-A payload that `validate` refuses makes `engine.signal` reject with the error of `validate` and writes nothing: the record stays `"suspended"` at the same revision, with the same waits, ready for another signal. Over `engine.handle` it is a reply of type `"error"` with `details: { phase: "signal", path }`, which `esteira-http` answers with 422.
+A payload that `validate` refuses makes `engine.signal` reject with the error of `validate` and writes nothing: the record stays `"suspended"` at the same revision, with the same waits, ready for another signal. Over `engine.handle` it is a reply of type `"error"` with `details: { phase: "signal", path }`, which `@esteira/http` answers with 422.
 
 A second signal for a wait that was already answered rejects with `EsteiraError` `"conflict"` (reason `"status"`), so a webhook delivered twice does not run the step twice. When a wait has a `deadline`, the engine schedules a `"deadline"` job; the host calls `engine.fire(job)` when it is due and the run is cancelled (compensated) if it still waits.

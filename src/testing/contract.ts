@@ -27,7 +27,7 @@ function globalApi(): ContractApi {
 	const g = globalThis as unknown as Partial<ContractApi>;
 	if (!g.describe || !g.test || !g.expect)
 		throw new TypeError(
-			"esteira/testing: pass { describe, test, expect } to the contract suite; this runner has no globals",
+			"@esteira/core/testing: pass { describe, test, expect } to the contract suite; this runner has no globals",
 		);
 	return { describe: g.describe, test: g.test, expect: g.expect };
 }

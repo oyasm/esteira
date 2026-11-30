@@ -4,8 +4,8 @@
  * see the run end with the wait in its history. Layer: editor (example)
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import type { PipeSpec } from "esteira/spec";
-import { httpTransport } from "esteira-http";
+import type { PipeSpec } from "@esteira/core/spec";
+import { httpTransport } from "@esteira/http";
 import { createApi } from "./api";
 
 const spec: PipeSpec = {

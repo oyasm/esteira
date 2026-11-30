@@ -2,8 +2,8 @@
  * Pipes the CLI tests load as a user module: a checkout that can fail at the card, an approval that waits
  * and a sync pipe, plus a registry for a JSON spec. Layer: cli (tests)
  */
-import { pipe } from "esteira";
-import type { Registry } from "esteira/spec";
+import { pipe } from "@esteira/core";
+import type { Registry } from "@esteira/core/spec";
 
 export class CardDeclined extends Error {
 	override name = "CardDeclined";

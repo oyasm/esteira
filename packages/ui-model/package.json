@@ -1,5 +1,5 @@
 {
-	"name": "esteira-ui-model",
+	"name": "@esteira/ui-model",
 	"version": "0.0.0",
 	"private": true,
 	"description": "Framework-free model for esteira editors and dashboards: registry manifest, spec validation and scope, immutable block operations, live run tree and column layout.",
@@ -12,7 +12,7 @@
 		"typecheck": "bun check"
 	},
 	"peerDependencies": {
-		"esteira": "*"
+		"@esteira/core": "*"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

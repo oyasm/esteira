@@ -1,5 +1,5 @@
 /**
- * Fixtures for the tests of this library only (not exported by esteira/testing): the description of the
+ * Fixtures for the tests of this library only (not exported by @esteira/core/testing): the description of the
  * reference checkout pipe and of a small order pipe, the run views the monitor would build for them, and
  * makeCheckout(deps), the real checkout pipe with injectable functions.
  */

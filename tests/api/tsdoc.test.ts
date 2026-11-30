@@ -7,9 +7,9 @@ const ROOT = new URL("../../", import.meta.url).pathname;
 /** Entry points that must carry an @example (section 2b): exports by name, and members as "Type.member". */
 const EXAMPLE_REQUIRED = ["pipe", "monitor", "createEngine"];
 const MEMBER_EXAMPLE_REQUIRED = [
-	"esteira:Pipe.run",
-	"esteira:Pipe.resume",
-	"esteira:Pipe.start",
+	"@esteira/core:Pipe.run",
+	"@esteira/core:Pipe.resume",
+	"@esteira/core:Pipe.start",
 	"src/declare/types/declare.ts:PipeFactory.fromJSON",
 ];
 

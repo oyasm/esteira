@@ -24,7 +24,7 @@ export function namesOf(stage: unknown): string[] {
 /** The literal of a stage: { name: node } or { parallel: { ... }, concurrency?, settle? }. */
 export function stageCode(gen: Generator, stage: unknown, level: Level): Code {
 	if (!isSpec(stage))
-		throw new TypeError("esteira-codegen: a stage must be an object");
+		throw new TypeError("@esteira/codegen: a stage must be an object");
 	const branches = stage.parallel;
 	if (!Object.hasOwn(stage, "parallel") || !isSpec(branches))
 		return object(

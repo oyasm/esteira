@@ -2,7 +2,7 @@
  * Type guards of the spec shapes the operations read: a pipe, a stage and a parallel stage. They replace the
  * casts that would otherwise vouch for a copy having the shape of the original. Layer: ui-model
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import { isRecord } from "./pointer";
 import type { ParallelStage, StageSpec } from "./types";
 

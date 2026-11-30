@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import { manifest, spec } from "./fixtures";
 import { blocksOf } from "./layout";
 import { validateSpecWith } from "./manifest";

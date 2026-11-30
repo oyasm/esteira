@@ -2,9 +2,9 @@
  * What every block of the editor reads: the spec, the manifest, the issues placed on blocks, the kind of
  * each block, the selected block, and the two ways to change the spec. Layer: editor
  */
-import type { PipeSpec, SpecIssue } from "esteira/spec";
-import type { BlockKind, EditResult, RegistryManifest } from "esteira-ui-model";
-import { setAt } from "esteira-ui-model";
+import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
+import type { BlockKind, EditResult, RegistryManifest } from "@esteira/ui-model";
+import { setAt } from "@esteira/ui-model";
 import { createContext, useContext } from "react";
 import type { IssueMap } from "./issues";
 
@@ -36,7 +36,7 @@ export const EditorContext = createContext<Editor | undefined>(undefined);
 export function useEditor(): Editor {
 	const editor = useContext(EditorContext);
 	if (editor === undefined)
-		throw new Error("esteira-editor: a block is rendered outside SpecEditor");
+		throw new Error("@esteira/editor: a block is rendered outside SpecEditor");
 	return editor;
 }
 

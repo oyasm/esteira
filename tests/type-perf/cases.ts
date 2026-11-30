@@ -6,7 +6,7 @@ export interface Case {
 	readonly code: string;
 }
 
-const twelveMixed = `import { pipe } from "esteira";
+const twelveMixed = `import { pipe } from "@esteira/core";
 type Orders = { method: "pix" | "card"; total: number };
 const pay = pipe<Orders, { ok: boolean }>("pay")({ auth: (s) => s.input.total > 0 }, { capture: (s) => ({ ok: s.auth }) });
 export const p = pipe<{ n: number; o: Orders }>("big")(
@@ -26,13 +26,13 @@ export const p = pipe<{ n: number; o: Orders }>("big")(
 `;
 
 const plain = (n: number) =>
-	`import { pipe } from "esteira";
+	`import { pipe } from "@esteira/core";
 export const p = pipe<number>("plain")(
 ${Array.from({ length: n }, (_, i) => `\t{ s${i + 1}: (s) => ${i === 0 ? "s.input" : `s.s${i}`} + 1 },`).join("\n")}
 );
 `;
 
-const checkout = `import { pipe, type PathsOf, type Snapshot, type StateAt, type StepsOf } from "esteira";
+const checkout = `import { pipe, type PathsOf, type Snapshot, type StateAt, type StepsOf } from "@esteira/core";
 type User = { id: string; tenant: string };
 type Orders = { method: "pix" | "card"; total: number };
 declare function findUser(id: string): Promise<User>;

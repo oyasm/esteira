@@ -6,13 +6,13 @@ import {
 	type Tracer,
 	trace,
 } from "@opentelemetry/api";
-import type { PipeEvent } from "esteira";
+import type { PipeEvent } from "@esteira/core";
 import { parentOf, type RunState, template } from "./state";
 
 type Of<T extends PipeEvent["type"]> = Extract<PipeEvent, { type: T }>;
 
 /** The instrumentation scope of the default tracer. */
-export const ESTEIRA_TRACER_NAME = "esteira-otel";
+export const ESTEIRA_TRACER_NAME = "@esteira/otel";
 
 /**
  * The name of an error and nothing else: never a message, a stack or a value. A failure of the library

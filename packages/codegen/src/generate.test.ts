@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import { toTypeScript } from "./index";
 
 const spec = (stages: unknown[], extra: object = {}): PipeSpec =>
@@ -8,7 +8,7 @@ const spec = (stages: unknown[], extra: object = {}): PipeSpec =>
 describe("toTypeScript", () => {
 	test("a name without an import is a TypeError that says where to give it", () => {
 		expect(() => toTypeScript(spec([{ a: { use: "missing" } }]))).toThrow(
-			'esteira-codegen: no import for functions "missing" (give options.imports.functions["missing"])',
+			'@esteira/codegen: no import for functions "missing" (give options.imports.functions["missing"])',
 		);
 	});
 

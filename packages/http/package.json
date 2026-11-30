@@ -1,5 +1,5 @@
 {
-	"name": "esteira-http",
+	"name": "@esteira/http",
 	"version": "0.0.0",
 	"private": true,
 	"description": "HTTP binding of esteira durable engines: a fetch handler (commands and SSE events) and a Transport that talks to it.",
@@ -12,7 +12,7 @@
 		"typecheck": "bun check"
 	},
 	"peerDependencies": {
-		"esteira": "*"
+		"@esteira/core": "*"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

@@ -1,5 +1,5 @@
-import { EsteiraError, failureOf } from "esteira";
-import { manualClock, recordEvents } from "esteira/testing";
+import { EsteiraError, failureOf } from "@esteira/core";
+import { manualClock, recordEvents } from "@esteira/core/testing";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { CardDeclined, makeCheckout, services } from "./checkout";
 

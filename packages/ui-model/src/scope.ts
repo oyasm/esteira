@@ -3,7 +3,7 @@
  * the item of a map), with the JSON Schema of each step the manifest knows. For an editor's autocomplete.
  * Layer: ui-model
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import { stageNames } from "./edit";
 import { child, isRecord, parsePointer } from "./pointer";
 import { type Cursor, shapeOf, stepInto } from "./select";

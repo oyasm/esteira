@@ -2,8 +2,8 @@
  * The text form of an expression: printing an Expr in the syntax parseExpr reads, and reading text back
  * with parseExpr, the error kept with its position. Layer: editor
  */
-import { type Expr, parseExpr, type SpecIssue } from "esteira/spec";
-import { isRecord } from "esteira-ui-model";
+import { type Expr, parseExpr, type SpecIssue } from "@esteira/core/spec";
+import { isRecord } from "@esteira/ui-model";
 
 const INFIX: Readonly<Record<string, string>> = {
 	eq: "==",

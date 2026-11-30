@@ -26,7 +26,7 @@ Then `node:start` carries `input` (a shallow copy of the state the node received
 
 ## `monitor()`
 
-`monitor()` (from `esteira/observe`) is an observer that keeps the state of the last runs in memory:
+`monitor()` (from `@esteira/core/observe`) is an observer that keeps the state of the last runs in memory:
 
 ```ts
 const live = monitor({ limit: 100 }); // keeps the last 100 runs (default)
@@ -51,11 +51,11 @@ await checkout.run(input, {
 });
 ```
 
-`around(node, next)` receives `{ path, name, kind, pipe, runId, attempt }` (never a value) and `next()`, which runs the node and returns what it returns (a value or a promise). It runs after `node:start` of each attempt. An error thrown by the hook is the error of the node; one that comes out of `next()` passes unchanged. In a sync pipe the hook must be synchronous (a promise is an `EsteiraError` `"sync-violation"`). The `ctx` handed to a function is frozen. `esteira-otel` uses `around` to make the span of the node the active one.
+`around(node, next)` receives `{ path, name, kind, pipe, runId, attempt }` (never a value) and `next()`, which runs the node and returns what it returns (a value or a promise). It runs after `node:start` of each attempt. An error thrown by the hook is the error of the node; one that comes out of `next()` passes unchanged. In a sync pipe the hook must be synchronous (a promise is an `EsteiraError` `"sync-violation"`). The `ctx` handed to a function is frozen. `@esteira/otel` uses `around` to make the span of the node the active one.
 
 ## `renderTree` and `toMermaid`
 
-`renderTree` and `toMermaid` come from `esteira/observe`. `renderTree(pipe.describe(), run?)` returns the tree as text (see the quick start); with a `RunView` from the monitor it shows status, chosen case, attempts and duration of each node. Without a run:
+`renderTree` and `toMermaid` come from `@esteira/core/observe`. `renderTree(pipe.describe(), run?)` returns the tree as text (see the quick start); with a `RunView` from the monitor it shows status, chosen case, attempts and duration of each node. Without a run:
 
 ```
 checkout
@@ -95,10 +95,10 @@ Both are pure functions with no dependencies. `pipe.describe()` is the static tr
 
 ## OpenTelemetry
 
-`esteira-otel` (`packages/otel`, private, peer `@opentelemetry/api`) is an observer that makes one span per node, nested as the pipe is, and never puts a value in a span (no input, output, captured value or error message; only the error name):
+`@esteira/otel` (`packages/otel`, private, peer `@opentelemetry/api`) is an observer that makes one span per node, nested as the pipe is, and never puts a value in a span (no input, output, captured value or error message; only the error name):
 
 ```ts
-import { otelTracing } from "esteira-otel";
+import { otelTracing } from "@esteira/otel";
 
 await checkout.run(input, otelTracing()); // observers + around, as one options object
 ```
@@ -107,7 +107,7 @@ await checkout.run(input, otelTracing()); // observers + around, as one options 
 
 ## Dashboard
 
-`esteira-dashboard` (`packages/dashboard`, React) lists durable runs, draws their live tree and timeline, and approves, rejects, retries or cancels them, always through a `Transport` (`esteira-http` against a remote engine, or a local adapter). It needs an engine with an `EventStore`. See [packages/dashboard/README.md](../../packages/dashboard/README.md) and `bun run dashboard:dev`.
+`@esteira/dashboard` (`packages/dashboard`, React) lists durable runs, draws their live tree and timeline, and approves, rejects, retries or cancels them, always through a `Transport` (`@esteira/http` against a remote engine, or a local adapter). It needs an engine with an `EventStore`. See [packages/dashboard/README.md](../../packages/dashboard/README.md) and `bun run dashboard:dev`.
 
 ## Which one to use
 
@@ -115,7 +115,7 @@ await checkout.run(input, otelTracing()); // observers + around, as one options 
 | --- | --- |
 | to know where a run is, in the same process | `monitor()` and `renderTree` |
 | a diagram for a document | `toMermaid` |
-| a view of your own (a UI, a log) | the events themselves, folded with `applyEvent` from `esteira/observe` |
-| traces next to the rest of your system | `esteira-otel` |
+| a view of your own (a UI, a log) | the events themselves, folded with `applyEvent` from `@esteira/core/observe` |
+| traces next to the rest of your system | `@esteira/otel` |
 | to wrap every attempt (a transaction, a lock, a context) | `around` |
-| to see and operate runs of many processes | the durable engine, `esteira-http` and `esteira-dashboard` |
+| to see and operate runs of many processes | the durable engine, `@esteira/http` and `@esteira/dashboard` |

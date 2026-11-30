@@ -2,7 +2,7 @@
  * The only output of the editor, the JSON spec: as text, on the clipboard and as a file to download.
  * Layer: editor
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 
 /** The spec as the editor hands it out: JSON with tabs. */
 export const specJSON = (spec: PipeSpec): string =>

@@ -135,7 +135,7 @@ export interface EsteiraErrorDetails {
 		readonly waits: readonly WaitInfo[];
 	};
 	/**
-	 * A durable engine (esteira/durable) cannot apply a command to a run: there is no such run or wait
+	 * A durable engine (@esteira/core/durable) cannot apply a command to a run: there is no such run or wait
 	 * ("missing"), another worker wrote the run first ("revision": the compare-and-set of the store lost), or
 	 * the status of the run does not accept the command ("status").
 	 */

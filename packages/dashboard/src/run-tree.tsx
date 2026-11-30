@@ -2,7 +2,7 @@
  * RunTree: the live tree of one run, built from the description of its pipe and the events of its run.
  * Layer: dashboard
  */
-import type { RunView } from "esteira/observe";
+import type { RunView } from "@esteira/core/observe";
 import { duration, errorText, itemProgress, SYMBOLS, show } from "./format";
 import type { Transport } from "./types";
 import { useRunView } from "./use-run";

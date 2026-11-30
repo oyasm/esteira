@@ -2,7 +2,7 @@
  * The buttons of a stage: move up and down, remove, wrap with the next one in parallel, unwrap a parallel
  * stage, convert a step to a map. Each one is an operation of the model. Layer: editor
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import {
 	convertToMap,
 	type EditResult,
@@ -11,7 +11,7 @@ import {
 	type StageSpec,
 	unwrapParallel,
 	wrapInParallel,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { useApplyAt } from "./context";
 import { branchesOf } from "./parallel";
 

@@ -2,8 +2,8 @@
  * The in-memory registry of the example app: one function for each name of the example manifest, so the
  * spec in the editor can be built with pipe.fromJSON by the example server. Its `approve` is the validate of the wait. Layer: editor (example)
  */
-import { pipe } from "esteira";
-import type { Registry } from "esteira/spec";
+import { pipe } from "@esteira/core";
+import type { Registry } from "@esteira/core/spec";
 
 const later = <T>(value: T, ms = 150) =>
 	new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));

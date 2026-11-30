@@ -1,8 +1,8 @@
 /**
  * A spec with one block of every kind and its manifest, for the tests and the example app. Layer: editor
  */
-import type { PipeSpec } from "esteira/spec";
-import type { RegistryManifest } from "esteira-ui-model";
+import type { PipeSpec } from "@esteira/core/spec";
+import type { RegistryManifest } from "@esteira/ui-model";
 
 export const manifest: RegistryManifest = {
 	functions: {

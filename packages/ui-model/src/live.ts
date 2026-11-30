@@ -2,13 +2,13 @@
  * The live tree of a run for a UI: the description of the pipe with the state the events have given it.
  * Layer: ui-model
  */
-import type { PipeEvent } from "esteira";
+import type { PipeEvent } from "@esteira/core";
 import {
 	applyEvent,
 	createRunView,
 	type Description,
 	type RunView,
-} from "esteira/observe";
+} from "@esteira/core/observe";
 
 /**
  * The run tree after the events, folded by the same reducer as monitor(). Give it the events seen so far

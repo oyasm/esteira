@@ -3,7 +3,7 @@
  * what is inside something and a lane for the branches of a parallel stage and the cases of a strategy.
  * Layer: ui-model
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import { childPointer as child, isRecord } from "./pointer";
 import { isParallel, shapeOf } from "./select";
 import type { BlockKind, LayoutBlock } from "./types";

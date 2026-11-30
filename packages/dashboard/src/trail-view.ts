@@ -3,8 +3,8 @@
  * stopped run is drawn from the trail of its last snapshot (status, attempts, duration and chosen case of each
  * finished node) and its waits. Pure. Layer: dashboard
  */
-import type { Description, RunView } from "esteira/observe";
-import { createRunView } from "esteira/observe";
+import type { Description, RunView } from "@esteira/core/observe";
+import { createRunView } from "@esteira/core/observe";
 import type { RunRecord, RunStatus } from "./types";
 
 type NodeView = RunView["root"];

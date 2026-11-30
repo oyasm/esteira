@@ -38,7 +38,7 @@ domain  <-  declare  <-  exec  <-  persist | spec | observe  <-  durable  <-  pa
 - `src/persist`, `src/spec`, `src/observe`: snapshots and resume, the JSON adapter, presenters (events, monitor, render, Mermaid).
 - `src/durable`: the ports and the engine over them.
 - `src/testing`: helpers and contract suites.
-- `packages/*`: external adapters (otel, http, ui-model, codegen, dashboard, editor, cli); they use only the public entries of `esteira`.
+- `packages/*`: external adapters (otel, http, ui-model, codegen, dashboard, editor, cli); they use only the public entries of `@esteira/core`.
 
 `src/layers.test.ts` reads the imports of every file and fails when one points outward. Every module starts with a header comment saying its responsibility and its layer.
 
@@ -59,11 +59,11 @@ The public surface is small on purpose, and a test guards it.
 
 | Entry | Values | Types |
 | --- | --- | --- |
-| `esteira` | 4: `pipe`, `codec`, `failureOf`, `EsteiraError` | at most 12 |
-| `esteira/observe` | `monitor`, `renderTree`, `toMermaid` | few |
-| `esteira/spec` | `validateSpec`, `parseExpr`, `specSchema` | few |
-| `esteira/durable` | `createEngine` | the ports and `RunRecord` |
-| `esteira/testing` | the test helpers | their own types |
+| `@esteira/core` | 4: `pipe`, `codec`, `failureOf`, `EsteiraError` | at most 12 |
+| `@esteira/core/observe` | `monitor`, `renderTree`, `toMermaid` | few |
+| `@esteira/core/spec` | `validateSpec`, `parseExpr`, `specSchema` | few |
+| `@esteira/core/durable` | `createEngine` | the ports and `RunRecord` |
+| `@esteira/core/testing` | the test helpers | their own types |
 
 `tests/api/api.test.ts` builds the export list of each entry from `dist/*.d.ts` and compares it with `tests/api/api.snapshot.txt`; it fails when an export appears without the snapshot being updated, or when the budget is exceeded. A new export needs a line in the commit explaining why it does not fit as an option of an export that exists. New nodes are object literals, not helper functions (helpers break the inference of `s`); anything internal is marked `@internal` and stripped from the `.d.ts`.
 

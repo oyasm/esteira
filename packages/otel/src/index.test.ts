@@ -7,7 +7,7 @@ import {
 	type ReadableSpan,
 	SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { pipe } from "esteira";
+import { pipe } from "@esteira/core";
 import { ESTEIRA_TRACER_NAME, otelObserver, otelTracing } from "./index";
 
 function setup() {
@@ -257,7 +257,7 @@ describe("otelObserver", () => {
 		try {
 			await p.run(1, { onSnapshot: () => {} });
 		} catch (error) {
-			const { failureOf } = await import("esteira");
+			const { failureOf } = await import("@esteira/core");
 			snapshot = failureOf(error)?.snapshot;
 		}
 		// onSnapshot without a store: the failure carries the snapshot.
@@ -324,7 +324,7 @@ describe("otelObserver", () => {
 		expect(new Set(spans.map((s) => s.spanContext().traceId)).size).toBe(1);
 	});
 
-	test('the default tracer is trace.getTracer("esteira-otel")', async () => {
+	test('the default tracer is trace.getTracer("@esteira/otel")', async () => {
 		const exporter = new InMemorySpanExporter();
 		trace.setGlobalTracerProvider(
 			new BasicTracerProvider({
@@ -337,7 +337,7 @@ describe("otelObserver", () => {
 		expect(spans).toHaveLength(2);
 		for (const s of spans)
 			expect(s.instrumentationScope.name).toBe(ESTEIRA_TRACER_NAME);
-		expect(ESTEIRA_TRACER_NAME).toBe("esteira-otel");
+		expect(ESTEIRA_TRACER_NAME).toBe("@esteira/otel");
 	});
 
 	test("concurrent runs do not mix spans", async () => {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { type PipeEvent, pipe } from "esteira";
-import { applyEvent, createRunView, monitor } from "esteira/observe";
+import { type PipeEvent, pipe } from "@esteira/core";
+import { applyEvent, createRunView, monitor } from "@esteira/core/observe";
 import { liveTree } from "./live";
 
 const flow = pipe<{ n: number }>("flow")(

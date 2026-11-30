@@ -1,9 +1,9 @@
 /**
- * The example specs of the equivalence test, besides the golden ones: those of the esteira/spec tests (wait,
+ * The example specs of the equivalence test, besides the golden ones: those of the @esteira/core/spec tests (wait,
  * undo, expressions), one with every policy key, and one of 27 stages that toTypeScript splits in parts.
  * Layer: packages (codegen), test fixture.
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 
 /** wait.test.ts: a wait with data, validate and deadline. */
 export const approvals: PipeSpec = {

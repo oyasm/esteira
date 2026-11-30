@@ -1,6 +1,6 @@
-/** Public API of esteira-otel: the observer and the tracing options that turn runs into spans. Layer: otel */
+/** Public API of @esteira/otel: the observer and the tracing options that turn runs into spans. Layer: otel */
 import { context, type Tracer, trace } from "@opentelemetry/api";
-import type { Observer, RunOptions } from "esteira";
+import type { Observer, RunOptions } from "@esteira/core";
 import { handle, tracerOf } from "./handlers";
 import type { RunState } from "./state";
 

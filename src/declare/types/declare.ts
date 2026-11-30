@@ -887,7 +887,7 @@ export interface PipeFactory {
 	 * Builds a pipe from a JSON spec and a registry (0.3): "use", "pipe" and codec names are looked up in the
 	 * registry; "from", "when" and "strategy" are paths into the state ("$orders.method"). The pipe has no
 	 * static types; its mode comes from spec.mode ("async" by default).
-	 * @throws EsteiraError "invalid-spec" with every issue in details.issues (see validateSpec in esteira/spec).
+	 * @throws EsteiraError "invalid-spec" with every issue in details.issues (see validateSpec in @esteira/core/spec).
 	 * @example
 	 * const p = pipe.fromJSON(
 	 *   { name: "greet", stages: [{ user: { use: "findUser", from: "$input.id" } }, { hello: { use: "greet" } }] },

@@ -7,7 +7,7 @@ import {
 	isRecord,
 	renameCase,
 	setPolicy,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { newNode } from "./blocks";
 import { useEditor, useSetField } from "./context";
 import { ExprEditor } from "./ExprEditor";

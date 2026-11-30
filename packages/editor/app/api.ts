@@ -1,12 +1,12 @@
 /**
- * The HTTP side of the example app: esteira-http under /api over the in-memory host, plus POST /api/pipes,
+ * The HTTP side of the example app: @esteira/http under /api over the in-memory host, plus POST /api/pipes,
  * which registers the pipe of a JSON spec built with pipe.fromJSON over the example registry (an invalid
  * spec is answered 422 with its issues). Layer: editor (example)
  */
-import { pipe } from "esteira";
-import { validateSpec } from "esteira/spec";
-import { fetchHandler } from "esteira-http";
-import { isPipeSpec } from "esteira-ui-model";
+import { pipe } from "@esteira/core";
+import { validateSpec } from "@esteira/core/spec";
+import { fetchHandler } from "@esteira/http";
+import { isPipeSpec } from "@esteira/ui-model";
 import { createHost } from "./host";
 import { registry } from "./registry";
 

@@ -1,4 +1,4 @@
-import type { StateAt } from "esteira";
+import type { StateAt } from "@esteira/core";
 import { describe, expect, test } from "vitest";
 import { makeCheckout, services } from "./checkout";
 

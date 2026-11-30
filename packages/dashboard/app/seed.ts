@@ -1,7 +1,7 @@
 /**
  * Starts a few runs so the dashboard has something to show. Layer: dashboard (app)
  */
-import type { createEngine } from "esteira/durable";
+import type { createEngine } from "@esteira/core/durable";
 
 /** One run of each pipe (the refund stays suspended, the booking ends in error), a second refund and a map. */
 export async function seed(

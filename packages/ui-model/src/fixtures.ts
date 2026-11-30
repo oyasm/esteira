@@ -1,7 +1,7 @@
 /**
  * A spec and a manifest for the tests of the model: one of each kind of block. Layer: ui-model
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import type { RegistryManifest } from "./types";
 
 export const spec: PipeSpec = {

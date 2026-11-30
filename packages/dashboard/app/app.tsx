@@ -2,7 +2,7 @@
  * The app: the run list on the left and, for the selected run, its tree and timeline. Layer: dashboard (app)
  */
 
-import { httpTransport } from "esteira-http";
+import { httpTransport } from "@esteira/http";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import {

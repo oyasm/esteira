@@ -3,9 +3,9 @@
  * TypeScript 5.9 through its API (`typescript-language-service`) and TypeScript 7 (`tsc` with
  * `--extendedDiagnostics`). Run through `bun run test:type-perf`, which builds dist/ first.
  *
- * - `source` resolves "esteira" to source-entry.ts (pipe, codec and the public types as .ts): the check
+ * - `source` resolves "@esteira/core" to source-entry.ts (pipe, codec and the public types as .ts): the check
  *   includes the library's own declaration modules, as for contributors, but not the runtime modules.
- * - `package` resolves "esteira" to dist/index.d.ts with skipLibCheck: what a consumer pays.
+ * - `package` resolves "@esteira/core" to dist/index.d.ts with skipLibCheck: what a consumer pays.
  *
  * Instantiations are deterministic; times are indicative.
  */
@@ -71,7 +71,7 @@ export function measure7(name: string, code: string, mode: Mode): Cost {
 				module: "esnext",
 				moduleResolution: "bundler",
 				lib: ["esnext", "dom"],
-				paths: { esteira: [target(mode)] },
+				paths: { "@esteira/core": [target(mode)] },
 			},
 			files: [file],
 		}),

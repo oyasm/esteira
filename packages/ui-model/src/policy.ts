@@ -2,7 +2,7 @@
  * Which policy keys a kind of block takes, read from specSchema (the JSON Schema of a spec) so the rule has
  * one home: the schema that validateSpec and the editors share. Layer: ui-model
  */
-import { specSchema } from "esteira/spec";
+import { specSchema } from "@esteira/core/spec";
 import { isRecord } from "./pointer";
 import type { BlockKind, PolicyKey } from "./types";
 

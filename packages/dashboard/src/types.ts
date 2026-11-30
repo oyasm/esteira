@@ -1,8 +1,8 @@
 /**
- * Names for the shapes of esteira/durable the dashboard reads (derived from Transport, so they follow it), and
+ * Names for the shapes of @esteira/core/durable the dashboard reads (derived from Transport, so they follow it), and
  * the JSON Schema subset the action forms understand. Layer: dashboard
  */
-import type { RunRecord, Transport } from "esteira/durable";
+import type { RunRecord, Transport } from "@esteira/core/durable";
 
 export type { RunRecord, Transport };
 /** A command of the protocol of Transport.request. */

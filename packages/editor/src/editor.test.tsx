@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { PipeSpec } from "esteira/spec";
-import { blocksOf } from "esteira-ui-model";
+import type { PipeSpec } from "@esteira/core/spec";
+import { blocksOf } from "@esteira/ui-model";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { manifest, spec } from "./fixtures";

@@ -1,5 +1,5 @@
 /**
- * esteira-ui-model: the model of an esteira editor or dashboard, with no framework. A manifest of the
+ * @esteira/ui-model: the model of an esteira editor or dashboard, with no framework. A manifest of the
  * registry, validation and scope for the editor, immutable block operations, the live run tree and the
  * vertical layout. Layer: ui-model
  */

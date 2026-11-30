@@ -1,7 +1,7 @@
 /**
  * specSchema: the JSON Schema (draft 2020-12) of a PipeSpec, kept by hand next to the validator. It describes
  * the shape of a spec (keys, kinds of node, policies); what depends on a registry or on the state (names,
- * paths, expressions) stays with validateSpec. See the README, "API" (esteira/spec). Layer: spec
+ * paths, expressions) stays with validateSpec. See the README, "API" (@esteira/core/spec). Layer: spec
  */
 
 type Schema = { readonly [keyword: string]: unknown };

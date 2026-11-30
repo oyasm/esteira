@@ -3,7 +3,7 @@
  * signal) both pipes get, and the options toTypeScript is given.
  * Layer: packages (codegen), test fixture.
  */
-import type { PipeSpec, Registry } from "esteira/spec";
+import type { PipeSpec, Registry } from "@esteira/core/spec";
 import { toTypeScript } from "../index";
 import type { CodegenImports, CodegenOptions } from "../options";
 import * as examples from "./examples";

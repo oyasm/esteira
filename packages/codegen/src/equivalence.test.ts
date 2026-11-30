@@ -5,8 +5,8 @@
  * failure path, the calls the registry recorded and the path of every event must be the same.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { EsteiraError, failureOf, pipe } from "esteira";
-import { recordEvents } from "esteira/testing";
+import { EsteiraError, failureOf, pipe } from "@esteira/core";
+import { recordEvents } from "@esteira/core/testing";
 import { CASES, type Run, registryOf, sourceOf } from "./fixtures/cases";
 import * as examples from "./fixtures/examples";
 
@@ -21,9 +21,9 @@ const TSCONFIG = {
 	extends: "../../tsconfig.json",
 	compilerOptions: {
 		paths: {
-			esteira: ["../../../../src/index.ts"],
-			"esteira/spec": ["../../../../src/spec/index.ts"],
-			"esteira/testing": ["../../../../src/testing/index.ts"],
+			"@esteira/core": ["../../../../src/index.ts"],
+			"@esteira/core/spec": ["../../../../src/spec/index.ts"],
+			"@esteira/core/testing": ["../../../../src/testing/index.ts"],
 		},
 	},
 	include: ["*.ts"],

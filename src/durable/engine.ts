@@ -123,7 +123,7 @@ const conflict = (
 
 /**
  * Creates a durable engine over the given ports. The library implements no store, queue or timer: give it
- * your own (or the in-memory references of esteira/testing). Runs execute with compensate: false: a failed run
+ * your own (or the in-memory references of @esteira/core/testing). Runs execute with compensate: false: a failed run
  * stays "error", to be retried (engine.retry) or compensated (engine.cancel).
  * @throws TypeError when a pipe is not a pipe of esteira.
  * @example

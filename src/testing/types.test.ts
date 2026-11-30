@@ -1,5 +1,5 @@
 /**
- * Type tests of esteira/testing, monitor and renderTree: checked by `bun check`, never run.
+ * Type tests of @esteira/core/testing, monitor and renderTree: checked by `bun check`, never run.
  */
 import { test } from "bun:test";
 import { monitor } from "../observe/monitor";

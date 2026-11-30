@@ -1,6 +1,6 @@
-# esteira-cli
+# @esteira/cli
 
-The `esteira` command: see, run and debug [Esteira](../../README.md) pipes from the terminal. Private package, consumed by path; peer: `esteira`. No other dependency (`node:util` `parseArgs`).
+The `esteira` command: see, run and debug [Esteira](../../README.md) pipes from the terminal. Private package, consumed by path; peer: `@esteira/core`. No other dependency (`node:util` `parseArgs`).
 
 ```sh
 bun run esteira -- <command> ...          # from the root of this repository

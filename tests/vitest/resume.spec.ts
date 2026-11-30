@@ -1,5 +1,5 @@
-import { EsteiraError, type Snapshot } from "esteira";
-import { manualClock, recordEvents } from "esteira/testing";
+import { EsteiraError, type Snapshot } from "@esteira/core";
+import { manualClock, recordEvents } from "@esteira/core/testing";
 import { describe, expect, test } from "vitest";
 import { CardDeclined, makeCheckout, services } from "./checkout";
 

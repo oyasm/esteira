@@ -3,7 +3,7 @@
  * drop (or the buttons of each stage), with an insert bar between stages; a parallel stage draws one lane
  * per branch. Every change is an operation of the model. Layer: editor
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import {
 	childPointer,
 	insertStage,
@@ -11,7 +11,7 @@ import {
 	moveStage,
 	renameStep,
 	type StageSpec,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { type DragEvent, type RefObject, useRef, useState } from "react";
 import { type NewKind, NODE_KINDS, newStage } from "./blocks";
 import { useApplyAt, useEditor } from "./context";

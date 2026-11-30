@@ -3,14 +3,14 @@
  * (validateSpecWith of the model), places the issues on the blocks by pointer, draws the column and the
  * policy panel, and hands every change to onChange as a new spec. Layer: editor
  */
-import type { PipeSpec, SpecIssue } from "esteira/spec";
+import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
 import {
 	blocksOf,
 	type EditResult,
 	type RegistryManifest,
 	setAt,
 	validateSpecWith,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 import { useMemo, useState } from "react";
 import { type Editor, EditorContext } from "./context";
 import { CommitText } from "./fields";
@@ -124,7 +124,7 @@ export function SpecEditor(props: SpecEditorProps) {
 	const state = useEditorState(props);
 	return (
 		<EditorContext.Provider value={state}>
-			<div className="esteira-editor">
+			<div className="@esteira/editor">
 				<Toolbar
 					spec={props.spec}
 					onRename={(name) => state.commit(setAt(props.spec, "/name", name))}

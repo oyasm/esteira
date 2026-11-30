@@ -4,9 +4,9 @@
  * every component that shows the run. Components read it with useSyncExternalStore (use-run.ts); the feed
  * starts with the first reader and stops with the last. Layer: dashboard
  */
-import type { PipeEvent } from "esteira";
-import type { Description, RunView } from "esteira/observe";
-import { applyEvent, createRunView } from "esteira/observe";
+import type { PipeEvent } from "@esteira/core";
+import type { Description, RunView } from "@esteira/core/observe";
+import { applyEvent, createRunView } from "@esteira/core/observe";
 import { replyError, startLivePull } from "./live-pull";
 import { needsTrail, trailView } from "./trail-view";
 import type { RunEvent, RunRecord, Transport } from "./types";

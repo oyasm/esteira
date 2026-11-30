@@ -1,8 +1,8 @@
 /**
- * Names for the shapes of esteira/durable that the root of that entry does not export (Engine, Command,
+ * Names for the shapes of @esteira/core/durable that the root of that entry does not export (Engine, Command,
  * Reply, RunEvent, EventFilter), derived from the exported ones so this package follows them. Layer: http
  */
-import type { createEngine, Transport } from "esteira/durable";
+import type { createEngine, Transport } from "@esteira/core/durable";
 
 /** A durable engine, as createEngine gives it. */
 export type Engine = ReturnType<typeof createEngine>;

@@ -1,9 +1,9 @@
-# esteira-codegen
+# @esteira/codegen
 
 Generates the TypeScript declaration of an [Esteira](../../README.md) pipe from its JSON spec: the pipe a block editor (or `pipe.toJSON()`) wrote, as code you can read, review, type-check and keep. Private package, consumed by path; peer of `esteira`, no other dependency.
 
 ```ts
-import { toTypeScript } from "esteira-codegen";
+import { toTypeScript } from "@esteira/codegen";
 
 const source = toTypeScript(spec, {
 	imports: {
@@ -61,7 +61,7 @@ export const checkout = pipe<Order, Receipt>("checkout")(
 | `codec`                                      | `encode` and `decode` calling the imported codec                                                                                                                                        |
 | `undo: { use }`                              | `undo: (output, _s, ctx) => call(fn, output, ctx)`                                                                                                                                      |
 
-Templates become the literal they build (`"$a.b"` reads `at(s, "a", "b")`, `$parent` reads `ctx.parent`, `{ "$literal": v }` is `v`). Expressions are inline code with the semantics of the evaluator of `esteira/spec`: a path read that never throws, `eq`/`ne` by strict deep equality, `lt`/`lte`/`gt`/`gte` only between two numbers or two strings, `in` on an array or the keys of an object, `and`/`or`/`not` over truthiness, `exists`. The comparisons are small helpers written into the generated file (only those it calls), so the file needs nothing from `esteira` but `pipe`, and the public API of the core does not grow.
+Templates become the literal they build (`"$a.b"` reads `at(s, "a", "b")`, `$parent` reads `ctx.parent`, `{ "$literal": v }` is `v`). Expressions are inline code with the semantics of the evaluator of `@esteira/core/spec`: a path read that never throws, `eq`/`ne` by strict deep equality, `lt`/`lte`/`gt`/`gte` only between two numbers or two strings, `in` on an array or the keys of an object, `and`/`or`/`not` over truthiness, `exists`. The comparisons are small helpers written into the generated file (only those it calls), so the file needs nothing from `esteira` but `pipe`, and the public API of the core does not grow.
 
 ## Types
 
@@ -87,4 +87,4 @@ Outputs, statuses and the order of compensation are those of the spec. What diff
 
 ## Equivalence test
 
-`bun run test:codegen` generates the module of every golden spec (`tests/golden/specs`) and of the example specs (those of the `esteira/spec` tests, one with every policy key, every operator of an expression, and one of 27 stages), type-checks them with the `tsc` of the repository, imports them and runs each next to the pipe `fromJSON` builds with the same registry, inputs and signals: output, status, waits, failure path, the calls the registry recorded and the path of every event must be the same (for the split spec, with the part prefixes taken out).
+`bun run test:codegen` generates the module of every golden spec (`tests/golden/specs`) and of the example specs (those of the `@esteira/core/spec` tests, one with every policy key, every operator of an expression, and one of 27 stages), type-checks them with the `tsc` of the repository, imports them and runs each next to the pipe `fromJSON` builds with the same registry, inputs and signals: output, status, waits, failure path, the calls the registry recorded and the path of every event must be the same (for the split spec, with the part prefixes taken out).

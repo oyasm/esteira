@@ -8,7 +8,7 @@ import {
 	type Description,
 	type MonitorNode,
 	type RunView,
-} from "esteira/observe";
+} from "@esteira/core/observe";
 
 import type { SnapshotData } from "./load";
 

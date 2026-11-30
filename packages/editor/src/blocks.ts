@@ -2,13 +2,13 @@
  * New blocks: the node each kind starts as, and step names that are still free in a pipe (asked of the
  * model, so the naming rules are not repeated here). Layer: editor
  */
-import type { PipeSpec } from "esteira/spec";
+import type { PipeSpec } from "@esteira/core/spec";
 import {
 	freeStepName,
 	type NodeSpec,
 	type RegistryManifest,
 	type StageSpec,
-} from "esteira-ui-model";
+} from "@esteira/ui-model";
 
 /** The kinds of node the editor can add. */
 export type NewKind =
