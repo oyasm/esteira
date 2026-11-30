@@ -95,7 +95,7 @@ export interface Chainable<E, P, St, M extends Mode> {
 	 * version bump it whenever the chained stages change, and know that two different continuations of one
 	 * versioned pipe share its version: prefer declaring the version once, on the full chain you deploy
 	 * (`pipe(name, { version })(...).pipe(...)`). A value annotated `Pipe<Entry, Output>` or `UntypedPipe` has
-	 * no `.pipe` in its type: keep the type the declaration infers, or annotate it `Chained`.
+	 * no `.pipe` in its type: keep the type the declaration infers.
 	 * @throws EsteiraError "declaration" when a stage is invalid (its path counts the stages of this pipe), when a
 	 * key repeats one of this pipe ("duplicate-name"), or with no stage ("empty-pipe").
 	 * @example
