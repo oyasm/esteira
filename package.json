@@ -3,6 +3,16 @@
 	"version": "0.1.0",
 	"private": true,
 	"description": "Typed pipes of named steps: which steps exist, which ran, where it is, which branch it took and where to resume.",
+	"keywords": [
+		"pipeline",
+		"workflow",
+		"orchestration",
+		"typescript",
+		"saga",
+		"durable",
+		"resumable",
+		"typed"
+	],
 	"license": "MIT",
 	"type": "module",
 	"sideEffects": false,
@@ -44,7 +54,10 @@
 		"esteira": "link:."
 	},
 	"files": [
-		"dist"
+		"dist",
+		"README.md",
+		"LICENSE",
+		"CHANGELOG.md"
 	],
 	"engines": {
 		"bun": ">=1.4.4",
@@ -73,7 +86,9 @@
 		"example": "bun examples/checkout.ts",
 		"example:workflows": "bun examples/workflows.ts",
 		"example:errors": "bun examples/errors.ts",
-		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast"
+		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast",
+		"pack:check": "bun scripts/pack-check.ts",
+		"smoke:tarball": "bun scripts/tarball-smoke.ts"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.8",

@@ -1,0 +1,96 @@
+/**
+ * Smoke from the tarball: `npm pack` into a scratch directory, installs the .tgz into an empty project
+ * (npm install --ignore-scripts, falling back to bun add) and runs one .mjs on Node >= 22 and on Bun that
+ * imports the five entries and runs a pipe, a monitor and a durable engine over memoryStore. The scratch
+ * directory is ESTEIRA_SMOKE_DIR or the system temporary directory. Layer: tooling (not shipped).
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const root = resolve(import.meta.dir, "..");
+const base = process.env.ESTEIRA_SMOKE_DIR ?? tmpdir();
+mkdirSync(base, { recursive: true });
+const work = mkdtempSync(join(base, "esteira-tarball-"));
+
+const SMOKE = `
+import assert from "node:assert/strict";
+import { pipe, codec, failureOf, EsteiraError } from "esteira";
+import { monitor, renderTree } from "esteira/observe";
+import { validateSpec } from "esteira/spec";
+import { createEngine } from "esteira/durable";
+import { memoryStore, manualClock } from "esteira/testing";
+
+assert.deepEqual(Object.keys(await import("esteira")).sort(), ["EsteiraError", "codec", "failureOf", "pipe"]);
+assert.equal(typeof codec, "function");
+assert.equal(typeof failureOf, "function");
+assert.equal(typeof EsteiraError, "function");
+assert.equal(typeof manualClock().now(), "number");
+const sum = pipe("sum")({ a: (s) => s.input + 1 }, { b: (s) => s.a * 2 });
+const watch = monitor();
+assert.equal(await sum.run(1, { observers: [watch], runId: "r1" }), 4);
+assert.equal(watch.get("r1")?.status, "ok");
+assert.match(renderTree(sum.describe(), watch.get("r1")), /sum/);
+assert.deepEqual(validateSpec({ name: "j", stages: [{ a: { use: "f" } }] }, { functions: {} }).map((i) => i.code), ["unknown_function"]);
+const approve = pipe("approve")({ ask: { wait: {} } }, { done: (s) => s.ask });
+const engine = createEngine({ pipes: { approve, sum }, store: memoryStore() });
+const waiting = await engine.start("approve", 0, { runId: "d1" });
+assert.equal(waiting.status, "suspended");
+const answered = await engine.signal({ token: waiting.waits[0].token }, "yes");
+assert.equal(answered.output, "yes");
+console.log("ok " + (typeof Bun === "undefined" ? "node " + process.versions.node : "bun " + Bun.version));
+`;
+
+function exec(cmd: string[], cwd: string): { ok: boolean; out: string } {
+	const result = Bun.spawnSync(cmd, { cwd, stderr: "pipe" });
+	return {
+		ok: result.exitCode === 0,
+		out: `${result.stdout.toString()}${result.stderr.toString()}`.trim(),
+	};
+}
+
+function must(cmd: string[], cwd: string): string {
+	const result = exec(cmd, cwd);
+	if (!result.ok) throw new Error(`${cmd.join(" ")} failed:\n${result.out}`);
+	return result.out;
+}
+
+try {
+	must(["bun", "run", "build"], root);
+	const packDir = join(work, "pack");
+	mkdirSync(packDir);
+	const [packed] = JSON.parse(
+		must(["npm", "pack", "--json", "--pack-destination", packDir], root),
+	) as { filename: string }[];
+	if (!packed) throw new Error("npm pack gave no result");
+	const tarball = join(packDir, packed.filename);
+
+	const project = join(work, "project");
+	mkdirSync(project);
+	writeFileSync(
+		join(project, "package.json"),
+		JSON.stringify({
+			name: "esteira-tarball-smoke",
+			private: true,
+			type: "module",
+		}),
+	);
+	const installed = exec(
+		["npm", "install", tarball, "--ignore-scripts", "--no-audit", "--no-fund"],
+		project,
+	);
+	if (!installed.ok) {
+		console.warn(`npm install failed, trying bun add:\n${installed.out}`);
+		must(["bun", "add", tarball], project);
+	}
+	writeFileSync(join(project, "smoke.mjs"), SMOKE);
+
+	const node = must(["node", "-p", "process.versions.node"], project);
+	if (Number(node.split(".")[0]) < 22)
+		throw new Error(`Node >= 22 needed, found ${node}`);
+	console.log(must(["node", "smoke.mjs"], project));
+	console.log(must(["bun", "smoke.mjs"], project));
+	console.log("tarball-smoke: ok");
+} finally {
+	rmSync(work, { recursive: true, force: true });
+}
