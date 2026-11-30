@@ -4,17 +4,19 @@
  * Nothing here is built when nobody asked for it: without a sink, gate, checkpoint, restore, replace and
  * functions that declare ctx, a run takes the fast path and creates no object per node.
  */
-import { compileNode } from "../declare/compile";
-import { declaresCtx, hasUndo, hasWait, type PipeFacts } from "../domain/facts";
+import type { PipeFacts } from "../domain/facts";
 import type { CompiledNode, CompiledPipe } from "../domain/node";
-import { lastSegment, normalizePath } from "../domain/path";
 import type { SuspendedWait } from "../domain/snapshot";
 import type { Clock, Context, Mode, TrailEntry } from "../types";
 import { systemClock } from "./clock";
 import type { Done } from "./compensate";
 import type { AnyRunOptions, Internal, Sink } from "./hooks";
+import { compensates, needsTrail, resuming } from "./plan";
+import { compileReplace, type Replacing } from "./replace";
 import { NEVER_ABORTED, type Scope } from "./scope";
 import { newRunId } from "./util";
+
+export { type Replacing, resolveNode } from "./replace";
 
 export type State = Record<string, unknown>;
 
@@ -195,12 +197,7 @@ class RunFrame implements Frame {
 		this.queue = undefined;
 		this.lastSnapshot = undefined;
 		this.fatal = undefined;
-		this.fast =
-			trail === undefined &&
-			!resuming(internal) &&
-			replace === undefined &&
-			options.around === undefined &&
-			done === undefined;
+		this.fast = isFast(trail, internal, replace, options, done);
 		this.timed = trail !== undefined;
 		this.active = trail ? new Map() : undefined;
 		this.chosen = trail ? new Map() : undefined;
@@ -214,60 +211,20 @@ class RunFrame implements Frame {
 	}
 }
 
-/**
- * The trail is recorded when somebody observes the run (sink, gate, checkpoint), reads ctx.trail, or may
- * suspend (the snapshot of a suspended run carries it).
- */
-function needsTrail(
-	pipe: CompiledPipe,
+/** The sequence loop may inline plain steps only when nothing observes, resumes, replaces or wraps the run. */
+function isFast(
+	trail: TrailEntry[] | undefined,
 	internal: Internal | undefined,
 	replace: ReadonlyMap<string, Replacing> | undefined,
-): boolean {
-	return (
-		internal?.sink !== undefined ||
-		internal?.gate !== undefined ||
-		internal?.checkpoint !== undefined ||
-		usesCtx(pipe, replace) ||
-		analyze(pipe).waits
-	);
-}
-
-function usesCtx(
-	pipe: CompiledPipe,
-	replace: ReadonlyMap<string, Replacing> | undefined,
-): boolean {
-	if (analyze(pipe).usesCtx) return true;
-	return (
-		replace !== undefined &&
-		[...replace.values()].some((found) => declaresCtx(found.node))
-	);
-}
-
-/**
- * The run remembers the nodes it may compensate: some node of the pipe (or a replacement) has an undo, and
- * RunOptions.compensate is not false.
- */
-function compensates(
-	pipe: CompiledPipe,
 	options: AnyRunOptions,
-	replace: ReadonlyMap<string, Replacing> | undefined,
+	done: Map<string, Done> | undefined,
 ): boolean {
-	if (options.compensate === false) return false;
-	if (analyze(pipe).undos) return true;
 	return (
-		replace !== undefined &&
-		[...replace.values()].some((found) => hasUndo(found.node))
-	);
-}
-
-/** Restored outputs, preset choices or item counts: a resume, which the fast path does not handle. */
-function resuming(internal: Internal | undefined): boolean {
-	return (
-		internal?.restored !== undefined ||
-		internal?.choices !== undefined ||
-		internal?.counts !== undefined ||
-		internal?.signals !== undefined ||
-		internal?.waiting !== undefined
+		trail === undefined &&
+		!resuming(internal) &&
+		replace === undefined &&
+		options.around === undefined &&
+		done === undefined
 	);
 }
 
@@ -280,86 +237,10 @@ function rootScope(signal: AbortSignal | undefined): Scope {
 	};
 }
 
-/**
- * A replacement of RunOptions.replace: the value compiled at the path it was given for, and compiled again
- * at the path of each map item it stands for (a template path "items/~/x" replaces x in every item).
- */
-export interface Replacing {
-	readonly node: CompiledNode;
-	at(original: CompiledNode): CompiledNode;
-}
-
-function replacing(
-	pipe: CompiledPipe,
-	value: unknown,
-	original: CompiledNode,
-): Replacing {
-	const compile = (at: CompiledNode) =>
-		compileNode(value, {
-			name: at.name,
-			path: at.path,
-			mode: at.mode,
-			pipe: pipe.name,
-		});
-	const node = compile(original);
-	const items = new Map<string, CompiledNode>();
-	return {
-		node,
-		at(item) {
-			let found = items.get(item.path);
-			if (!found) {
-				found = compile(item);
-				items.set(item.path, found);
-			}
-			return found;
-		},
-	};
-}
-
-function compileReplace(
-	pipe: CompiledPipe,
-	replace: AnyRunOptions["replace"],
-): ReadonlyMap<string, Replacing> | undefined {
-	if (replace === undefined || replace === null) return undefined;
-	const out = new Map<string, Replacing>();
-	for (const [path, value] of Object.entries(replace as object)) {
-		if (value === undefined) continue;
-		const template = pipe.byPath.get(normalizePath(path));
-		if (template === undefined || path === "") {
-			throw new TypeError(`esteira: unknown path in replace: "${path}"`);
-		}
-		const original =
-			template.path === path
-				? template
-				: { ...template, name: lastSegment(path), path };
-		const found = replacing(pipe, value, original);
-		// A wait needs the hooks a pipe gets only when it declares one (the trail, the outputs, the snapshot).
-		if (hasWait(found.node) && !analyze(pipe).waits)
-			throw new TypeError(
-				`esteira: replace cannot put a wait at "${path}" in a pipe that has none`,
-			);
-		out.set(path, found);
-	}
-	return out.size > 0 ? out : undefined;
-}
-
 /** The static facts of a compiled pipe, worked out when it was compiled. */
 export type Analysis = PipeFacts;
 
 /** The facts of a compiled pipe: a field read, so a run can consult them as often as it needs. */
 export function analyze(pipe: CompiledPipe): Analysis {
 	return pipe.facts;
-}
-
-/**
- * The node to run at the path of original: its replacement, if any. A replacement given for the path itself
- * wins over one given for its template ("items/~3/x" over "items/~/x").
- */
-export function resolveNode(f: Frame, original: CompiledNode): CompiledNode {
-	const replace = f.replace;
-	if (replace === undefined) return original;
-	const path = original.path;
-	const found = replace.get(path) ?? replace.get(normalizePath(path));
-	if (found === undefined) return original;
-	return found.node.path === path ? found.node : found.at(original);
 }

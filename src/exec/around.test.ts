@@ -214,3 +214,61 @@ describe("identity of user errors", () => {
 		expect(await p.run(0).catch((e) => e)).toBe(boom);
 	});
 });
+
+describe("around next() guard", () => {
+	test("a second next() throws TypeError and the step runs once", async () => {
+		let runs = 0;
+		const p = pipe<number>("p")({
+			a: () => {
+				runs++;
+				return 1;
+			},
+		});
+		const err = await p
+			.run(0, {
+				around: (_n, next) => {
+					next();
+					return next();
+				},
+			})
+			.catch((e) => e);
+		expect(String((err as Error).cause ?? err)).toContain("around called next() twice");
+		expect(runs).toBe(1);
+	});
+
+	test("not calling next() short-circuits the node with the hook's value", async () => {
+		let runs = 0;
+		const p = pipe<number>("p")({
+			a: () => {
+				runs++;
+				return 1;
+			},
+		});
+		expect(await p.run(0, { around: () => 42 })).toBe(42);
+		expect(runs).toBe(0);
+	});
+});
+
+describe("ctx.trail", () => {
+	test("is a read-only view of the live trail", async () => {
+		let pushed: unknown;
+		let length = -1;
+		const p = pipe<number>("p")(
+			{ a: () => 1 },
+			{
+				b: (_s, ctx) => {
+					try {
+						(ctx.trail as unknown[]).push({});
+					} catch (e) {
+						pushed = e;
+					}
+					length = ctx.trail.length;
+					return 2;
+				},
+			},
+		);
+		expect(await p.run(0)).toBe(2);
+		expect(pushed).toBeInstanceOf(TypeError);
+		expect(length).toBeGreaterThan(0);
+	});
+});
