@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { pipe } from "../compose";
 import { codec } from "../declare/nodes";
-import { pipe } from "../declare/pipe";
 import type { Registry } from "../types";
 import { invalidSpec } from "./errors";
 import { validateSpec } from "./index";

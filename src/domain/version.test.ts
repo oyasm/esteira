@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { pipe } from "../compose";
 import { codec } from "../declare/nodes";
-import { compiledOf, pipe } from "../declare/pipe";
+import { compiledOf } from "../declare/pipe";
 import { canonical, fnv1a64, structureOf, versionOf } from "./version";
 
 const v = (p: object) => versionOf(compiledOf(p as never));

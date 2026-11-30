@@ -1,16 +1,15 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { enrich, makeCheckout, order, pay } from "../checkout.fixtures";
-import { useCases } from "../compose";
+import { describe, expect, test } from "bun:test";
+import { makeCheckout, order, pay } from "../checkout.fixtures";
+import { pipe, useCases } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import type { ParallelNode } from "../domain/node";
 import type { Internal } from "../exec/hooks";
 import {
 	compiledOf,
-	configurePipes,
 	createPipe,
+	createPipeFactory,
 	isPipe,
 	type PipeUseCases,
-	pipe,
 } from "./pipe";
 
 // Builds pipes whose declarations are invalid on purpose: no static types here.
@@ -39,11 +38,10 @@ function declarationError(fn: () => unknown): {
 	throw new Error("did not throw");
 }
 
-/** Replaces some use cases for the pipes of this test; afterEach puts the composition root's back. */
-function use(overrides: Partial<PipeUseCases>): void {
-	configurePipes({ ...useCases, ...overrides });
+/** A pipe factory over the composition root's use cases, with some replaced. */
+function use(overrides: Partial<PipeUseCases>) {
+	return createPipeFactory({ ...useCases, ...overrides });
 }
-afterEach(() => configurePipes(useCases));
 
 describe("declaration", () => {
 	test("pipe(name)(...) is an async pipe; pipe.sync(name)(...) is sync", () => {
@@ -69,7 +67,7 @@ describe("declaration", () => {
 		const stages = Array.from({ length: 30 }, (_, i) => ({
 			[`s${i}`]: () => i,
 		}));
-		const p = createPipe("many", "async", stages);
+		const p = createPipe("many", "async", stages, useCases);
 		expect(compiledOf(p).root.stages).toHaveLength(30);
 		expect(
 			(loose("many")(...stages) as typeof p).describe().children,
@@ -322,52 +320,54 @@ describe("declaration", () => {
 describe("delegation to the use cases", () => {
 	test("run passes the compiled pipe, input, options and the prepared internal to execute", async () => {
 		const calls: unknown[][] = [];
-		use({
+		const factory = use({
 			execute: async (...args) => {
 				calls.push(args);
 				return "out";
 			},
 		});
-		const p = pay;
+		const p = factory<typeof order>("pay")({ a: (s) => s.input.total });
 		const options = { runId: "r" };
-		expect((await p.run({ method: "pix", total: 1 }, options)) as unknown).toBe(
-			"out",
-		);
+		expect((await p.run(order, options)) as unknown).toBe("out");
 		expect(calls[0]?.[0]).toBe(compiledOf(p));
-		expect(calls[0]?.[1]).toEqual({ method: "pix", total: 1 });
+		expect(calls[0]?.[1]).toEqual(order);
 		expect(calls[0]?.[2]).toBe(options);
 		expect(calls[0]?.[3]).toEqual({});
 	});
 
 	test("run of a sync pipe calls executeSync and returns its value without a Promise", () => {
-		use({ executeSync: (_c, input) => (input as number) * 2 });
-		const p = pipe.sync<number, number>("s")({ a: (s) => s.input });
+		const factory = use({ executeSync: (_c, input) => (input as number) * 2 });
+		const p = factory.sync<number, number>("s")({ a: (s) => s.input });
 		expect(p.run(21)).toBe(42);
 	});
 
-	test("run throws synchronously when the pipes were never configured", () => {
-		configurePipes(undefined as never);
-		expect(() => pay.run({ method: "pix", total: 1 })).toThrow(
-			"esteira: pipes are not configured",
-		);
+	test("each pipe keeps the use cases of the factory that declared it", () => {
+		const one = use({ executeSync: () => 1 });
+		const two = use({ executeSync: () => 2 });
+		const a = one.sync<number, number>("a")({ x: (s) => s.input });
+		const b = two.sync<number, number>("b")({ x: (s) => s.input });
+		const c = pipe.sync<number, number>("c")({ x: (s) => s.input + 10 });
+		expect([a.run(0), b.run(0), c.run(0)]).toEqual([1, 2, 10]);
 	});
 
 	test("runFrom passes startAt and uses state.input as input", async () => {
 		let seen: { input: unknown; internal?: Internal } | undefined;
-		use({
+		const factory = use({
 			execute: async (_c, input, _o, internal) => {
 				seen = { input, internal };
 			},
 		});
-		const p = makeCheckout();
-		const state = { input: { userId: "u" }, user: { id: "u", tenant: "t" } };
-		await p.runFrom("orders", state as never);
+		const p = factory<{ userId: string }>("checkout")(
+			{ user: (s) => ({ id: s.input.userId }) },
+			{ orders: (s) => [s.user.id] },
+		);
+		const state = { input: { userId: "u" }, user: { id: "u" } };
+		await p.runFrom("orders", state);
 		expect(seen?.input).toEqual({ userId: "u" });
 		expect(seen?.internal?.startAt).toEqual({ path: "orders", state });
 	});
 
 	test("runFrom rejects a path that is not a top-level step", () => {
-		use({ execute: async () => undefined });
 		const p = makeCheckout();
 		for (const path of [
 			"profile/raw",
@@ -383,31 +383,43 @@ describe("delegation to the use cases", () => {
 	});
 
 	test("resume, toJSON and pipe.fromJSON delegate to the use cases", () => {
-		const p = pay;
-		use({
+		let p: unknown;
+		const factory = use({
 			resume: (c, snapshot) => [c, snapshot],
 			toJSON: (c) => ({ name: c.name, stages: [] }),
 			fromJSON: () => p as never,
 		});
-		expect(p.resume({ at: null } as never)).toEqual([
-			compiledOf(p),
+		const declared = factory<number>("pay")({ a: (s) => s.input });
+		p = declared;
+		expect(declared.resume({ at: null } as never)).toEqual([
+			compiledOf(declared),
 			{ at: null },
 		] as never);
-		expect(p.toJSON()).toEqual({ name: "pay", stages: [] });
-		expect(pipe.fromJSON({ name: "x", stages: [] }, {})).toBe(p as never);
+		expect(declared.toJSON()).toEqual({ name: "pay", stages: [] });
+		expect(factory.fromJSON({ name: "x", stages: [] }, {})).toBe(p as never);
+	});
+
+	test("pipe.fromJSON declares with the use cases of its own factory", () => {
+		const factory = use({
+			executeSync: () => "mine",
+			fromJSON: (_spec, _registry, declare) =>
+				declare("j", "sync", [{ a: () => 1 }]),
+		});
+		const p = factory.fromJSON({ name: "j", mode: "sync", stages: [] }, {});
+		expect(p.run(0)).toBe("mine");
 	});
 
 	test("run with a declared parent forwards it in the options", async () => {
 		let options: unknown;
-		use({
+		const factory = use({
 			execute: async (_c, _i, o) => {
 				options = o;
 			},
 		});
-		await enrich.run(
-			{ id: "u", tenant: "t" },
-			{ parent: { user: { id: "u", tenant: "t" } } },
-		);
-		expect(options).toEqual({ parent: { user: { id: "u", tenant: "t" } } });
+		const enrich = factory<number, unknown, { user: string }>("enrich")({
+			a: (s) => s.input,
+		});
+		await enrich.run(1, { parent: { user: "u" } });
+		expect(options).toEqual({ parent: { user: "u" } });
 	});
 });

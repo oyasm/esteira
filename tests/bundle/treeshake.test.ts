@@ -1,8 +1,8 @@
 /**
  * Tree-shaking guard: a bundle whose entry only declares a pipe and runs it must not carry the code of the
  * exports it never imports (monitor, toMermaid). Each feature is recognised by a string that only its module
- * contains. package.json says "sideEffects": false and no module configures anything at import time except
- * src/compose.ts, which is kept because the entry uses its `pipe` export.
+ * contains. package.json says "sideEffects": false and no module configures anything at import time:
+ * `pipe` is built by src/compose.ts and carries its use cases (consumer.test.ts runs such a bundle).
  */
 import { expect, test } from "bun:test";
 

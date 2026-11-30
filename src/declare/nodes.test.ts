@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { order, pay } from "../checkout.fixtures";
+import { pipe } from "../compose";
 import {
 	codec,
 	DEF,
@@ -9,7 +10,7 @@ import {
 	setRef,
 	shapeOf,
 } from "./nodes";
-import { compiledOf, pipe } from "./pipe";
+import { compiledOf } from "./pipe";
 
 describe("shapeOf", () => {
 	test("recognizes nodes by key", () => {

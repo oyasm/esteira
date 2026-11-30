@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { makeCheckout, order, pay } from "../checkout.fixtures";
+import { pipe } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import type {
 	FnStep,
@@ -10,7 +11,7 @@ import type {
 	WhenNode,
 } from "../domain/node";
 import { compileNode, declarationError, validateName } from "./compile";
-import { compiledOf, pipe } from "./pipe";
+import { compiledOf } from "./pipe";
 
 const code = (fn: () => unknown) => {
 	try {

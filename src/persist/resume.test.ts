@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { prepare } from "../compose";
+import { pipe, prepare } from "../compose";
 import { codec } from "../declare/nodes";
-import { compiledOf, pipe } from "../declare/pipe";
+import { compiledOf } from "../declare/pipe";
 import {
 	EsteiraError,
 	type EsteiraErrorDetails,

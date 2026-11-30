@@ -4,7 +4,7 @@
  * makeCheckout(deps), the real checkout pipe with injectable functions.
  */
 
-import { pipe } from "../declare/pipe";
+import { pipe } from "../compose";
 import type { Description } from "../domain/node";
 import type { MonitorNode, RunView } from "../observe/monitor";
 import type { NodeKind, NodeStatus } from "../types";

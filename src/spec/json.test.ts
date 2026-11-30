@@ -1,7 +1,7 @@
-import "../compose";
 import { describe, expect, test } from "bun:test";
+import { pipe } from "../compose";
 import { codec } from "../declare/nodes";
-import { compiledOf, pipe } from "../declare/pipe";
+import { compiledOf } from "../declare/pipe";
 import { EsteiraError, failureOf } from "../domain/errors";
 import type { FnStep } from "../domain/node";
 import { versionOf } from "../domain/version";
@@ -15,10 +15,13 @@ import type {
 	SpecIssue,
 	Template,
 } from "../types";
-import { fromJSON } from "./build";
 import { compileTemplate, parsePath } from "./paths";
 import { toJSON } from "./serialize";
 import { validateSpec } from "./validate";
+
+/** pipe.fromJSON with the loose signature of spec/build's fromJSON. */
+const fromJSON = (spec: unknown, registry: Registry) =>
+	pipe.fromJSON(spec as PipeSpec, registry);
 
 const ctx = (parent: unknown) => ({ parent }) as Context<unknown>;
 
@@ -1200,5 +1203,40 @@ describe("when in JSON: run, and the deprecated then", () => {
 		expect(validateSpec(bad, {}).map((i) => i.pointer)).toEqual([
 			"/stages/0/big/run/use",
 		]);
+	});
+});
+
+
+describe("when with policy on the node (JSON)", () => {
+	test("retry on the when node applies to its target and toJSON writes it inside run", async () => {
+		let calls = 0;
+		const registry = {
+			functions: {
+				flaky: () => {
+					calls++;
+					if (calls < 2) throw new Error("again");
+					return "done";
+				},
+			},
+		};
+		const spec: import("../types").PipeSpec = {
+			name: "w",
+			mode: "async",
+			stages: [
+				{
+					x: {
+						when: "$input.go",
+						run: { use: "flaky" },
+						retry: { times: 1 },
+					},
+				},
+			],
+		};
+		const p = pipe.fromJSON(spec, registry);
+		expect(await p.run({ go: true })).toBe("done");
+		expect(calls).toBe(2);
+		expect(p.toJSON().stages[0]).toEqual({
+			x: { when: "$input.go", run: { use: "flaky", retry: { times: 1 } } },
+		});
 	});
 });

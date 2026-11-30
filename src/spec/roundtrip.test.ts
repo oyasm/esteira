@@ -1,9 +1,12 @@
-import "../compose";
 import { describe, expect, test } from "bun:test";
-import { compiledOf, pipe } from "../declare/pipe";
-import type { Registry } from "../types";
-import { fromJSON } from "./build";
+import { pipe } from "../compose";
+import { compiledOf } from "../declare/pipe";
+import type { PipeSpec, Registry } from "../types";
 import { toJSON } from "./serialize";
+
+/** pipe.fromJSON with the loose signature of spec/build's fromJSON. */
+const fromJSON = (spec: unknown, registry: Registry) =>
+	pipe.fromJSON(spec as PipeSpec, registry);
 
 const reg = (): Registry => ({
 	functions: { two: (v: unknown, c: unknown) => [v, typeof c] },
