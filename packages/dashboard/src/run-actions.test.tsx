@@ -89,7 +89,7 @@ describe("RunActions", () => {
 		await waitFor(() => need(root, "textarea"));
 		await click(button(root, "Approve")); // the default answer has no reviewer
 		await waitFor(() =>
-			expect(need(root, ".ed-actions .ed-error").textContent).toContain(
+			expect(need(root, "[role=alert]").textContent).toContain(
 				"reviewer",
 			),
 		);

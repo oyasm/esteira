@@ -2,7 +2,7 @@
  * Plain data out of a run, for the ports: errors as ErrorInfo, events as RunEvent, and the next revision of a
  * RunRecord. Pure. Layer: durable.
  */
-import { EsteiraError } from "../domain/errors";
+import { EsteiraError, failureOf } from "../domain/errors";
 import type { PipeEvent } from "../types";
 import type { ErrorInfo, RunEvent, RunRecord } from "./ports";
 
@@ -16,9 +16,16 @@ export function errorInfo(error: unknown): ErrorInfo {
 	return info;
 }
 
-/** The details of an EsteiraError, which are plain data, for a reply; undefined for any other error. */
+/**
+ * The details of an EsteiraError, which are plain data, for a reply; for any other error that refused a signal
+ * (failureOf phase "signal"), { phase: "signal", path } with the path of the wait; else undefined.
+ */
 export function detailsOf(error: unknown): unknown {
-	return error instanceof EsteiraError ? error.details : undefined;
+	if (error instanceof EsteiraError) return error.details;
+	const failure = failureOf(error);
+	return failure?.phase === "signal"
+		? { phase: "signal", path: failure.path }
+		: undefined;
 }
 
 /** A PipeEvent as the EventStore keeps it: its error as ErrorInfo, without the description of run:start. */

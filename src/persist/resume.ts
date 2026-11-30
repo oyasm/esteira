@@ -4,7 +4,8 @@
  * chosen and the target of a when in progress are kept (Internal.choices), and the run keeps the runId of
  * the snapshot. The checks live in validate-snapshot.ts, the plan in restore-plan.ts. The completed nodes of the
  * snapshot that have an undo are handed to the run (compensations.ts), so a resumed run that fails compensates
- * them too.
+ * them too. The payloads of the signals go through the validate of their waits before anything runs
+ * (signals.ts): a refused signal rejects resume with the error of validate and the snapshot stays valid.
  *
  * Layer: persist
  */
@@ -15,17 +16,26 @@ import { execute } from "../exec/driver-async";
 import { executeSync } from "../exec/driver-sync";
 import type { AnyRunOptions, Internal, Prepare } from "../exec/hooks";
 import { analyze } from "../exec/state";
+import { chain } from "../exec/util";
 import type { SnapshotData } from "../types";
 import { doneOf } from "./compensations";
 import { restorePlan } from "./restore-plan";
-import { signalsOf, waitingOf } from "./signals";
+import {
+	admitSignals,
+	type Signals,
+	signalsOf,
+	takeAdmitted,
+	waitingOf,
+} from "./signals";
 import { createCheckpoint } from "./snapshot";
 import { createSuspend } from "./suspend";
 import { validateSnapshot } from "./validate-snapshot";
 
 /**
  * resume: validates the snapshot, decodes it and runs the rest with the runId of the snapshot
- * (unless options.runId is given). Async pipes reject (never throw); sync pipes throw. extra: more hooks
+ * (unless options.runId is given). Async pipes reject (never throw); sync pipes throw. A signal whose
+ * validate throws (or rejects) refuses them all: resume rejects with that error, marked phase "signal",
+ * before any step runs. extra: more hooks
  * for the run (tests pass a sink here).
  */
 export type Resume = (
@@ -81,7 +91,7 @@ function runRest(
 	prepare: Prepare,
 	pipe: CompiledPipe,
 	data: SnapshotData,
-	signals: ReadonlyMap<string, unknown> | undefined,
+	signals: Signals | undefined,
 	options: AnyRunOptions,
 	extra: Internal | undefined,
 ): unknown {
@@ -132,7 +142,13 @@ function resumeWith(
 ): unknown {
 	const go = (): unknown => {
 		const { data, signals } = validateResume(pipe, snapshot, options.signals);
-		return runRest(prepare, pipe, data, signals, options, extra);
+		if (!signals)
+			return runRest(prepare, pipe, data, undefined, options, extra);
+		const admitted =
+			takeAdmitted(options.signals) ?? admitSignals(pipe, signals);
+		return chain(admitted, (outputs) =>
+			runRest(prepare, pipe, data, outputs, options, extra),
+		);
 	};
 	if (pipe.mode === "sync") return go();
 	try {

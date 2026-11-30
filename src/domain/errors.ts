@@ -23,7 +23,12 @@ export type FailurePhase =
 	/** The snapshot hook (onSnapshot, encode, decode) threw, or resume got EsteiraError "snapshot-mismatch". */
 	| "snapshot"
 	/** The run signal was aborted. */
-	| "abort";
+	| "abort"
+	/**
+	 * resume refused a signal: the validate of its wait threw (or rejected) on the payload. Nothing ran, the
+	 * snapshot is still valid and the run still waits; path is the path of the wait.
+	 */
+	| "signal";
 
 /** Where and how a run failed, from failureOf(error). */
 export interface FailureInfo {
@@ -33,7 +38,10 @@ export interface FailureInfo {
 	readonly path: string;
 	/** Attempt of that node (1 without retry). */
 	readonly attempt: number;
-	/** What was running when the failure started: the step, a from, a choice, the snapshot hook, or an abort. */
+	/**
+	 * What was running when the failure started: the step, a from, a choice, the snapshot hook, an abort, or
+	 * the validate of a wait refusing a signal.
+	 */
 	readonly phase: FailurePhase;
 	/** The last snapshot taken before the failure, when onSnapshot was given (0.2). */
 	readonly snapshot?: unknown;
