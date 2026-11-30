@@ -18,6 +18,9 @@ if (!existsSync(join(import.meta.dir, "../../dist/index.d.ts"))) {
 
 /** Instantiations, the most of TS 5.9 and TS 7: measured plus 10%. */
 const CEILING: Record<Mode, Record<string, number>> = {
+	// 2026-11-30: check59.cjs mapped "esteira" while the cases import "@esteira/core", so TS 5.9 had resolved dist/ by
+	// self-reference in source mode too (605 / 20,336 / 27,450 / 18,532). With the mapping fixed (`resolved` is asserted)
+	// it reads the source: 27,306 / 42,108 / 48,933 / 41,986, still under TS 7, so the ceilings below do not change.
 	// Measured on 2026-11-29 (TS 7 is the larger): 29,719 / 49,846 / 55,692 / 47,023. The source mode checks
 	// the library's own modules too. "twelve stages mixed" is capped at the 60,000 limit (55,692 + 10% is over).
 	source: {
@@ -65,6 +68,7 @@ for (const mode of ["source", "package"] as const) {
 				() => {
 					const { ts59, ts7 } = cost(name, code, mode);
 					expect(ts59.errors).toEqual([]);
+					expect(ts59.resolved).toBe(true);
 					expect(ts7.errors).toEqual([]);
 					const ceiling = CEILING[mode][name];
 					if (ceiling === undefined) throw new Error(`no ceiling for ${name}`);
