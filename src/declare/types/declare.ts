@@ -1,0 +1,851 @@
+/**
+ * The declarator: `pipe<Entry, Output, Parent>(name)(stage1, ..., stage12)`, the factory that hands it out,
+ * and `Added`, the state each stage adds (rule A1: `any` while a stage is still its provisional constraint).
+ * The twelve overloads of Declarator stay together in this one file, above the ~400-line target, because they
+ * are one signature written twelve times (a variadic tuple does not infer later stages; see
+ * docs/plans/prova-tipos) and must change together. Each overload threads the state with `Added` and
+ * validates each parameter with `Check` (rule A2, check.ts).
+ * `Added` is declared here and not in stage.ts on purpose: a generic alias referenced through an import gets
+ * its own instantiation cache entry, and the overloads reference `Added` 78 times, which cost about 900
+ * extra instantiations (3%) in tests/type-perf when it was imported. Layer: declare (types only).
+ */
+import type { Mode } from "../../domain/node";
+import type { Check } from "./check";
+import type { Pipe, UntypedPipe, WithParent } from "./core";
+import type { PipeSpec, Registry } from "./spec";
+import type { OutOf, Stage } from "./stage";
+
+// ---------- the state a stage adds (rule A1) ----------
+
+// biome-ignore lint/suspicious/noExplicitAny: rule A1, the provisional state of a stage not yet inferred
+type Loose = any;
+/** @internal Keys and outputs a stage adds to the state; `any` while the stage is still its constraint (A1). */
+export type Added<R> = R extends { parallel: infer B }
+	? string extends keyof B
+		? Loose
+		: { [K in keyof B]: OutOf<B[K]> }
+	: string extends keyof R
+		? Loose
+		: { [K in keyof R]: OutOf<R[K]> };
+
+// ---------- declarator ----------
+
+/** @internal The state of the first stage. */
+export type S0<E, P> = { input: E } & WithParent<P>;
+
+/** The call that receives the stages of a pipe: from 1 to 12; above that, nest pipes. */
+export interface Declarator<E, O, P, M extends Mode> {
+	<const R1 extends Stage<S0<E, P>, M>>(
+		r1: R1 & Check<R1, S0<E, P>, O>,
+	): Pipe<E, O, P, [R1], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, O>,
+	): Pipe<E, O, P, [R1, R2], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, O>,
+	): Pipe<E, O, P, [R1, R2, R3], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, O>,
+	): Pipe<E, O, P, [R1, R2, R3, R4], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<R5, S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>, O>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+		const R7 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				unknown
+			>,
+		r7: R7 &
+			Check<
+				R7,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+		const R7 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6>,
+			M
+		>,
+		const R8 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				unknown
+			>,
+		r7: R7 &
+			Check<
+				R7,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6>,
+				unknown
+			>,
+		r8: R8 &
+			Check<
+				R8,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+		const R7 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6>,
+			M
+		>,
+		const R8 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7>,
+			M
+		>,
+		const R9 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				unknown
+			>,
+		r7: R7 &
+			Check<
+				R7,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6>,
+				unknown
+			>,
+		r8: R8 &
+			Check<
+				R8,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7>,
+				unknown
+			>,
+		r9: R9 &
+			Check<
+				R9,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+		const R7 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6>,
+			M
+		>,
+		const R8 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7>,
+			M
+		>,
+		const R9 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8>,
+			M
+		>,
+		const R10 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8> &
+				Added<R9>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				unknown
+			>,
+		r7: R7 &
+			Check<
+				R7,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6>,
+				unknown
+			>,
+		r8: R8 &
+			Check<
+				R8,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7>,
+				unknown
+			>,
+		r9: R9 &
+			Check<
+				R9,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8>,
+				unknown
+			>,
+		r10: R10 &
+			Check<
+				R10,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8> &
+					Added<R9>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+		const R7 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6>,
+			M
+		>,
+		const R8 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7>,
+			M
+		>,
+		const R9 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8>,
+			M
+		>,
+		const R10 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8> &
+				Added<R9>,
+			M
+		>,
+		const R11 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8> &
+				Added<R9> &
+				Added<R10>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				unknown
+			>,
+		r7: R7 &
+			Check<
+				R7,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6>,
+				unknown
+			>,
+		r8: R8 &
+			Check<
+				R8,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7>,
+				unknown
+			>,
+		r9: R9 &
+			Check<
+				R9,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8>,
+				unknown
+			>,
+		r10: R10 &
+			Check<
+				R10,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8> &
+					Added<R9>,
+				unknown
+			>,
+		r11: R11 &
+			Check<
+				R11,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8> &
+					Added<R9> &
+					Added<R10>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11], M>;
+	<
+		const R1 extends Stage<S0<E, P>, M>,
+		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R5 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M
+		>,
+		const R6 extends Stage<
+			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M
+		>,
+		const R7 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6>,
+			M
+		>,
+		const R8 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7>,
+			M
+		>,
+		const R9 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8>,
+			M
+		>,
+		const R10 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8> &
+				Added<R9>,
+			M
+		>,
+		const R11 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8> &
+				Added<R9> &
+				Added<R10>,
+			M
+		>,
+		const R12 extends Stage<
+			S0<E, P> &
+				Added<R1> &
+				Added<R2> &
+				Added<R3> &
+				Added<R4> &
+				Added<R5> &
+				Added<R6> &
+				Added<R7> &
+				Added<R8> &
+				Added<R9> &
+				Added<R10> &
+				Added<R11>,
+			M
+		>,
+	>(
+		r1: R1 & Check<R1, S0<E, P>, unknown>,
+		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
+		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 &
+			Check<
+				R5,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+				unknown
+			>,
+		r6: R6 &
+			Check<
+				R6,
+				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				unknown
+			>,
+		r7: R7 &
+			Check<
+				R7,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6>,
+				unknown
+			>,
+		r8: R8 &
+			Check<
+				R8,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7>,
+				unknown
+			>,
+		r9: R9 &
+			Check<
+				R9,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8>,
+				unknown
+			>,
+		r10: R10 &
+			Check<
+				R10,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8> &
+					Added<R9>,
+				unknown
+			>,
+		r11: R11 &
+			Check<
+				R11,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8> &
+					Added<R9> &
+					Added<R10>,
+				unknown
+			>,
+		r12: R12 &
+			Check<
+				R12,
+				S0<E, P> &
+					Added<R1> &
+					Added<R2> &
+					Added<R3> &
+					Added<R4> &
+					Added<R5> &
+					Added<R6> &
+					Added<R7> &
+					Added<R8> &
+					Added<R9> &
+					Added<R10> &
+					Added<R11>,
+				O
+			>,
+	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12], M>;
+}
+
+export interface PipeFactory {
+	/** Declares an async pipe: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). */
+	<E, O = unknown, P = unknown>(name: string): Declarator<E, O, P, "async">;
+	/** Declares a sync pipe: run returns the output directly; no timeout, retry delay nor concurrency. */
+	sync<E, O = unknown, P = unknown>(name: string): Declarator<E, O, P, "sync">;
+	/** Builds a pipe from a JSON spec and a registry of functions (0.3). It has no static types. */
+	fromJSON(
+		spec: PipeSpec & { readonly mode: "sync" },
+		registry: Registry,
+	): UntypedPipe<"sync">;
+	fromJSON(
+		spec: PipeSpec & { readonly mode?: "async" },
+		registry: Registry,
+	): UntypedPipe<"async">;
+	fromJSON(spec: PipeSpec, registry: Registry): UntypedPipe<Mode>;
+}
