@@ -9,6 +9,7 @@
  */
 import { type CompiledNode, optionsOf, type WhenNode } from "../domain/node";
 import type { StepOptions } from "../types";
+import { withAround } from "./around";
 import { callUser, decideWhen } from "./call";
 import { updateOutputs } from "./checkpoint";
 import type { Driver } from "./driver";
@@ -173,19 +174,20 @@ function attempts(
 	attempt: Attempt,
 ): Maybe<unknown> {
 	const policy = policyOf(options);
+	const wrapped = withAround(d, f, node, level, attempt);
 	if (policy)
 		return runWithPolicy(
 			d,
 			f,
 			node,
 			scope,
-			policy,
+			f.noRetry ? { ...policy, times: 0 } : policy,
 			level.state,
-			attempt,
+			wrapped,
 			counter,
 		);
 	counter.token ??= emitStart(f, scope, node, 1, level.state);
-	return attempt(1, scope);
+	return wrapped(1, scope);
 }
 
 /** A when: node:start, the predicate once, then the target under the policy of the target. */

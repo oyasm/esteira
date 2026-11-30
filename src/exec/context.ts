@@ -6,7 +6,7 @@ import type { CompiledNode } from "../domain/node";
 import type { Context } from "../types";
 import { EMPTY_TRAIL, type Frame, type Level } from "./state";
 
-/** A fresh context for a call. */
+/** A fresh context for a call, frozen: user code cannot change what the next function will see. */
 export function newContext(
 	f: Frame,
 	node: CompiledNode,
@@ -14,7 +14,7 @@ export function newContext(
 	signal: AbortSignal,
 	level: Level,
 ): Context<unknown> {
-	return {
+	return Object.freeze({
 		signal,
 		attempt,
 		path: node.path,
@@ -22,7 +22,7 @@ export function newContext(
 		pipe: level.pipe,
 		parent: level.parent,
 		trail: f.trail ?? EMPTY_TRAIL,
-	};
+	});
 }
 
 /**

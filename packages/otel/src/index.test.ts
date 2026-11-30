@@ -8,7 +8,7 @@ import {
 	SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { pipe } from "esteira";
-import { ESTEIRA_TRACER_NAME, otelObserver } from "./index";
+import { ESTEIRA_TRACER_NAME, otelObserver, otelTracing } from "./index";
 
 function setup() {
 	const exporter = new InMemorySpanExporter();
@@ -385,5 +385,59 @@ describe("otelObserver", () => {
 				at: 0,
 			}),
 		).not.toThrow();
+	});
+});
+
+describe("otelTracing", () => {
+	afterEach(() => {
+		context.disable();
+		trace.disable();
+	});
+
+	test("a span created inside a step is a child of the node span", async () => {
+		context.setGlobalContextManager(
+			new AsyncLocalStorageContextManager().enable(),
+		);
+		const exporter = new InMemorySpanExporter();
+		const provider = new BasicTracerProvider({
+			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		});
+		const tracer = provider.getTracer("test");
+		const p = pipe<number, number>("traced")(
+			{
+				a: async () => {
+					await Promise.resolve();
+					tracer.startSpan("inside a").end();
+					return 1;
+				},
+			},
+			{
+				parallel: {
+					b: () => {
+						tracer.startSpan("inside b").end();
+						return 2;
+					},
+				},
+			},
+			{ done: () => 1 },
+		);
+		await p.run(1, otelTracing(tracer));
+		expect(tree(exporter.getFinishedSpans())).toEqual(
+			expect.arrayContaining([
+				"inside a < step a",
+				"inside b < step b",
+				"step b < parallel (b)",
+			]),
+		);
+	});
+
+	test("without a context manager the run still works and spans nest as before", async () => {
+		const exporter = new InMemorySpanExporter();
+		const provider = new BasicTracerProvider({
+			spanProcessors: [new SimpleSpanProcessor(exporter)],
+		});
+		const p = pipe<number, number>("plain")({ a: () => 1 });
+		expect(await p.run(1, otelTracing(provider.getTracer("test")))).toBe(1);
+		expect(tree(exporter.getFinishedSpans())).toContain("step a < pipe plain");
 	});
 });

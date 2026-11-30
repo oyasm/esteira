@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.4)
+## Unreleased (0.5)
+
+- Integration hooks. `RunOptions.around(node, next)` wraps every attempt of every node (steps, parallel groups, nested pipes, strategies, whens) with `{ path, name, kind, pipe, runId, attempt }`, so a host can hold a context open (a transaction, a trace span) while the node runs; it must be synchronous in a sync pipe, and without it the run costs nothing extra. `RunOptions.retry: false` turns every retry of the run off. The `ctx` given to functions is now frozen. `esteira-otel` adds `otelTracing()`, whose `around` makes the node span the active span, so spans created inside a step nest in it.
 
 - `fromJSON` and `validateSpec` accept the policy of a node on the `when` itself (`{ "when": "$p", "run": node, "retry": ... }`), like the TypeScript form. The policy inside `run` is still accepted and is what `toJSON` writes. Policy on both, or next to the deprecated `then`, is an `invalid_policy` issue.
 

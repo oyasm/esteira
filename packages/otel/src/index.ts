@@ -5,7 +5,7 @@ import {
 	type Tracer,
 	trace,
 } from "@opentelemetry/api";
-import type { Observer, PipeEvent } from "esteira";
+import type { Observer, PipeEvent, RunOptions } from "esteira";
 import type { Description } from "esteira/observe";
 
 /** The instrumentation scope of the default tracer. */
@@ -130,10 +130,25 @@ function finish(
  * pipe.run(input, { observers: [otelObserver()] });
  * ```
  *
- * Limit: the node span is not made the active span while the step function runs, so spans created inside
- * a step do not nest in it automatically.
+ * It does not make the node span active while the step runs; use {@link otelTracing} for that.
  */
 export function otelObserver(tracer?: Tracer): Observer {
+	return otelTracing(tracer).observers[0];
+}
+
+/**
+ * The options that make a run traced: the observer of {@link otelObserver} plus an `around` hook that makes the
+ * span of each node the ACTIVE span while the node runs, so a span created inside a step (by your code or an
+ * instrumented library) is a child of the node span. Needs a context manager registered with OpenTelemetry.
+ *
+ * ```ts
+ * pipe.run(input, otelTracing());
+ * ```
+ */
+export function otelTracing(tracer?: Tracer): {
+	observers: [Observer];
+	around: NonNullable<RunOptions<unknown>["around"]>;
+} {
 	const runs = new Map<string, RunState>();
 	const tracerOf = () => tracer ?? trace.getTracer(ESTEIRA_TRACER_NAME);
 
@@ -239,11 +254,20 @@ export function otelObserver(tracer?: Tracer): Observer {
 		}
 	};
 
-	return (event) => {
+	const observer: Observer = (event) => {
 		try {
 			handle(event);
 		} catch {
 			// An observer never breaks the run.
 		}
 	};
+	const around = (
+		node: { runId: string; path: string },
+		next: () => unknown,
+	) => {
+		const span = runs.get(node.runId)?.open.get(node.path);
+		if (span === undefined) return next();
+		return context.with(trace.setSpan(context.active(), span), next);
+	};
+	return { observers: [observer], around };
 }

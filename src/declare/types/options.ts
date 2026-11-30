@@ -3,7 +3,7 @@
  * path, clock, run id and the snapshot callback. Layer: declare (types only).
  */
 import type { Context } from "../../domain/context";
-import type { Mode, Redact } from "../../domain/node";
+import type { Mode, NodeKind, Redact } from "../../domain/node";
 import type { Clock, Observer, pipeTypes, SyncValue } from "./core";
 import type { Snapshot } from "./snapshot";
 import type { PathsOf } from "./state";
@@ -20,6 +20,19 @@ type ParentOfPipe<Pp> = Pp extends {
 /** What replace accepts for a path: a function or any node value. */
 // biome-ignore lint/suspicious/noExplicitAny: a replacement reads whatever state the replaced node reads
 export type Replacement = ((state: any, ctx: Context<any>) => unknown) | object;
+
+/**
+ * What a hook of the run is told about a node: its path, name, kind, the pipe that holds it, the run id and
+ * the attempt (1-based). No input or output, so a hook can never leak a value.
+ */
+interface NodeInfo {
+	readonly path: string;
+	readonly name: string;
+	readonly kind: NodeKind;
+	readonly pipe: string;
+	readonly runId: string;
+	readonly attempt: number;
+}
 
 /** Options of run, runFrom and resume, for the pipe P. All are optional, except parent when P declares one. */
 export interface RunOptions<P> {
@@ -43,6 +56,20 @@ export interface RunOptions<P> {
 	clock?: Clock;
 	/** Id of the run, in every event and snapshot; generated when absent (resume keeps the snapshot's). */
 	runId?: string;
+	/**
+	 * Wraps every attempt of every node (steps, parallel groups, nested pipes, strategies and whens): the
+	 * hook calls `next()`, which runs the node and returns what the node returns, a value or a promise.
+	 * Use it to keep a context open while the node runs (a trace span, a transaction). It runs after
+	 * node:start of the attempt. An error thrown by the hook is the error of the node; one that comes out of
+	 * next() passes unchanged. In a sync pipe the hook must be synchronous: a promise from it is an
+	 * EsteiraError "sync-violation". Without it the run costs nothing extra.
+	 */
+	around?: (node: NodeInfo, next: () => unknown) => unknown;
+	/**
+	 * `false` turns every retry of the run off (a node's `retry` is ignored, its timeout stays), for a run
+	 * inside a transaction that must not repeat a step.
+	 */
+	retry?: false;
 	/**
 	 * Called with a snapshot after each completed step, and awaited before the next one (0.2);
 	 * synchronous in a sync pipe. Save it to resume the run later with resume(snapshot).

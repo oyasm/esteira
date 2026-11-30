@@ -261,6 +261,18 @@ const stop = live.subscribe((event) => redraw(event.runId));
 
 When the limit is reached, the oldest finished run is evicted first. Captured values are kept **by reference** and stay in memory as long as the run is kept: redact what you do not want to hold.
 
+### Hooks for a host: `around`, `retry: false`
+
+```ts
+await checkout.run(input, {
+	// wraps every attempt of every node: groups, nested pipes, strategies and whens included
+	around: (node, next) => withTransaction(node.path, next),
+	retry: false, // no node retries in this run (its timeouts still apply)
+});
+```
+
+`around(node, next)` receives `{ path, name, kind, pipe, runId, attempt }` (never a value) and `next()`, which runs the node and returns what it returns (a value or a promise). It runs after `node:start` of each attempt. An error thrown by the hook is the error of the node; one that comes out of `next()` passes unchanged. In a sync pipe the hook must be synchronous (a promise is an `EsteiraError` `"sync-violation"`). The `ctx` handed to a function is frozen. `esteira-otel` uses `around` to make the span of the node the active one.
+
 ### `renderTree` and `toMermaid`
 
 `renderTree` and `toMermaid` come from `esteira/observe`. `renderTree(pipe.describe(), run?)` returns the tree as text (see the quick start); with a `RunView` from the monitor it shows status, chosen case, attempts and duration of each node. Without a run:

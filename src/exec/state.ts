@@ -44,6 +44,10 @@ export interface Frame {
 	readonly resumed: boolean;
 	readonly sink: Sink | undefined;
 	readonly gate: Internal["gate"];
+	/** RunOptions.around, when given. */
+	readonly around: AnyRunOptions["around"];
+	/** RunOptions.retry is false: no node retries. */
+	readonly noRetry: boolean;
 	readonly checkpoint: Internal["checkpoint"];
 	readonly restored: ReadonlyMap<string, unknown> | undefined;
 	readonly choices: ReadonlyMap<string, string> | undefined;
@@ -96,6 +100,8 @@ export function createFrame(
 		resumed: internal?.resumed === true,
 		sink: internal?.sink,
 		gate: internal?.gate,
+		around: options.around,
+		noRetry: options.retry === false,
 		checkpoint: internal?.checkpoint,
 		restored: internal?.restored,
 		choices: internal?.choices,
@@ -105,7 +111,11 @@ export function createFrame(
 		queue: undefined,
 		lastSnapshot: undefined,
 		fatal: new Set(),
-		fast: trail === undefined && !resuming(internal) && replace === undefined,
+		fast:
+			trail === undefined &&
+			!resuming(internal) &&
+			replace === undefined &&
+			options.around === undefined,
 		timed: trail !== undefined,
 		active: trail ? new Map() : undefined,
 		chosen: trail ? new Map() : undefined,
