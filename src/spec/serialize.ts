@@ -12,6 +12,7 @@ import type {
 	StrategyNode,
 	WhenNode,
 } from "../domain/node";
+import { manualVersionOf } from "../domain/version";
 import type {
 	InlinePipeSpec,
 	NodeSpec,
@@ -157,7 +158,10 @@ function withPolicy(node: StepNode, base: NodeSpec): NodeSpec {
 			...(whenName !== undefined ? { when: whenName } : {}),
 		};
 	}
-	if (options.timeout !== undefined) out.timeout = options.timeout;
+	if (options.timeout !== undefined)
+		out.timeout = options.settle
+			? { ms: options.timeout, settle: true }
+			: options.timeout;
 	if (options.capture !== undefined) {
 		if (options.capture !== false) return opaque(node, "capture");
 		out.capture = false;
@@ -174,15 +178,18 @@ function withPolicy(node: StepNode, base: NodeSpec): NodeSpec {
 }
 
 /**
- * runtime.toJSON: the spec of a compiled pipe, always with mode. Never throws: a node that is not a
+ * runtime.toJSON: the spec of a compiled pipe, always with mode, and with version when the pipe has a manual
+ * one. Never throws: a node that is not a
  * registered reference (a TypeScript function, selector, predicate or from, an unregistered codec, a
  * retry delay or condition given as a function, capture as a function) becomes { opaque, path, reason }.
  * The round trip holds for names of the JSON grammar; a step named "parallel" or "a.b" does not make it.
  */
 export function toJSON(pipe: CompiledPipe): PipeSpec {
+	const version = manualVersionOf(pipe);
 	return {
 		name: pipe.name,
 		mode: pipe.mode,
+		...(version !== undefined ? { version } : {}),
 		stages: stagesOf(pipe.root.stages),
 	};
 }

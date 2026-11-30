@@ -391,3 +391,129 @@ describe("policyOf", () => {
 		expect(policyOf({ retry: { times: 1 } })?.delay(1)).toBe(0);
 	});
 });
+
+describe("timeout with settle", () => {
+	test("the retry waits until the timed-out attempt settles", async () => {
+		const clock = manualClock();
+		const first = deferred<number>();
+		const { sink, types } = recordingSink();
+		let calls = 0;
+		const p = pipe<number>("p")({
+			a: {
+				run: () => (++calls === 1 ? first.promise : Promise.resolve(calls)),
+				retry: { times: 1 },
+				timeout: { ms: 100, settle: true },
+			},
+		});
+		const running = execute(compiledOf(p), 0, { clock }, { sink });
+		await clock.advance(100);
+		await tick();
+		expect(calls).toBe(1);
+		expect(types()).toEqual(["run:start", "start a"]);
+		first.resolve(-1);
+		expect(await running).toBe(2);
+		expect(calls).toBe(2);
+		expect(types()).toEqual([
+			"run:start",
+			"start a",
+			"retry a 1",
+			"start a",
+			"end a ok",
+			"run:end",
+		]);
+	});
+
+	test("a timed-out attempt that rejects also lets the retry start", async () => {
+		const clock = manualClock();
+		const first = deferred<number>();
+		let calls = 0;
+		const p = pipe<number>("p")({
+			a: {
+				run: () => (++calls === 1 ? first.promise : Promise.resolve(calls)),
+				retry: { times: 1, delay: 50 },
+				timeout: { ms: 100, settle: true },
+			},
+		});
+		const running = p.run(0, { clock });
+		await clock.advance(100);
+		await tick();
+		expect(calls).toBe(1);
+		first.reject(new Boom("late"));
+		await tick();
+		expect(calls).toBe(1);
+		await clock.advance(50);
+		expect(await running).toBe(2);
+	});
+
+	test("without a retry the run rejects at once, as without settle", async () => {
+		const clock = manualClock();
+		const hung = deferred<number>();
+		const p = pipe<number>("p")({
+			a: { run: () => hung.promise, timeout: { ms: 100, settle: true } },
+		});
+		const caught = p.run(0, { clock }).catch((error) => error);
+		await clock.advance(100);
+		expect(await caught).toMatchObject({
+			code: "timeout",
+			details: { path: "a", timeout: 100 },
+		});
+		hung.resolve(1);
+		await tick();
+	});
+
+	test("an abort of the run does not wait for the hung attempt", async () => {
+		const clock = manualClock();
+		const controller = new AbortController();
+		let calls = 0;
+		const p = pipe<number>("p")({
+			a: {
+				run: () => {
+					calls++;
+					return new Promise<number>(() => {});
+				},
+				retry: { times: 3 },
+				timeout: { ms: 100, settle: true },
+			},
+		});
+		const caught = p
+			.run(0, { clock, signal: controller.signal })
+			.catch((error) => error);
+		await clock.advance(100);
+		await tick();
+		controller.abort(new Boom("stop"));
+		const error = await caught;
+		expect(error).toBeInstanceOf(Boom);
+		expect(calls).toBe(1);
+		expect(failureOf(error)?.phase).toBe("abort");
+	});
+
+	test("policyOf keeps settle; the object form without settle is a plain timeout", () => {
+		expect(policyOf({ timeout: 5, settle: true })?.settle).toBe(true);
+		const plain = pipe<number>("p")({
+			a: { run: async () => 1, timeout: { ms: 5 } },
+		});
+		const node = compiledOf(plain).byPath.get("a") as { options?: StepOptions };
+		expect(node.options).toEqual({ timeout: 5 });
+	});
+
+	test("invalid object forms and sync pipes are declaration errors", () => {
+		const declare = (timeout: unknown, mode: "async" | "sync" = "async") => {
+			const make = (mode === "sync" ? pipe.sync : pipe) as unknown as (
+				n: string,
+			) => (...s: unknown[]) => unknown;
+			try {
+				make("p")({ a: { run: () => 1, timeout } });
+			} catch (error) {
+				if (error instanceof EsteiraError && error.code === "declaration")
+					return error.details.code;
+				throw error;
+			}
+			return "ok";
+		};
+		expect(declare({ ms: 0 })).toBe("invalid-option");
+		expect(declare({ ms: 10, settle: false })).toBe("invalid-option");
+		expect(declare({ ms: 10, other: 1 })).toBe("invalid-option");
+		expect(declare({ ms: 10, settle: true })).toBe("ok");
+		expect(declare({ ms: 10, settle: true }, "sync")).toBe("sync-timeout");
+	});
+});

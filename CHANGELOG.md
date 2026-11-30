@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (0.4)
+## Unreleased (0.5)
+
+- Manual snapshot version: `pipe(name, { version })` and `pipe.sync(name, { version })` (and `"version"` at the root of a JSON spec) replace the structural hash in snapshots and in the check of `resume`: the same version resumes whatever changed in the steps, a different one is `EsteiraError` `"snapshot-mismatch"` with reason `"version"`. `toJSON()` writes it. Without it, nothing changes.
+- `timeout: { ms, settle: true }` (also in JSON): the attempt still fails with `"timeout"` at once, but a retry starts only after the timed-out function settles, so attempts never overlap; without a retry the run rejects at once. `timeout: { ms }` is `timeout: ms`. Still refused in sync pipes.
 
 - `fromJSON` and `validateSpec` accept the policy of a node on the `when` itself (`{ "when": "$p", "run": node, "retry": ... }`), like the TypeScript form. The policy inside `run` is still accepted and is what `toJSON` writes. Policy on both, or next to the deprecated `then`, is an `invalid_policy` issue.
 

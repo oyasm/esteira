@@ -423,3 +423,35 @@ describe("delegation to the use cases", () => {
 		expect(options).toEqual({ parent: { user: "u" } });
 	});
 });
+
+describe("pipe options", () => {
+	const declaredWith = (options: unknown) =>
+		declarationError(() =>
+			(
+				pipe as unknown as (
+					n: string,
+					o: unknown,
+				) => (...s: unknown[]) => unknown
+			)(
+				"p",
+				options,
+			)({ a: () => 1 }),
+		);
+
+	test("version must be a non-empty string; other keys are refused", () => {
+		expect(declaredWith({ version: "" }).code).toBe("invalid-option");
+		expect(declaredWith({ version: 1 }).code).toBe("invalid-option");
+		expect(declaredWith({ other: 1 }).code).toBe("invalid-option");
+		expect(declaredWith(null).code).toBe("invalid-option");
+	});
+
+	test("the version is kept with the compiled pipe; without it nothing changes", () => {
+		const a = pipe.sync<number>("p", { version: "7" })({ a: (s) => s.input });
+		const b = pipe.sync<number>("p")({ a: (s) => s.input });
+		const c = pipe.sync<number>("p", {})({ a: (s) => s.input });
+		expect(a.toJSON()).toMatchObject({ version: "7" });
+		expect("version" in b.toJSON()).toBe(false);
+		expect(c.toJSON()).toEqual(b.toJSON());
+		expect(a.run(3)).toBe(3);
+	});
+});

@@ -1206,7 +1206,6 @@ describe("when in JSON: run, and the deprecated then", () => {
 	});
 });
 
-
 describe("when with policy on the node (JSON)", () => {
 	test("retry on the when node applies to its target and toJSON writes it inside run", async () => {
 		let calls = 0;
@@ -1238,5 +1237,102 @@ describe("when with policy on the node (JSON)", () => {
 		expect(p.toJSON().stages[0]).toEqual({
 			x: { when: "$input.go", run: { use: "flaky", retry: { times: 1 } } },
 		});
+	});
+});
+
+describe("version and timeout { ms, settle } in JSON", () => {
+	const f = (s: { input: number }) => s.input;
+
+	test("spec.version pins the version, and toJSON writes it back", () => {
+		const spec = {
+			name: "v",
+			mode: "sync",
+			version: "2026-11",
+			stages: [{ a: { use: "f" } }],
+		} as const;
+		const p = fromJSON(spec, { functions: { f } });
+		expect(versionOf(compiledOf(p))).toBe("2026-11");
+		expect(p.toJSON()).toEqual(spec);
+		const plain = fromJSON(
+			{ name: "v", stages: [{ a: { use: "f" } }] },
+			{ functions: { f } },
+		);
+		expect("version" in plain.toJSON()).toBe(false);
+	});
+
+	test("a version that is not a non-empty string, or on an inline pipe, is an issue", () => {
+		expect(
+			issuesOf(
+				{ name: "v", version: 1, stages: [{ a: { use: "f" } }] },
+				{ functions: { f } },
+			).map((i) => [i.code, i.pointer]),
+		).toEqual([["invalid_shape", "/version"]]);
+		expect(
+			issuesOf(
+				{
+					name: "v",
+					stages: [
+						{
+							a: {
+								pipe: {
+									name: "i",
+									version: "1",
+									stages: [{ b: { use: "f" } }],
+								},
+							},
+						},
+					],
+				},
+				{ functions: { f } },
+			).map((i) => [i.code, i.pointer]),
+		).toEqual([["invalid_shape", "/stages/0/a/pipe/version"]]);
+	});
+
+	test("timeout { ms, settle } builds the policy and round-trips", async () => {
+		const spec = {
+			name: "t",
+			mode: "async",
+			stages: [
+				{
+					a: {
+						use: "f",
+						timeout: { ms: 50, settle: true },
+						retry: { times: 1 },
+					},
+				},
+			],
+		} as const;
+		const p = fromJSON(spec, { functions: { f } });
+		expect(p.toJSON()).toEqual(spec);
+		const node = compiledOf(p).byPath.get("a") as FnStep;
+		expect(node.options).toMatchObject({ timeout: 50, settle: true });
+		expect(await p.run(4)).toBe(4);
+		const short = fromJSON(
+			{ name: "t", stages: [{ a: { use: "f", timeout: { ms: 50 } } }] },
+			{ functions: { f } },
+		);
+		expect(short.toJSON().stages).toEqual([{ a: { use: "f", timeout: 50 } }]);
+	});
+
+	test("malformed timeout objects and timeout in sync are invalid_policy", () => {
+		const issues = (timeout: unknown, mode = "async") =>
+			issuesOf(
+				{ name: "t", mode, stages: [{ a: { use: "f", timeout } }] },
+				{ functions: { f } },
+			).map((i) => [i.code, i.pointer]);
+		expect(issues({ ms: 0 })).toEqual([
+			["invalid_policy", "/stages/0/a/timeout/ms"],
+		]);
+		expect(issues({ ms: 5, settle: false })).toEqual([
+			["invalid_policy", "/stages/0/a/timeout/settle"],
+		]);
+		expect(issues({ ms: 5, x: 1 })).toEqual([
+			["invalid_policy", "/stages/0/a/timeout/x"],
+		]);
+		expect(issues("5")).toEqual([["invalid_policy", "/stages/0/a/timeout"]]);
+		expect(issues({ ms: 5, settle: true }, "sync")).toEqual([
+			["invalid_policy", "/stages/0/a/timeout"],
+		]);
+		expect(issues({ ms: 5, settle: true })).toEqual([]);
 	});
 });

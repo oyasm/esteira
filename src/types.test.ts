@@ -168,6 +168,22 @@ function typeCases() {
 	pipe.sync<Orders>("e11")({ a: { pipe: pay, from: (s) => s.input } });
 	// @ts-expect-error timeout in pipe.sync
 	pipe.sync<number>("e12")({ a: { run: (s) => 1, timeout: 5 } });
+	// @ts-expect-error the object form of timeout in pipe.sync
+	pipe.sync<number>("e12b")({ a: { run: (s) => 1, timeout: { ms: 5, settle: true } } });
+	// @ts-expect-error settle accepts only true
+	pipe<number>("e12c")({ a: { run: async (s) => 1, timeout: { ms: 5, settle: false } } });
+	// @ts-expect-error the timeout object needs ms
+	pipe<number>("e12d")({ a: { run: async (s) => 1, timeout: { settle: true } } });
+	// @ts-expect-error version is a string
+	pipe<number>("e12e", { version: 2 });
+	// @ts-expect-error unknown pipe option
+	pipe.sync<number>("e12f", { versio: "1" });
+	const settled = pipe<number, number>("settled", { version: "2026-11" })({
+		a: { run: async (s) => s.input, timeout: { ms: 50, settle: true }, retry: { times: 1 } },
+	});
+	const settledOut: Promise<number> = settled.run(1);
+	const whenSettled = pipe<number>("ws")({ w: { when: () => true, run: async () => 1, timeout: { ms: 5 } } });
+	const syncVersioned: number = pipe.sync<number, number>("sv", { version: "1" })({ a: (s) => s.input }).run(1);
 	// @ts-expect-error concurrency in pipe.sync
 	pipe.sync<number>("e13")({ parallel: { a: () => 1, b: () => 2 }, concurrency: 2 });
 	// @ts-expect-error retry.delay in pipe.sync

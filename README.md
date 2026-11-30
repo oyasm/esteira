@@ -193,7 +193,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   ```
 - **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` (0.2) or `abort`.
 - **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
-- **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`).
+- **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`). The node does not wait for the aborted function, so with a retry the next attempt may overlap a function that ignores its signal. `timeout: { ms, settle: true }` prevents that: the attempt still fails with `"timeout"` at once, but the retry starts only after the aborted function settles (resolves or rejects); an abort of the run stops the wait. Without a retry, `run` rejects at once, as with `timeout: ms`. JSON accepts the same object (`"timeout": { "ms": 2000, "settle": true }`).
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
 - **Clock:** every `now`, retry delay and timeout goes through `options.clock` (the system clock by default; any object with `now()` and `sleep(ms, signal?)`), so tests can use a manual clock.
 
@@ -332,6 +332,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot.
 - **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec and each `snapshot: false`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed) or `"path"` (an unknown path). Changing the body of a function without changing the structure is **not** detected.
+- **Manual version:** `pipe(name, { version: "2026-11" })` (or `pipe.sync(name, { version })`, or `"version"` at the root of a JSON spec) stores that string as the snapshot `version` in place of the hash, and `resume` compares with it. Snapshots then resume across any change of the steps (bodies, order, new steps), and a different version throws `"snapshot-mismatch"` with reason `"version"`: change it when old snapshots must stop resuming. `toJSON()` writes it back. Without it, nothing changes.
 - Storing snapshots (file, database) is up to you.
 
 ## JSON definitions (0.3)

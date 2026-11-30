@@ -148,14 +148,25 @@ function compileRetry(node: Raw, at: At): Policy {
 	};
 }
 
+const isMs = (n: unknown): n is number =>
+	typeof n === "number" && Number.isFinite(n) && n > 0;
+
+/** timeout: ms, or { ms, settle?: true } (settle unfolded into its own key). */
 function compileTimeout(node: Raw, at: At): Policy {
 	const timeout = node.timeout;
 	if (timeout === undefined) return {};
 	if (at.mode === "sync")
 		throw declarationError("sync-timeout", "a sync pipe has no timeout", at);
-	if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout <= 0)
-		return invalid("timeout must be a number > 0", at);
-	return { timeout };
+	if (isMs(timeout)) return { timeout };
+	if (!isRecord(timeout))
+		return invalid("timeout must be a number > 0 or { ms, settle? }", at);
+	const { ms, settle, ...rest } = timeout;
+	if (Object.keys(rest).length > 0)
+		invalid(`unknown timeout key ${Object.keys(rest).join(", ")}`, at);
+	if (!isMs(ms)) return invalid("timeout.ms must be a number > 0", at);
+	if (settle !== undefined && settle !== true)
+		invalid("timeout.settle accepts only true", at);
+	return settle === true ? { timeout: ms, settle } : { timeout: ms };
 }
 
 function compileCapture(node: Raw, at: At): Policy {

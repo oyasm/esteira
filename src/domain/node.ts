@@ -27,6 +27,8 @@ export interface RetryOptions {
 export interface StepOptions<Out = unknown, Encoded = unknown> {
 	retry?: RetryOptions;
 	timeout?: number;
+	/** With timeout: a retry starts only after the timed-out attempt settles (timeout: { ms, settle: true }). */
+	settle?: true;
 	capture?: false | Redact;
 	encode?: (value: Out) => Encoded;
 	decode?: (data: Encoded) => Out;

@@ -47,6 +47,17 @@ export type Retry<M extends Mode> = {
 	/** Retries only the errors for which it returns true; the others fail at once. */
 	when?: (error: unknown) => boolean;
 };
+/** The object form of a timeout: { ms, settle? }. */
+export type Timeout = {
+	/** Ms an attempt may take. */
+	ms: number;
+	/**
+	 * true: when the attempt times out, the retry (if any) starts only after the aborted function settles
+	 * (resolves or rejects), so two attempts never overlap. The attempt still fails with EsteiraError "timeout"
+	 * at once, and without a retry the run rejects at once, as without settle.
+	 */
+	settle?: true;
+};
 /**
  * { run, ...policy }: a step with a policy. encode/decode written inline need annotated parameters, or
  * codec(...). `when?: never` keeps a when whose predicate does not type-check from passing as a plain run.
@@ -65,10 +76,12 @@ export type Run<S, M extends Mode> = {
 	 */
 	retry?: Retry<M>;
 	/**
-	 * Ms an attempt may take (async only). When it runs out, ctx.signal is aborted and the attempt fails with
-	 * EsteiraError "timeout"; a retry may follow. A sync pipe rejects it at declaration ("sync-timeout").
+	 * Ms an attempt may take (async only), or { ms, settle: true }. When it runs out, ctx.signal is aborted
+	 * and the attempt fails with EsteiraError "timeout"; a retry may follow. A sync pipe rejects it at
+	 * declaration ("sync-timeout").
+	 * @example { run: fetchQuote, timeout: { ms: 2000, settle: true }, retry: { times: 2 } }
 	 */
-	timeout?: M extends "sync" ? never : number;
+	timeout?: M extends "sync" ? never : number | Timeout;
 	/**
 	 * The form of the output stored in snapshots (plain data). Annotate its parameter, or use `codec`.
 	 * Needs `decode` to resume.
@@ -104,10 +117,12 @@ export type When<S, M extends Mode> = {
 	 */
 	retry?: Retry<M>;
 	/**
-	 * Ms an attempt may take (async only). When it runs out, ctx.signal is aborted and the attempt fails with
-	 * EsteiraError "timeout"; a retry may follow. A sync pipe rejects it at declaration ("sync-timeout").
+	 * Ms an attempt may take (async only), or { ms, settle: true }. When it runs out, ctx.signal is aborted
+	 * and the attempt fails with EsteiraError "timeout"; a retry may follow. A sync pipe rejects it at
+	 * declaration ("sync-timeout").
+	 * @example { run: fetchQuote, timeout: { ms: 2000, settle: true }, retry: { times: 2 } }
 	 */
-	timeout?: M extends "sync" ? never : number;
+	timeout?: M extends "sync" ? never : number | Timeout;
 	/**
 	 * The form of the output stored in snapshots (plain data). Annotate its parameter, or use `codec`.
 	 * Needs `decode` to resume.

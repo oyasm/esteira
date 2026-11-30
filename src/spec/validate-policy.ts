@@ -125,6 +125,30 @@ function checkCodec(c: Sink, name: unknown, pointer: string, path: string) {
 		);
 }
 
+/** timeout: an integer ms > 0, or { ms, settle?: true }. */
+function checkTimeout(
+	c: Sink,
+	timeout: unknown,
+	pointer: string,
+	path: string,
+) {
+	const tp = at(pointer, "timeout");
+	const bad = (where: string, message: string) =>
+		c.issue("invalid_policy", where, message, path);
+	if (isCount(timeout, 1)) return;
+	if (!isPlainObject(timeout)) {
+		bad(tp, "timeout must be an integer > 0 or { ms, settle? }");
+		return;
+	}
+	for (const key of Object.keys(timeout))
+		if (key !== "ms" && key !== "settle")
+			bad(at(tp, key), `unknown timeout key "${key}"`);
+	if (!isCount(timeout.ms, 1))
+		bad(at(tp, "ms"), "timeout.ms must be an integer > 0");
+	if (timeout.settle !== undefined && timeout.settle !== true)
+		bad(at(tp, "settle"), "timeout.settle accepts only true");
+}
+
 /** The policy keys of a node (retry, timeout, capture, codec, snapshot) against the registry and the mode. */
 export function checkPolicy(
 	c: Sink,
@@ -138,8 +162,7 @@ export function checkPolicy(
 	if (node.retry !== undefined) checkRetry(c, node.retry, pointer, path, mode);
 	if (node.timeout !== undefined) {
 		if (mode === "sync") bad("timeout", "a sync pipe has no timeout");
-		else if (!isCount(node.timeout, 1))
-			bad("timeout", "timeout must be an integer > 0");
+		else checkTimeout(c, node.timeout, pointer, path);
 	}
 	if (node.capture !== undefined && node.capture !== false)
 		bad("capture", "capture accepts only false");
