@@ -3,7 +3,7 @@
  * with parseExpr, the error kept with its position. Layer: editor
  */
 import { type Expr, parseExpr, type SpecIssue } from "esteira/spec";
-import { isRecord } from "./json";
+import { isRecord } from "esteira-ui-model";
 
 const INFIX: Readonly<Record<string, string>> = {
 	eq: "==",

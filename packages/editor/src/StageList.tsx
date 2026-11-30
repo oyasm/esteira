@@ -5,7 +5,9 @@
  */
 import type { PipeSpec } from "esteira/spec";
 import {
+	childPointer,
 	insertStage,
+	isPipeSpec,
 	moveStage,
 	renameStep,
 	type StageSpec,
@@ -13,7 +15,6 @@ import {
 import { type DragEvent, type RefObject, useRef, useState } from "react";
 import { type NewKind, NODE_KINDS, newStage } from "./blocks";
 import { useApplyAt, useEditor } from "./context";
-import { childPointer, isPipeSpec } from "./json";
 import { NodeBlock } from "./NodeBlock";
 import { branchesOf, ParallelLanes } from "./parallel";
 import { StageActions } from "./stage-actions";
@@ -63,7 +64,10 @@ interface RowProps {
 	readonly dragging: RefObject<number | undefined>;
 }
 
-/** Drag and drop of a stage: the dragged index is kept in a ref, so no dataTransfer format is needed. */
+/**
+ * Drag and drop of a stage: only the handle is draggable (the fields inside a stage stay selectable and
+ * editable), the whole row takes the drop. The dragged index is kept in a ref, so no dataTransfer format is needed.
+ */
 function useDrag(props: RowProps) {
 	const apply = useApplyAt(props.base);
 	const own = (handler: () => void) => (event: DragEvent) => {
@@ -71,17 +75,21 @@ function useDrag(props: RowProps) {
 		handler();
 	};
 	return {
-		draggable: true,
-		onDragStart: own(() => {
-			props.dragging.current = props.index;
-		}),
-		onDragOver: (event: DragEvent) => event.preventDefault(),
-		onDrop: own(() => {
-			const from = props.dragging.current;
-			props.dragging.current = undefined;
-			if (from !== undefined && from !== props.index)
-				apply(moveStage(props.pipe, from, props.index));
-		}),
+		handle: {
+			draggable: true,
+			onDragStart: own(() => {
+				props.dragging.current = props.index;
+			}),
+		},
+		target: {
+			onDragOver: (event: DragEvent) => event.preventDefault(),
+			onDrop: own(() => {
+				const from = props.dragging.current;
+				props.dragging.current = undefined;
+				if (from !== undefined && from !== props.index)
+					apply(moveStage(props.pipe, from, props.index));
+			}),
+		},
 	};
 }
 
@@ -93,7 +101,15 @@ function StageRow(props: RowProps) {
 	const pointer = childPointer(childPointer(props.base, "stages"), props.index);
 	const branches = branchesOf(stage);
 	return (
-		<li className="stage" data-stage={props.index} {...drag}>
+		<li className="stage" data-stage={props.index} {...drag.target}>
+			<span
+				className="drag-handle"
+				aria-hidden="true"
+				title="drag to reorder"
+				{...drag.handle}
+			>
+				⠿
+			</span>
 			<StageActions pipe={props.pipe} base={props.base} index={props.index} />
 			{branches === undefined ? (
 				Object.entries(stage).map(([name, node]) => (
@@ -109,6 +125,7 @@ function StageRow(props: RowProps) {
 				<ParallelLanes
 					pipe={props.pipe}
 					pointer={pointer}
+					index={props.index}
 					stage={stage}
 					branches={branches}
 					base={props.base}

@@ -3,6 +3,7 @@
  * with the depth of the scope they are read in (a map item or an inline pipe sees the state around it as
  * $parent). Layer: ui-model
  */
+import { isStageSpec } from "./guards";
 import { isRecord } from "./pointer";
 import type { StageSpec } from "./types";
 
@@ -20,7 +21,7 @@ function rewriteText(
 	depth: number,
 ): string {
 	const tokens = rewrite(text.slice(1).split("."), depth);
-	return tokens === undefined ? text : "$" + tokens.join(".");
+	return tokens === undefined ? text : `$${tokens.join(".")}`;
 }
 
 function rewriteJson(
@@ -96,16 +97,14 @@ function rewriteInlinePipe(
 	};
 }
 
-/**
- * A copy of the stage with every path rewritten. The copy has the shape of the stage: the rewrite only
- * changes strings, so the one cast is the type of that copy.
- */
+/** A copy of the stage with every path rewritten (the rewrite only changes strings, so the shape stays). */
 export function rewriteStage(
 	stage: StageSpec,
 	rewrite: PathRewrite,
 	depth = 0,
 ): StageSpec {
-	return rewriteStageAt(stage, rewrite, depth) as StageSpec;
+	const rewritten = rewriteStageAt(stage, rewrite, depth);
+	return isStageSpec(rewritten) ? rewritten : stage;
 }
 
 /** Every path a stage reads, with the depth of its scope. */

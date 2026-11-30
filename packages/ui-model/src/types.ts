@@ -58,6 +58,9 @@ export interface PolicyPatch {
 	readonly settle?: true | undefined;
 }
 
+/** The name of a policy key: what setPolicy writes and policyKeysOf lists. */
+export type PolicyKey = keyof PolicyPatch;
+
 /** What a node is, one per shape of the spec. */
 export type NodeShape =
 	| "use"

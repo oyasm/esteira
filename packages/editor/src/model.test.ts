@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { parseExpr, type SpecIssue } from "esteira/spec";
-import { freeName, newStage } from "./blocks";
+import { freeStepName, setAt } from "esteira-ui-model";
+import { newStage } from "./blocks";
 import { convert, readLiteral } from "./expr-model";
 import { exprToText, readExprText } from "./expr-text";
 import { manifest, spec } from "./fixtures";
 import { placeIssues } from "./issues";
-import { setAt } from "./json";
 import { readTemplate, templateText } from "./template-text";
 
 describe("expression text", () => {
@@ -64,7 +64,7 @@ describe("templates, names and pointers", () => {
 	});
 
 	test("new names are free in the pipe", () => {
-		expect(freeName(spec, "user")).toBe("user2");
+		expect(freeStepName(spec, "user")).toBe("user2");
 		expect(
 			Object.keys(newStage(spec, "parallel", manifest).parallel ?? {}),
 		).toEqual(["branch", "branch2"]);

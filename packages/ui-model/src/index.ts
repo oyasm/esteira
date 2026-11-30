@@ -3,9 +3,20 @@
  * registry, validation and scope for the editor, immutable block operations, the live run tree and the
  * vertical layout. Layer: ui-model
  */
+export { addBranch, removeBranch, renameCase, replaceNode } from "./block-ops";
+export { freeStepName, setAt } from "./edit";
+export { isPipeSpec } from "./guards";
 export { blocksOf } from "./layout";
 export { liveTree } from "./live";
 export { ghostRegistry, validateSpecWith } from "./manifest";
+export {
+	childPointer,
+	getAt,
+	isRecord,
+	parsePointer,
+	updateAt,
+} from "./pointer";
+export { policyKeysOf } from "./policy";
 export { scopeAt } from "./scope";
 export { selectBlock } from "./select";
 export {
@@ -26,6 +37,7 @@ export type {
 	NodeSpec,
 	ParallelStage,
 	PipeManifest,
+	PolicyKey,
 	PolicyPatch,
 	RegistryManifest,
 	ScopeEntry,

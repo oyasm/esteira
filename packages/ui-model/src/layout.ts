@@ -4,7 +4,7 @@
  * Layer: ui-model
  */
 import type { PipeSpec } from "esteira/spec";
-import { at as child, isRecord } from "./pointer";
+import { childPointer as child, isRecord } from "./pointer";
 import { isParallel, shapeOf } from "./select";
 import type { BlockKind, LayoutBlock } from "./types";
 
@@ -25,7 +25,7 @@ function block(
 function describeNode(node: Record<string, unknown>): string {
 	const shape = shapeOf(node) ?? "node";
 	const target = shape === "use" || shape === "pipe" ? node[shape] : undefined;
-	return typeof target === "string" ? shape + " " + target : shape;
+	return typeof target === "string" ? `${shape} ${target}` : shape;
 }
 
 function lanes(

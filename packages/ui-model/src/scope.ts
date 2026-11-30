@@ -72,7 +72,7 @@ function nested(outer: readonly Entry[], input: ScopeEntry["origin"]): Entry[] {
 	return [
 		{ path: "input", origin: input },
 		{ path: "parent", origin: "parent" },
-		...reachable.map((entry) => ({ ...entry, path: "parent." + entry.path })),
+		...reachable.map((entry) => ({ ...entry, path: `parent.${entry.path}` })),
 	];
 }
 
@@ -87,12 +87,12 @@ function properties(schema: JSONSchema | undefined): [string, JSONSchema][] {
 /** The entry and the fields of its schema, down to a few levels. */
 function expand(entry: Entry, depth = 0): ScopeEntry[] {
 	const own: ScopeEntry = entry.schema
-		? { path: "$" + entry.path, origin: entry.origin, schema: entry.schema }
-		: { path: "$" + entry.path, origin: entry.origin };
+		? { path: `$${entry.path}`, origin: entry.origin, schema: entry.schema }
+		: { path: `$${entry.path}`, origin: entry.origin };
 	if (depth >= MAX_DEPTH) return [own];
 	const fields = properties(entry.schema).flatMap(([key, schema]) =>
 		expand(
-			{ path: entry.path + "." + key, origin: entry.origin, schema },
+			{ path: `${entry.path}.${key}`, origin: entry.origin, schema },
 			depth + 1,
 		),
 	);

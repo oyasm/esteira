@@ -3,13 +3,18 @@
  * its live issues, the undo attached to it and the body of its kind. Layer: editor
  */
 import type { BlockKind } from "esteira-ui-model";
-import { scopeAt, setPolicy } from "esteira-ui-model";
+import {
+	isRecord,
+	policyKeysOf,
+	replaceNode,
+	scopeAt,
+	setPolicy,
+} from "esteira-ui-model";
 import { type ReactNode, useId } from "react";
 import { type NewKind, NODE_KINDS, newNode } from "./blocks";
 import { MapBody, StrategyBody, WhenBody } from "./branches";
-import { useEditor, useSetField } from "./context";
+import { useEditor } from "./context";
 import { CommitText, NameSelect, ScopeList } from "./fields";
-import { isRecord } from "./json";
 import {
 	type BodyProps,
 	OpaqueBody,
@@ -43,8 +48,8 @@ function KindSwitch(props: {
 	readonly pointer: string;
 	readonly kind: BlockKind;
 }) {
-	const { manifest } = useEditor();
-	const setField = useSetField();
+	const editor = useEditor();
+	const { manifest } = editor;
 	return (
 		<select
 			aria-label="kind"
@@ -53,7 +58,10 @@ function KindSwitch(props: {
 				const kind = NODE_KINDS.find(
 					(candidate) => candidate === event.target.value,
 				);
-				if (kind) setField(props.pointer, newNode(kind, manifest));
+				if (kind)
+					editor.apply(
+						replaceNode(editor.spec, props.pointer, newNode(kind, manifest)),
+					);
 			}}
 		>
 			{props.kind === "opaque" ? <option value="opaque">opaque</option> : null}
@@ -66,16 +74,14 @@ function KindSwitch(props: {
 	);
 }
 
-/** The undo of a node, when its kind takes one (asked of setPolicy, which knows which do). */
+/** The undo of a node, when its kind takes one (policyKeysOf, which reads the spec schema, knows which do). */
 function UndoField(props: {
 	readonly pointer: string;
+	readonly kind: BlockKind;
 	readonly node: Record<string, unknown>;
 }) {
 	const editor = useEditor();
-	const takesUndo =
-		setPolicy(editor.spec, props.pointer, { undo: undefined }).issues.length ===
-		0;
-	if (!takesUndo) return null;
+	if (!policyKeysOf(props.kind).includes("undo")) return null;
 	const undo =
 		isRecord(props.node.undo) && typeof props.node.undo.use === "string"
 			? props.node.undo.use
@@ -99,19 +105,26 @@ function UndoField(props: {
 	);
 }
 
-function Issues(props: { readonly pointer: string }) {
+function Issues(props: { readonly pointer: string; readonly id: string }) {
 	const { issues } = useEditor();
 	const own = issues.get(props.pointer) ?? [];
 	if (own.length === 0) return null;
 	return (
-		<ul className="block-issues">
-			{own.map((issue) => (
-				<li key={`${issue.code}${issue.pointer}${issue.message}`}>
-					<code>{issue.code}</code> {issue.message}
-				</li>
-			))}
-		</ul>
+		<div id={props.id} role="status">
+			<ul className="block-issues">
+				{own.map((issue) => (
+					<li key={`${issue.code}${issue.pointer}${issue.message}`}>
+						<code>{issue.code}</code> {issue.message}
+					</li>
+				))}
+			</ul>
+		</div>
 	);
+}
+
+/** What names a block to someone who cannot see it: its step name, or its lane and place. */
+function policyLabel(props: NodeBlockProps & { readonly kind: BlockKind }) {
+	return props.name ?? `${props.lane ?? props.kind} at ${props.pointer || "/"}`;
 }
 
 function Head(props: NodeBlockProps & { readonly kind: BlockKind }) {
@@ -132,7 +145,12 @@ function Head(props: NodeBlockProps & { readonly kind: BlockKind }) {
 			{props.lane === undefined ? null : (
 				<span className="lane-name">{props.lane}</span>
 			)}
-			<button type="button" onClick={() => editor.select(props.pointer)}>
+			<button
+				type="button"
+				aria-label={`policy of ${policyLabel(props)}`}
+				aria-pressed={editor.selected === props.pointer}
+				onClick={() => editor.select(props.pointer)}
+			>
 				policy
 			</button>
 		</div>
@@ -143,6 +161,7 @@ function Head(props: NodeBlockProps & { readonly kind: BlockKind }) {
 export function NodeBlock(props: NodeBlockProps) {
 	const editor = useEditor();
 	const scopeId = useId();
+	const issuesId = useId();
 	const kind = editor.kinds.get(props.pointer) ?? "opaque";
 	const node = isRecord(props.node) ? props.node : {};
 	const Body = BODIES[kind] ?? OpaqueBody;
@@ -158,12 +177,13 @@ export function NodeBlock(props: NodeBlockProps) {
 			className={classes.join(" ")}
 			data-pointer={props.pointer}
 			data-issues={issueCount}
+			aria-describedby={issueCount > 0 ? issuesId : undefined}
 		>
 			<Head {...props} kind={kind} />
-			<Issues pointer={props.pointer} />
+			<Issues pointer={props.pointer} id={issuesId} />
 			<ScopeList id={scopeId} paths={paths} />
 			<Body pointer={props.pointer} node={node} scopeId={scopeId} />
-			<UndoField pointer={props.pointer} node={node} />
+			<UndoField pointer={props.pointer} node={node} kind={kind} />
 		</section>
 	);
 }

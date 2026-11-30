@@ -2,12 +2,16 @@
  * The bodies of the blocks that hold other blocks: when (condition and run), map (items, limits and run)
  * and strategy (selector and one lane per case, plus otherwise). Layer: editor
  */
-import { setPolicy } from "esteira-ui-model";
+import {
+	childPointer,
+	isRecord,
+	renameCase,
+	setPolicy,
+} from "esteira-ui-model";
 import { newNode } from "./blocks";
 import { useEditor, useSetField } from "./context";
 import { ExprEditor } from "./ExprEditor";
 import { CommitText, NumberField } from "./fields";
-import { childPointer, isRecord, renameKey } from "./json";
 import { NodeBlock } from "./NodeBlock";
 import type { BodyProps } from "./nodes";
 
@@ -100,17 +104,8 @@ function CaseLane(props: {
 	const editor = useEditor();
 	const setField = useSetField();
 	const casesAt = childPointer(props.pointer, "cases");
-	const rename = (to: string) => {
-		if (to === "" || Object.hasOwn(props.cases, to))
-			return editor.refuse([
-				{
-					code: "invalid_shape",
-					pointer: casesAt,
-					message: `the case "${to}" cannot be used`,
-				},
-			]);
-		setField(casesAt, renameKey(props.cases, props.name, to));
-	};
+	const rename = (to: string) =>
+		editor.apply(renameCase(editor.spec, props.pointer, props.name, to));
 	return (
 		<div className="lane">
 			<div className="lane-head">

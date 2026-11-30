@@ -19,8 +19,8 @@ export function parsePointer(pointer: string): string[] | undefined {
 }
 
 /** The pointer of a child of the block at pointer. */
-export const at = (pointer: string, key: string | number): string =>
-	pointer + "/" + escapeToken(String(key));
+export const childPointer = (pointer: string, key: string | number): string =>
+	`${pointer}/${escapeToken(String(key))}`;
 
 export function formatPointer(tokens: readonly (string | number)[]): string {
 	return tokens.map((token) => `/${escapeToken(String(token))}`).join("");
@@ -43,27 +43,34 @@ export function getAt(root: unknown, tokens: readonly string[]): unknown {
 }
 
 function withChild(container: unknown, token: string, next: unknown): unknown {
-	if (Array.isArray(container)) {
-		const copy = container.slice();
-		copy[Number(token)] = next;
-		return copy;
-	}
-	return { ...(container as Record<string, unknown>), [token]: next };
+	if (Array.isArray(container)) return container.with(Number(token), next);
+	return isRecord(container) ? { ...container, [token]: next } : undefined;
+}
+
+/** The root with fn applied to the value at tokens; the path is copied, the rest shared. */
+function replaceAt(
+	root: unknown,
+	tokens: readonly string[],
+	fn: (current: unknown) => unknown,
+): unknown {
+	const [token, ...rest] = tokens;
+	if (token === undefined) return fn(root);
+	const current = child(root, token);
+	if (current === undefined) return undefined;
+	const next = replaceAt(current, rest, fn);
+	return next === undefined ? undefined : withChild(root, token, next);
 }
 
 /**
  * A copy of root with the value at tokens given by fn; the path is copied, the rest is shared. Undefined
- * when the path does not exist. The one cast is the type of the copy: it has the shape of root.
+ * when the path does not exist, or when the copy is not a T (isRoot says what a T is).
  */
 export function updateAt<T>(
 	root: T,
 	tokens: readonly string[],
 	fn: (current: unknown) => unknown,
+	isRoot: (value: unknown) => value is T,
 ): T | undefined {
-	const [token, ...rest] = tokens;
-	if (token === undefined) return fn(root) as T;
-	const current = child(root, token);
-	if (current === undefined) return undefined;
-	const next = updateAt(current, rest, fn);
-	return next === undefined ? undefined : (withChild(root, token, next) as T);
+	const next = replaceAt(root, tokens, fn);
+	return isRoot(next) ? next : undefined;
 }

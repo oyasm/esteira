@@ -9,25 +9,16 @@ import {
 	issue,
 	parallelOf,
 	refused,
+	singleStep,
 	stagePointer,
 	withStages,
 } from "./edit";
+import { isPipeSpec, isStageSpec } from "./guards";
 import { isRecord, parsePointer, updateAt } from "./pointer";
+import { policyKeysOf } from "./policy";
 import { readsName, readsOf, rewriteStage } from "./rewrite";
 import { selectBlock } from "./select";
-import type {
-	BlockKind,
-	EditResult,
-	NodeSpec,
-	PolicyPatch,
-	StageSpec,
-} from "./types";
-
-/** The stage is a single step: the name and its node. */
-function singleStep(stage: StageSpec): [string, NodeSpec] | undefined {
-	const [entry] = Object.entries(stage);
-	return !parallelOf(stage) && entry !== undefined ? entry : undefined;
-}
+import type { EditResult, PolicyPatch, StageSpec } from "./types";
 
 function contiguous(indices: readonly number[]): boolean {
 	return indices.every(
@@ -44,7 +35,7 @@ function siblingRead(
 		const earlier = indices
 			.slice(0, at)
 			.flatMap((i) => Object.keys(stages[i] ?? {}));
-		return readsOf(stages[index] as StageSpec).some((read) =>
+		return readsOf(stages[index] ?? {}).some((read) =>
 			earlier.some((name) => readsName(read.tokens, read.depth, name)),
 		);
 	});
@@ -66,7 +57,7 @@ function wrapIssues(spec: PipeSpec, indices: readonly number[]) {
 			),
 		];
 	const multi = indices.find(
-		(index) => singleStep(spec.stages[index] as StageSpec) === undefined,
+		(index) => singleStep(spec.stages[index]) === undefined,
 	);
 	if (multi !== undefined)
 		return [
@@ -110,7 +101,7 @@ export function wrapInParallel(
 export function unwrapParallel(spec: PipeSpec, index: number): EditResult {
 	const bad = indexIssue(index, spec.stages.length, stagePointer(index));
 	if (bad.length > 0) return refused(spec, ...bad);
-	const group = parallelOf(spec.stages[index] as StageSpec);
+	const group = parallelOf(spec.stages[index]);
 	if (!group)
 		return refused(
 			spec,
@@ -190,26 +181,14 @@ export function convertToMap(
 	);
 	const [name] = step;
 	const node = Object.values(inside)[0];
-	const mapped = { [name]: { map: itemsExpr, run: node } } as StageSpec;
+	const mapped = { [name]: { map: itemsExpr, run: node } };
+	if (!isStageSpec(mapped))
+		return refused(
+			spec,
+			issue("invalid_shape", stagePointer(index), "not a stage"),
+		);
 	return done(withStages(spec, spec.stages.toSpliced(index, 1, mapped)));
 }
-
-const POLICY: readonly string[] = [
-	"retry",
-	"timeout",
-	"capture",
-	"codec",
-	"snapshot",
-	"undo",
-];
-const ALLOWED: Partial<Record<BlockKind, readonly string[]>> = {
-	use: POLICY,
-	pipe: POLICY,
-	when: POLICY,
-	value: ["capture", "codec", "snapshot", "undo"],
-	map: ["retry", "timeout", "capture", "concurrency", "settle"],
-	parallel: ["concurrency", "settle"],
-};
 
 function applyPolicy(block: unknown, patch: PolicyPatch): unknown {
 	const next: Record<string, unknown> = { ...(isRecord(block) ? block : {}) };
@@ -231,8 +210,8 @@ export function setPolicy(
 ): EditResult {
 	const block = selectBlock(spec, pointer);
 	const tokens = parsePointer(pointer);
-	const allowed = block ? ALLOWED[block.kind] : undefined;
-	if (!block || !tokens || !allowed)
+	const allowed = block ? policyKeysOf(block.kind) : [];
+	if (!block || !tokens || allowed.length === 0)
 		return refused(
 			spec,
 			issue(
@@ -242,7 +221,7 @@ export function setPolicy(
 			),
 		);
 	const refusedKeys = Object.keys(patch).filter(
-		(key) => !allowed.includes(key),
+		(key) => !allowed.some((allowedKey) => allowedKey === key),
 	);
 	if (refusedKeys.length > 0)
 		return refused(
@@ -253,7 +232,12 @@ export function setPolicy(
 				`a ${block.kind} does not take ${refusedKeys.join(", ")}`,
 			),
 		);
-	const next = updateAt(spec, tokens, (current) => applyPolicy(current, patch));
+	const next = updateAt(
+		spec,
+		tokens,
+		(current) => applyPolicy(current, patch),
+		isPipeSpec,
+	);
 	return next
 		? done(next)
 		: refused(spec, issue("invalid_shape", pointer, "no such block"));

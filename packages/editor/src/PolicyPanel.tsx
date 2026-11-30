@@ -1,11 +1,16 @@
 /**
  * The side panel of the selected block: retry, timeout, capture, codec and snapshot, each shown only when
- * the block takes it (asked of setPolicy, which holds that rule) and written through setPolicy. Layer: editor
+ * the block takes it (asked of policyKeysOf, which holds that rule) and written through setPolicy. Layer: editor
  */
-import { type PolicyPatch, selectBlock, setPolicy } from "esteira-ui-model";
+import {
+	isRecord,
+	type PolicyPatch,
+	policyKeysOf,
+	selectBlock,
+	setPolicy,
+} from "esteira-ui-model";
 import { useEditor } from "./context";
 import { NameSelect, NumberField } from "./fields";
-import { isRecord } from "./json";
 
 type Key = "retry" | "timeout" | "capture" | "codec" | "snapshot";
 const KEYS: readonly Key[] = [
@@ -179,10 +184,8 @@ export function PolicyPanel() {
 				</p>
 			</aside>
 		);
-	const keys = KEYS.filter(
-		(key) =>
-			setPolicy(editor.spec, pointer, { [key]: undefined }).issues.length === 0,
-	);
+	const takes = policyKeysOf(block.kind);
+	const keys = KEYS.filter((key) => takes.includes(key));
 	const patch = (next: PolicyPatch) =>
 		editor.apply(setPolicy(editor.spec, pointer, next));
 	return (

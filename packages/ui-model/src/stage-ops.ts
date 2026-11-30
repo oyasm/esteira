@@ -11,10 +11,12 @@ import {
 	namesOf,
 	parallelOf,
 	refused,
+	renameKey,
 	stageNames,
 	stagePointer,
 	withStages,
 } from "./edit";
+import { isStageSpec } from "./guards";
 import { isRecord } from "./pointer";
 import { readsName, rewriteStage } from "./rewrite";
 import type { EditResult, StageSpec } from "./types";
@@ -24,7 +26,7 @@ function newStageIssues(
 	taken: ReadonlySet<string>,
 	pointer: string,
 ): SpecIssue[] {
-	if (!isRecord(stage) || Object.keys(stage).length === 0)
+	if (!isStageSpec(stage) || Object.keys(stage).length === 0)
 		return [
 			issue(
 				"invalid_shape",
@@ -35,7 +37,7 @@ function newStageIssues(
 	const names = Object.keys(
 		stage.parallel && isRecord(stage.parallel) ? stage.parallel : stage,
 	);
-	if (!parallelOf(stage as StageSpec) && names.length !== 1)
+	if (!parallelOf(stage) && names.length !== 1)
 		return [
 			issue(
 				"invalid_shape",
@@ -104,17 +106,11 @@ export function removeStage(spec: PipeSpec, index: number): EditResult {
 
 /** The stage with one of its steps under another name, keys in the same order. */
 function renamedKey(stage: StageSpec, from: string, to: string): StageSpec {
-	const rename = (record: object) =>
-		Object.fromEntries(
-			Object.entries(record).map(([key, value]) => [
-				key === from ? to : key,
-				value,
-			]),
-		);
 	const group = parallelOf(stage);
-	return (
-		group ? { ...group, parallel: rename(group.parallel) } : rename(stage)
-	) as StageSpec;
+	const renamed = group
+		? { ...group, parallel: renameKey(group.parallel, from, to) }
+		: renameKey(stage, from, to);
+	return isStageSpec(renamed) ? renamed : stage;
 }
 
 /**

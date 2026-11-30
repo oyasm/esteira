@@ -149,27 +149,30 @@ describe("SpecEditor", () => {
 			"value",
 			"profile+orders",
 		]);
-		click(find(mounted.container, 'button[aria-label="move 1 down"]'));
+		click(find(mounted.container, 'button[aria-label="move value down"]'));
 		expect(stageNames(mounted.current()).slice(0, 3)).toEqual([
 			"user",
 			"profile+orders",
 			"value",
 		]);
-		fire(find(mounted.container, 'li[data-stage="2"]'), "dragstart");
+		fire(
+			find(mounted.container, 'li[data-stage="2"] > .drag-handle'),
+			"dragstart",
+		);
 		fire(find(mounted.container, 'li[data-stage="0"]'), "drop");
 		expect(stageNames(mounted.current()).slice(0, 3)).toEqual([
 			"value",
 			"user",
 			"profile+orders",
 		]);
-		click(find(mounted.container, 'button[aria-label="remove 0"]'));
+		click(find(mounted.container, 'button[aria-label="remove value"]'));
 		expect(stageNames(mounted.current())).toEqual(stageNames(spec));
 	});
 
 	test("a refused operation shows its issue and leaves the spec as it was", () => {
 		const one: PipeSpec = { name: "one", stages: [{ only: { value: 1 } }] };
 		const mounted = mount(one);
-		click(find(mounted.container, 'button[aria-label="remove 0"]'));
+		click(find(mounted.container, 'button[aria-label="remove only"]'));
 		expect(mounted.current()).toBe(one);
 		expect(find(mounted.container, ".refused").textContent).toContain(
 			"at least one stage",
@@ -285,5 +288,66 @@ describe("SpecEditor", () => {
 		expect(mounted.current().stages[0]).toMatchObject({
 			user: { map: "$input", run: { use: "findUser" } },
 		});
+	});
+
+	test("labels name the step, the policy button reports its state and issues are described", () => {
+		const mounted = mount(spec);
+		find(mounted.container, 'button[aria-label="move user down"]');
+		find(mounted.container, 'button[aria-label="remove profile+orders"]');
+		const policy = find(
+			block(mounted, "/stages/0/user"),
+			'button[aria-label="policy of user"]',
+		);
+		expect(policy.getAttribute("aria-pressed")).toBe("false");
+		click(policy);
+		expect(
+			find(block(mounted, "/stages/0/user"), "button").getAttribute(
+				"aria-pressed",
+			),
+		).toBe("true");
+		const from = find<HTMLInputElement>(
+			block(mounted, "/stages/0/user"),
+			"label.template input",
+		);
+		type(from, "$later");
+		const user = block(mounted, "/stages/0/user");
+		const issues = find(user, '[role="status"]');
+		expect(user.getAttribute("aria-describedby")).toBe(issues.id);
+	});
+
+	test("only the handle of a stage is draggable", () => {
+		const mounted = mount(spec);
+		const row = find(mounted.container, 'li[data-stage="0"]');
+		expect(row.getAttribute("draggable")).toBeNull();
+		expect(find(row, ".drag-handle").getAttribute("draggable")).toBe("true");
+	});
+
+	test("adds and removes branches, renames a case and swaps the kind through the model", () => {
+		const mounted = mount(spec);
+		const group = block(mounted, "/stages/1");
+		click(find(group, ".block-head button"));
+		expect(stageNames(mounted.current())[1]).toBe("profile+orders+branch");
+		click(find(mounted.container, 'button[aria-label="remove branch branch"]'));
+		expect(stageNames(mounted.current())[1]).toBe("profile+orders");
+		const pix = find<HTMLInputElement>(
+			mounted.container,
+			'input[aria-label="case pix"]',
+		);
+		type(pix, "instant");
+		press(pix, "Enter");
+		const cases = Object.entries(mounted.current().stages[3] ?? {}).flatMap(
+			([, node]) => Object.keys(node.cases ?? {}),
+		);
+		expect(cases).toEqual(["instant", "card"]);
+		choose(
+			find(
+				block(mounted, "/stages/3/payment/cases/instant"),
+				'select[aria-label="kind"]',
+			),
+			"value",
+		);
+		expect(JSON.stringify(mounted.current().stages[3])).toContain(
+			'"instant":{"value":null}',
+		);
 	});
 });
