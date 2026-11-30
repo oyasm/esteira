@@ -56,6 +56,7 @@ export interface PipeUseCases {
 	): unknown;
 	prepare(pipe: CompiledPipe, options: Options, extra?: object): object;
 	resume(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
+	cancel(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
 	toJSON(pipe: CompiledPipe): PipeSpec;
 	fromJSON(
 		spec: unknown,
@@ -156,6 +157,11 @@ const proto = {
 	resume(this: object, snapshot: unknown, options: Options = {}): unknown {
 		const entry = entryOf(this);
 		return entry.use.resume(entry.compiled, snapshot, options);
+	},
+	/** Compensates the run of a snapshot: the undo of each completed node, last completed first. */
+	cancel(this: object, snapshot: unknown, options: Options = {}): unknown {
+		const entry = entryOf(this);
+		return entry.use.cancel(entry.compiled, snapshot, options);
 	},
 	describe(this: object) {
 		return entryOf(this).compiled.describe();

@@ -1,6 +1,6 @@
 /**
  * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
- * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, run, ...policy } (or the deprecated
+ * a function; a pipe; { pipe, from?, undo? }; { run, ...policy, undo? }; { when, run, ...policy } (or the deprecated
  * { when, then }); { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy };
  * { wait: { data?, validate?, deadline? } }.
  * A stage is a record with one key, or { parallel: { ...branches }, concurrency?, settle? }.
@@ -52,6 +52,7 @@ const RUN_KEYS = [
 	"decode",
 	"codec",
 	"snapshot",
+	"undo",
 ] as const;
 
 /** What recognition knows about a literal shape: the key that tells it apart and the keys it accepts. */
@@ -69,7 +70,7 @@ export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
 	run: { key: "run", accepts: RUN_KEYS },
 	when: { key: "when", accepts: ["when", ...RUN_KEYS] },
 	strategy: { key: "strategy", accepts: ["strategy", "cases", "otherwise"] },
-	mount: { key: "pipe", accepts: ["pipe", "from"] },
+	mount: { key: "pipe", accepts: ["pipe", "from", "undo"] },
 	map: {
 		key: "map",
 		accepts: [

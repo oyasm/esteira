@@ -9,6 +9,7 @@ import { EsteiraError, type PipeEvent, pipe } from "../../src/index";
 import type { NodeStatus } from "../../src/types";
 import {
 	approvals,
+	booking,
 	fanout,
 	ledger,
 	makeCheckout,
@@ -165,7 +166,7 @@ const resumable: ResumableCase[] = [
 ];
 
 /** Format 2 snapshots of suspended runs (resumed in their own describe below). */
-const suspended = ["approval-suspended"];
+const suspended = ["approval-suspended", "booking-suspended"];
 
 describe("snapshots v1", () => {
 	test("every snapshot file has a case, and every case a file", () => {
@@ -271,6 +272,40 @@ describe("snapshots v2 (suspended runs)", () => {
 		).toEqual({ id: "o-1", by: "ana", total: 10, stock: 2 });
 	});
 
+	test("booking-suspended is compensated by cancel, last completed first, the charge decoded", async () => {
+		const snapshot = await read("snapshots/booking-suspended.json");
+		const journal: string[] = [];
+		const result = await booking(journal).cancel(snapshot as never);
+		expect(result).toEqual({
+			compensated: ["tickets/~1", "tickets/~0", "charge", "seat"],
+			failed: [],
+		});
+		expect(journal).toEqual([
+			"void t-bia",
+			"void t-ana",
+			"refund ch-seat-lis true",
+			"release seat-lis",
+		]);
+	});
+	test("booking-suspended resumed with its signal compensates the restored nodes when a later step fails", async () => {
+		const snapshot = await read("snapshots/booking-suspended.json");
+		const journal: string[] = [];
+		const error = await booking(journal, { ship: true })
+			.resume(snapshot as never, { signals: { approval: true } })
+			.catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect(journal).toEqual([
+			"void t-bia",
+			"void t-ana",
+			"refund ch-seat-lis true",
+			"release seat-lis",
+		]);
+		expect(
+			await booking().resume(snapshot as never, {
+				signals: { approval: true },
+			}),
+		).toBe("t-ana,t-bia shipped");
+	});
 	test("approval-suspended without its signal suspends again with the recorded token and deadline", async () => {
 		const snapshot = (await read("snapshots/approval-suspended.json")) as {
 			suspended: Record<string, unknown>;
@@ -291,6 +326,11 @@ describe("specs", () => {
 			file: "sync-doubler",
 			input: { n: 4, big: true },
 			output: { twice: 8, big: 8 },
+		},
+		{
+			file: "saga",
+			input: { n: 2, id: "abc", list: [1, 2] },
+			output: { hold: 4, copies: [2, 4] },
 		},
 		{
 			file: "fanout",

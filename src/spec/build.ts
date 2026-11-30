@@ -212,7 +212,21 @@ class Builder {
 		if (s.capture === false) policy.capture = false;
 		if (typeof s.codec === "string") Object.assign(policy, this.codec(s.codec));
 		if (s.snapshot === false) policy.snapshot = false;
+		if (s.undo !== undefined) policy.undo = this.undo(s.undo as UndoSpec);
 		return policy;
+	}
+
+	/**
+	 * The undo of a node: { use } names a registered function, called with the output of the node and the ctx
+	 * (the state is not passed: a registered function takes (value, ctx)).
+	 */
+	undo(spec: UndoSpec): unknown {
+		const name = spec.use;
+		const fn = (this.registry.functions as Record<string, Fn>)[name] as Fn;
+		return tagged(
+			(output: unknown, _state: unknown, ctx = NO_CTX) => fn(output, ctx),
+			{ kind: "undo", name },
+		);
 	}
 
 	/** Wraps target in { run, ...policy } when the spec node has policy keys. */
@@ -288,6 +302,7 @@ const POLICY_KEYS = [
 	"capture",
 	"codec",
 	"snapshot",
+	"undo",
 ] as const;
 
 /** The policy keys present on a spec node. */
@@ -299,6 +314,7 @@ function policyKeys(s: Spec): Spec {
 }
 
 type RetrySpec = { times: number; delay?: number; when?: string };
+type UndoSpec = { use: string };
 
 /**
  * pipe.fromJSON: validates spec against registry (throws EsteiraError "invalid-spec") and builds the pipe

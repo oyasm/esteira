@@ -9,6 +9,8 @@ import type { PipeSpec } from "../../src/spec";
 import {
 	approvals,
 	approvalsInput,
+	booking,
+	bookingInput,
 	fanout,
 	fanoutInput,
 	ledger,
@@ -127,6 +129,11 @@ await save(
 	"snapshots/approval-suspended.json",
 	await suspendedSnapshot(approvals().run(approvalsInput)),
 );
+// 0.5 saga: a run with undos suspended at its approval (what pipe.cancel compensates).
+await save(
+	"snapshots/booking-suspended.json",
+	await suspendedSnapshot(booking().run(bookingInput)),
+);
 console.log("snapshots written");
 
 // ---------- specs (what toJSON() gives, written by hand here so a change in toJSON cannot rewrite them) ----------
@@ -207,4 +214,32 @@ const fanoutSpec: PipeSpec = {
 await save("specs/checkout.json", checkoutSpec);
 await save("specs/sync-doubler.json", syncSpec);
 await save("specs/fanout.json", fanoutSpec);
+// 0.5 saga: undo as { use } on a use, a mounted pipe, a value and the run of a map.
+const sagaSpec: PipeSpec = {
+	name: "saga-json",
+	mode: "async",
+	stages: [
+		{ hold: { use: "double", from: "$input.n", undo: { use: "release" } } },
+		{
+			profile: {
+				pipe: "enrich",
+				from: { id: "$input.id" },
+				undo: { use: "release" },
+			},
+		},
+		{
+			copies: {
+				map: "$input.list",
+				run: { use: "double", from: "$input", undo: { use: "release" } },
+			},
+		},
+		{
+			out: {
+				value: { hold: "$hold", copies: "$copies" },
+				undo: { use: "release" },
+			},
+		},
+	],
+};
+await save("specs/saga.json", sagaSpec);
 console.log("specs written");

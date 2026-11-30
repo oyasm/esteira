@@ -2,11 +2,13 @@
  * The entry of a run, for both drivers: builds the frame and the first level, then walks the root pipe,
  * with run:start, run:end and the last snapshot on failure when anybody observes the run. A run that
  * suspended (a wait without its signal) ends with the snapshot of the suspension, run:end "suspended" and
- * EsteiraError "suspended". Layer: exec.
+ * EsteiraError "suspended". A run that failed first compensates the nodes it remembered (their undo, last
+ * completed first), then ends with run:end and the original error. Layer: exec.
  */
-import { EsteiraError, markFailure } from "../domain/errors";
+import { EsteiraError, failureOf, markFailure } from "../domain/errors";
 import type { CompiledPipe } from "../domain/node";
 import type { WaitInfo } from "../domain/snapshot";
+import { compensate } from "./compensate";
 import type { Driver } from "./driver";
 import { emitRunEnd, emitRunStart } from "./emit";
 import { runAny } from "./engine";
@@ -63,10 +65,27 @@ function observed(
 		},
 		(error) => {
 			if (isSuspension(error)) return suspended(f, t0);
-			attachSnapshot(f, error);
-			emitRunEnd(f, f.root.signal.aborted ? "aborted" : "error", t0, error);
-			throw error;
+			return chain(compensateRun(f, error), () => {
+				attachSnapshot(f, error);
+				emitRunEnd(f, f.root.signal.aborted ? "aborted" : "error", t0, error);
+				throw error;
+			});
 		},
+	);
+}
+
+/**
+ * The compensation of a failed run, once the pending checkpoints are done: the undos of the remembered nodes,
+ * whose failures go to failureOf(error).compensation. Nothing to do when nothing with an undo completed.
+ */
+function compensateRun(f: Frame, error: unknown): Maybe<void> {
+	const done = f.done;
+	if (done === undefined || done.size === 0) return undefined;
+	return chain(f.queue, () =>
+		chain(compensate(f, done.values()), ({ failed }) => {
+			const info = failureOf(error);
+			if (info) markFailure(error, { ...info, compensation: failed });
+		}),
 	);
 }
 

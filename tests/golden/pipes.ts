@@ -228,6 +228,55 @@ export const approvalsInput = {
 	],
 };
 
+/**
+ * 0.5 saga: a seat held, a card charged (stored through a codec), one ticket per passenger (a map whose items
+ * have an undo), then an approval: the snapshot of the suspension is what pipe.cancel compensates. The undos
+ * write to journal; faults.ship makes the step after the approval fail.
+ */
+export function booking(
+	journal: string[] = [],
+	faults: { ship?: boolean } = {},
+) {
+	type Charge = { id: string; at: Date };
+	return pipe<{ trip: string; passengers: string[] }, string>("booking")(
+		{
+			seat: {
+				run: (s) => `seat-${s.input.trip}`,
+				undo: (seat: string) => journal.push(`release ${seat}`),
+			},
+		},
+		{
+			charge: {
+				run: (s): Charge => ({ id: `ch-${s.seat}`, at: new Date(0) }),
+				codec: codec(
+					(c: Charge) => ({ id: c.id, at: c.at.toISOString() }),
+					(x) => ({ id: x.id, at: new Date(x.at) }),
+				),
+				undo: (c: Charge) =>
+					journal.push(`refund ${c.id} ${c.at instanceof Date}`),
+			},
+		},
+		{
+			tickets: {
+				map: (s) => s.input.passengers,
+				run: {
+					run: (s: { input: string }) => `t-${s.input}`,
+					undo: (ticket: string) => journal.push(`void ${ticket}`),
+				},
+			},
+		},
+		{ approval: { wait: { data: (s) => ({ charge: s.charge.id }) } } },
+		{
+			ship: (s) => {
+				if (faults.ship) throw new Error("no truck");
+				return `${s.tickets.join(",")} shipped`;
+			},
+		},
+	);
+}
+
+export const bookingInput = { trip: "lis", passengers: ["ana", "bia"] };
+
 // ---------- JSON specs ----------
 
 export const specRegistry = (() => {
@@ -255,6 +304,7 @@ export const specRegistry = (() => {
 				at: new Date(0),
 			}),
 			double: (n: number) => n * 2,
+			release: () => undefined,
 		},
 		pipes: { enrich, pay },
 		codecs: {

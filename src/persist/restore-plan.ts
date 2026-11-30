@@ -53,7 +53,7 @@ function decodeOutcome(
 }
 
 /** Decodes one stored value; what decode throws is marked phase "snapshot". */
-function decodeValue(
+export function decodeValue(
 	pipe: CompiledPipe,
 	node: CompiledNode,
 	path: string,

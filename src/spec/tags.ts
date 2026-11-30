@@ -14,7 +14,8 @@ export type Tag =
 	| { kind: "predicate"; source: SpecPath | Expr }
 	| { kind: "items"; source: SpecPath | Expr }
 	| { kind: "codec"; name: string }
-	| { kind: "retryWhen"; name: string };
+	| { kind: "retryWhen"; name: string }
+	| { kind: "undo"; name: string };
 
 // biome-ignore lint/complexity/noBannedTypes: tags are keyed by function identity
 export const tags = new WeakMap<Function, Tag>();

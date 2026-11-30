@@ -71,10 +71,25 @@ function stepBase(node: StepNode): NodeSpec {
 
 function stepOf(node: StepNode): NodeSpec {
 	const base = stepBase(node);
-	return "opaque" in base ? base : withPolicy(node, base);
+	return "opaque" in base ? base : withUndo(node, withPolicy(node, base));
+}
+
+/**
+ * Adds the undo of a step or a mounted pipe to its spec as { use }; an undo that is not a registered reference
+ * makes the node opaque.
+ */
+function withUndo(node: StepNode | PipeNode, base: NodeSpec): NodeSpec {
+	if (node.undo === undefined || "opaque" in base) return base;
+	const tag = tags.get(node.undo);
+	if (tag?.kind !== "undo") return opaque(node, "undo");
+	return { ...base, undo: { use: tag.name } } as NodeSpec;
 }
 
 function pipeOf(node: PipeNode): NodeSpec {
+	return withUndo(node, mountOf(node));
+}
+
+function mountOf(node: PipeNode): NodeSpec {
 	if (node.select === undefined) {
 		return {
 			pipe: {

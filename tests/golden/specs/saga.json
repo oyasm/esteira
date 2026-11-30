@@ -1,0 +1,49 @@
+{
+	"name": "saga-json",
+	"mode": "async",
+	"stages": [
+		{
+			"hold": {
+				"use": "double",
+				"from": "$input.n",
+				"undo": {
+					"use": "release"
+				}
+			}
+		},
+		{
+			"profile": {
+				"pipe": "enrich",
+				"from": {
+					"id": "$input.id"
+				},
+				"undo": {
+					"use": "release"
+				}
+			}
+		},
+		{
+			"copies": {
+				"map": "$input.list",
+				"run": {
+					"use": "double",
+					"from": "$input",
+					"undo": {
+						"use": "release"
+					}
+				}
+			}
+		},
+		{
+			"out": {
+				"value": {
+					"hold": "$hold",
+					"copies": "$copies"
+				},
+				"undo": {
+					"use": "release"
+				}
+			}
+		}
+	]
+}

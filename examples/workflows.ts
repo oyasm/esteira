@@ -4,7 +4,7 @@
  *
  *   bun examples/workflows.ts            # prints the trees and writes .tmp/workflows.html
  */
-import { pipe } from "../src/index";
+import { failureOf, pipe } from "../src/index";
 import {
 	type Description,
 	monitor,
@@ -366,6 +366,47 @@ const refunds = pipe<{ order: string; amount: number }, string>("refunds")(
 	},
 );
 
+// ---------- 8. booking: a saga, each step with its undo; a failed shipment refunds, then releases the seat ----------
+
+type Hold = { seat: string };
+type BookingCharge = { id: string; amount: number };
+let carrierUp = false;
+const undoLog: string[] = [];
+
+const booking = pipe<{ trip: string; amount: number }, string>("booking")(
+	{
+		reserve: {
+			run: async (s): Promise<Hold> => {
+				await wait(3);
+				return { seat: `${s.input.trip}-12A` };
+			},
+			undo: (hold: Hold) => {
+				undoLog.push(`released ${hold.seat}`);
+			},
+		},
+	},
+	{
+		charge: {
+			run: async (s): Promise<BookingCharge> => {
+				await wait(3);
+				return { id: `ch-${s.reserve.seat}`, amount: s.input.amount };
+			},
+			// Undos run last completed first: the refund before the release.
+			undo: async (paid: BookingCharge) => {
+				await wait(2);
+				undoLog.push(`refunded ${paid.amount} (${paid.id})`);
+			},
+		},
+	},
+	{
+		ship: async (s) => {
+			await wait(2);
+			if (!carrierUp) throw new Error("no carrier for the ticket");
+			return `ticket ${s.reserve.seat} sent, ${s.charge.amount} charged`;
+		},
+	},
+);
+
 // ---------- running and drawing ----------
 
 interface Shot {
@@ -553,6 +594,35 @@ await shoot(
 	},
 );
 
+const bookingAbout =
+	"A saga: hold a seat, charge the card, send the ticket. Each step that changes the world has an undo; when the shipment fails, the run refunds the charge, then releases the seat (last completed first), and still rejects with the original error.";
+await shoot(
+	"booking",
+	bookingAbout,
+	"the shipment fails: refund, then release",
+	booking.describe(),
+	async (o) => {
+		undoLog.length = 0;
+		try {
+			return await booking.run({ trip: "lis-opo", amount: 120 }, o);
+		} catch (error) {
+			return {
+				error: String(error),
+				undone: [...undoLog],
+				failedUndos: failureOf(error)?.compensation?.length ?? 0,
+			};
+		}
+	},
+);
+carrierUp = true;
+await shoot(
+	"booking",
+	bookingAbout,
+	"the ticket is sent: nothing to undo",
+	booking.describe(),
+	(o) => booking.run({ trip: "lis-opo", amount: 120 }, o),
+);
+
 // ---------- output ----------
 
 for (const shot of shots) {
@@ -616,7 +686,7 @@ const html =
 	"@media(max-width:900px){.pair{grid-template-columns:1fr}}" +
 	"pre{margin:0;overflow:auto}.tree{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;padding:12px;border-radius:8px;background:var(--bg);border:1px solid var(--line)}" +
 	".mermaid{background:#fff;border-radius:8px;padding:8px;text-align:center}summary{cursor:pointer;color:var(--muted)}details[open] summary{margin-bottom:12px}" +
-	"</style></head><body><header><h1>Esteira workflows</h1><p>Each workflow is declared once and drawn from <code>describe()</code>; each run is drawn from the monitor. Colours: green ok, red error, purple restored, dashed skipped, grey pending.</p><nav>" +
+	"</style></head><body><header><h1>Esteira workflows</h1><p>Each workflow is declared once and drawn from <code>describe()</code>; each run is drawn from the monitor. Colours: green ok, red error, purple restored, pink dotted undone, dashed skipped, grey pending.</p><nav>" +
 	workflows.map((name) => `<a href="#${name}">${name}</a>`).join("") +
 	"</nav></header><main>" +
 	sections +

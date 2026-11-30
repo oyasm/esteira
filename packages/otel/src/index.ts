@@ -243,6 +243,31 @@ export function otelTracing(tracer?: Tracer): {
 				);
 				return;
 			}
+			case "node:undo": {
+				// The node span has ended: the undo gets a span of its own under the run, with the outcome.
+				const span = tracerOf().startSpan(
+					`undo ${event.path}`,
+					{
+						attributes: {
+							"esteira.pipe": state.pipe,
+							"esteira.path": event.path,
+							"esteira.undo": true,
+						},
+					},
+					trace.setSpan(context.active(), state.root),
+				);
+				const failed = event.status === "error";
+				span.setAttribute("esteira.outcome", failed ? "error" : "undone");
+				if (failed) {
+					span.setAttribute("esteira.error.name", errorName(event.error));
+					span.setStatus({
+						code: SpanStatusCode.ERROR,
+						message: errorName(event.error),
+					});
+				}
+				span.end();
+				return;
+			}
 			case "run:end": {
 				runs.delete(event.runId);
 				for (const span of state.open.values())

@@ -5,7 +5,8 @@
 
 /**
  * The status of a node in a run: pending, running, or how it ended (restored: taken from a snapshot;
- * suspended: a wait without its signal, or a node holding one).
+ * suspended: a wait without its signal, or a node holding one; undone: completed, then compensated by its
+ * undo when the run failed).
  */
 export type NodeStatus =
 	| "pending"
@@ -16,7 +17,8 @@ export type NodeStatus =
 	| "timeout"
 	| "skipped"
 	| "restored"
-	| "suspended";
+	| "suspended"
+	| "undone";
 
 /** A node that finished in a run, in the order they finished. */
 export interface TrailEntry {

@@ -394,6 +394,48 @@ function typeCases() {
 		settle: true,
 	});
 
+	// ---- undo (saga) ----
+	type Charge = { id: string; amount: number };
+	const chargeCard = (s: { input: number }): Promise<Charge> => Promise.resolve({ id: "c", amount: s.input });
+	const refund = (c: Charge): void => {};
+	const sub = pipe<number, Charge>("undo-sub")({ c: (s) => ({ id: "x", amount: s.input }) });
+	pipe<number>("undo")(
+		{
+			charge: {
+				run: chargeCard,
+				undo: (c: Charge, s, ctx) => {
+					const state: Equal<typeof s.input, number> = true;
+					const index: number | undefined = ctx.index;
+					refund(c);
+				},
+			},
+		},
+		{ declared: { run: chargeCard, undo: refund } },
+		{ mounted: { pipe: sub, from: (s) => s.input, undo: (c: Charge, s) => s.charge.id } },
+		{ maybe: { when: (s) => s.input > 1, run: chargeCard, undo: (c: Charge) => refund(c) } },
+		{ items: { map: () => [1, 2], run: { run: (s: { input: number }) => s.input * 2, undo: (n: number, s: { input: number }) => n + s.input } } },
+		{ pay: { strategy: (s) => (s.input > 0 ? "card" : "pix"), cases: { card: { run: chargeCard, undo: refund }, pix: chargeCard } } },
+	);
+	pipe<number>("e-undo-output")(
+		// @ts-expect-error the undo does not accept the output of run
+		{ charge: { run: chargeCard, undo: (c: string) => c } },
+	);
+	pipe<number>("e-undo-mount")(
+		// @ts-expect-error the undo of a mounted pipe does not accept its output
+		{ mounted: { pipe: sub, from: (s) => s.input, undo: (c: number) => c } },
+	);
+	pipe<number>("e-undo-item")(
+		// @ts-expect-error the undo of an item does not accept the item state
+		{ items: { map: () => [1], run: { run: (s: { input: number }) => s.input, undo: (n: number, s: { input: string }) => n } } },
+	);
+	pipe.sync<number>("e-undo-sync")(
+		// @ts-expect-error an async undo in a sync pipe
+		{ a: { run: (s) => s.input, undo: async (n: number) => n } },
+	);
+	const cancelled: Promise<{ compensated: string[]; failed: { path: string; error: unknown }[] }> = pipe<number>("c")({ a: (s) => s.input }).cancel(
+		value<Snapshot<ReturnType<typeof pipe<number>>>>() as never,
+	);
+
 	// ---- map ----
 	const charge = pipe<Orders, Payment, { user: User }>("charge")({ paid: (s, ctx) => ({ ok: s.input.total > 0 && ctx.parent.user.id !== "" }) });
 	const mapped = pipe<{ ids: string[]; orders: Orders[] }, number>("mapped")(

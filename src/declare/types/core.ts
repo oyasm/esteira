@@ -6,7 +6,7 @@
 import type { Context, NodeStatus } from "../../domain/context";
 import type { Description, Mode, NodeKind } from "../../domain/node";
 import type { RunOptions } from "./options";
-import type { RunOutcome } from "./outcome";
+import type { CancelOutcome, RunOutcome } from "./outcome";
 import type { Snapshot } from "./snapshot";
 import type { PipeSpec } from "./spec";
 import type { StateAt, StepsOf } from "./state";
@@ -26,7 +26,8 @@ export type Observer = (event: PipeEvent) => void;
 
 /**
  * An event of a run, discriminated by `type`: run:start and run:end once per run; node:start, node:retry,
- * node:choice and node:end per node; node:items when a map has its list. Inputs and outputs are present only when the run captures.
+ * node:choice and node:end per node; node:items when a map has its list; node:undo when a failed run (or
+ * pipe.cancel) compensates a node. Inputs and outputs are present only when the run captures.
  */
 export type PipeEvent =
 	| {
@@ -116,6 +117,25 @@ export type PipeEvent =
 			path: string;
 			/** The case key chosen ("otherwise" for the fallback). */
 			choice: string;
+			/** When it happened, from the run clock (ms). */
+			at: number;
+	  }
+	| {
+			/**
+			 * The undo of a completed node ran, because the run failed (before its run:end) or pipe.cancel compensated
+			 * a snapshot: "ok" (the node is now "undone") or "error" (the failure is in failureOf(error).compensation).
+			 */
+			type: "node:undo";
+			/** Id of the run. */
+			runId: string;
+			/** Full path of the compensated node. */
+			path: string;
+			/** How the undo ended. */
+			status: "ok" | "error";
+			/** Ms the undo took. */
+			duration: number;
+			/** What the undo threw (status "error"). */
+			error?: unknown;
 			/** When it happened, from the run clock (ms). */
 			at: number;
 	  }
@@ -257,6 +277,25 @@ export interface Pipe<
 		snapshot: Snapshot<Pipe<Entry, Output, Parent, Stages, M>>,
 		...options: RunArgs<Pipe<Entry, Output, Parent, Stages, M>, Parent>
 	): Result<M, Output>;
+	/**
+	 * Compensates a run from its snapshot (saga), without running any step: calls the undo of each node the
+	 * snapshot holds as completed, last completed first, with its output decoded by its codec. For a run that
+	 * suspended and will not be resumed, or one that failed with `compensate: false` (a failed run otherwise
+	 * compensated itself already: cancelling its snapshot would undo twice). A failed undo does not stop the
+	 * others. Gives the paths undone and the undos that failed; a sync pipe returns it directly, and its undos
+	 * must be synchronous. Observers get node:undo; options.parent is the ctx.parent of top-level undos.
+	 * @throws EsteiraError "snapshot-mismatch" for a snapshot this pipe cannot resume (rejected, in an async pipe).
+	 * @example
+	 * const outcome = await booking.start(input);
+	 * if (outcome.status === "suspended" && expired(outcome.waits)) {
+	 *   const { compensated, failed } = await booking.cancel(outcome.snapshot);
+	 * }
+	 * @see README "Compensation (saga)"
+	 */
+	cancel(
+		snapshot: Snapshot<Pipe<Entry, Output, Parent, Stages, M>>,
+		options?: RunOptions<Pipe<Entry, Output, Parent, Stages, M>>,
+	): Result<M, CancelOutcome>;
 	/** Static tree of the pipe, without running anything. */
 	describe(): Description;
 	/** The JSON spec of the pipe (0.3); nodes that are not registered references are opaque. */

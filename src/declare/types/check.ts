@@ -25,6 +25,15 @@ type CodecCheck<V, O> = (V extends { encode: (v: infer A) => infer W }
 				: { codec: CodecErr<O> }
 			: { codec: CodecErr<O> }
 		: unknown);
+/**
+ * An undo that does not accept the output of its node (the output of T) and its state: what it must accept
+ * instead. The output is computed only when the node has an undo.
+ */
+type UndoCheck<V, T, S> = V extends { undo: infer U }
+	? U extends (output: OutOf<T>, state: S, ctx: Ctx<S>) => unknown
+		? unknown
+		: { undo: (output: OutOf<T>, state: S, ctx: Ctx<S>) => unknown }
+	: unknown;
 type IsUnion<T, U = T> = T extends unknown
 	? [U] extends [T]
 		? false
@@ -46,7 +55,8 @@ type CheckItem<T, I, S> = T extends { readonly [pipeTypes]: { entry: infer E } }
 		? unknown
 		: ItemErr<I>
 	: T extends { run: infer X }
-		? { run: CheckItem<X, I, S> } & CodecCheck<T, OutOf<X>>
+		? { run: CheckItem<X, I, S> } & CodecCheck<T, OutOf<X>> &
+				UndoCheck<T, X, ItemState<S, I>>
 		: T extends ItemRunFn<I, S>
 			? unknown
 			: ItemRunFn<I, S>;
@@ -74,18 +84,17 @@ type CheckNode<V, S> = V extends {
 		: V extends { map: (...a: never[]) => infer L; run: infer T }
 			? { run: CheckItem<T, ItemOf<L>, S> }
 			: V extends { run: infer T }
-				? { run: CheckNode<T, S> } & CodecCheck<V, OutOf<T>>
+				? { run: CheckNode<T, S> } & CodecCheck<V, OutOf<T>> &
+						UndoCheck<V, T, S>
 				: V extends {
 							pipe: { readonly [pipeTypes]: { entry: infer E } };
 							from: (...a: never[]) => infer X;
 						}
-					? [X] extends [E]
-						? unknown
-						: { from: (state: S) => E }
+					? ([X] extends [E] ? unknown : { from: (state: S) => E }) &
+							UndoCheck<V, V["pipe"], S>
 					: V extends { pipe: { readonly [pipeTypes]: { entry: infer E } } }
-						? [S] extends [E]
-							? unknown
-							: { from: (state: S) => E }
+						? ([S] extends [E] ? unknown : { from: (state: S) => E }) &
+								UndoCheck<V, V["pipe"], S>
 						: unknown;
 type Many = {
 	"esteira: a stage needs exactly one key; use { parallel: {...} } for several": never;

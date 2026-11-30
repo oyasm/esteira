@@ -71,6 +71,12 @@ export interface RunOptions<P> {
 	 */
 	retry?: false;
 	/**
+	 * `false` turns compensation off: a failed run rejects without calling the `undo` of the nodes that
+	 * completed (pipe.cancel(snapshot) can compensate it later).
+	 * @see README "Compensation (saga)"
+	 */
+	compensate?: false;
+	/**
 	 * Only for resume: paths to run again although the snapshot holds them, with everything below them (a
 	 * branch of a group with settle that failed, an item of a map). Ignored by run and runFrom.
 	 * @throws TypeError (rejected, in an async pipe) when a path is not a node of the pipe.

@@ -12,6 +12,7 @@ import type { StepOptions } from "../types";
 import { withAround } from "./around";
 import { callUser, decideWhen } from "./call";
 import { updateOutputs } from "./checkpoint";
+import { remember } from "./compensate";
 import type { Driver } from "./driver";
 import { emitEnd, emitStart } from "./emit";
 import { fail, statusOf } from "./failure";
@@ -157,7 +158,10 @@ function startNode(
 	return tryChain(
 		() => d.pace(nodeWork(d, f, node, level, scope, counter, start)),
 		(out) => {
-			if (!counter.skipped) endNode(f, scope, node, counter, "ok", start, out);
+			if (!counter.skipped) {
+				endNode(f, scope, node, counter, "ok", start, out);
+				remember(f, scope, node, level, out);
+			}
 			return out;
 		},
 		(error) => {

@@ -47,7 +47,14 @@ export type SpecShape = (typeof SPEC_SHAPES)[number];
 /** The shape keys plus opaque, which toJSON writes and validation rejects. */
 export const KINDS = [...SPEC_SHAPES, "opaque"] as const;
 export type Kind = (typeof KINDS)[number];
-export const POLICY = ["retry", "timeout", "capture", "codec", "snapshot"];
+export const POLICY = [
+	"retry",
+	"timeout",
+	"capture",
+	"codec",
+	"snapshot",
+	"undo",
+];
 
 /** What validation knows about each spec shape. */
 export interface ShapeDef {
@@ -67,7 +74,7 @@ export const SHAPE_DEFS: { readonly [S in SpecShape]: ShapeDef } = {
 	},
 	when: { accepts: ["when", "run", "then", ...POLICY], takesWhenPolicy: false },
 	value: {
-		accepts: ["value", "capture", "codec", "snapshot"],
+		accepts: ["value", "capture", "codec", "snapshot", "undo"],
 		takesWhenPolicy: true,
 	},
 	map: {

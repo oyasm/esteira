@@ -95,6 +95,15 @@ function onNodeEnd(run: RunState, event: Of<"node:end">): void {
 	if (failed && run.failedAt === undefined) run.failedAt = event.path;
 }
 
+/** A compensated node: "undone" once its undo succeeded; a failed undo leaves it as it ended. */
+function onNodeUndo(run: RunState, event: Of<"node:undo">): void {
+	if (event.status !== "ok") return;
+	const node = nodeAt(run, event.path);
+	node.status = "undone";
+	node.duration = event.duration;
+	node.endedAt = event.at;
+}
+
 function onRunEnd(run: RunState, event: Of<"run:end">): void {
 	if (event.pipe !== run.pipe || run.status !== "running") return;
 	run.status = event.status;
@@ -130,6 +139,9 @@ export function applyEvent(
 			break;
 		case "node:end":
 			onNodeEnd(run, event);
+			break;
+		case "node:undo":
+			onNodeUndo(run, event);
 			break;
 		case "run:end":
 			onRunEnd(run, event);

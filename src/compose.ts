@@ -10,6 +10,7 @@ import { execute } from "./exec/driver-async";
 import { executeSync } from "./exec/driver-sync";
 import { makePrepare } from "./exec/prepare";
 import { createSink } from "./observe/events";
+import { createCancel } from "./persist/cancel";
 import { createResume } from "./persist/resume";
 import { createCheckpoint } from "./persist/snapshot";
 import { createSuspend } from "./persist/suspend";
@@ -25,6 +26,7 @@ export const useCases: PipeUseCases = {
 	executeSync,
 	prepare,
 	resume: createResume(prepare),
+	cancel: createCancel(prepare),
 	toJSON,
 	fromJSON,
 };

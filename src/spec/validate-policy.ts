@@ -1,9 +1,10 @@
 /**
- * Validation of the policy keys of a node (retry, timeout, capture, codec, snapshot) against the registry and the mode.
+ * Validation of the policy keys of a node (retry, timeout, capture, codec, snapshot, undo) against the registry and the mode.
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
 import type { Mode } from "../types";
+import { checkFunctionName } from "./validate-refs";
 import { at, hasOwnKey, isCount, own, type Sink } from "./validate-shared";
 
 function checkRetryWhen(c: Sink, name: unknown, pointer: string, path: string) {
@@ -149,7 +150,30 @@ function checkTimeout(
 		bad(at(tp, "settle"), "timeout.settle accepts only true");
 }
 
-/** The policy keys of a node (retry, timeout, capture, codec, snapshot) against the registry and the mode. */
+/** undo: { use } with the name of a registered function, and nothing else. */
+function checkUndo(c: Sink, undo: unknown, pointer: string, path: string) {
+	const where = at(pointer, "undo");
+	if (!isPlainObject(undo) || !Object.hasOwn(undo, "use")) {
+		c.issue(
+			"invalid_policy",
+			where,
+			'undo must be { "use": name } with the name of a registered function',
+			path,
+		);
+		return;
+	}
+	for (const key of Object.keys(undo))
+		if (key !== "use")
+			c.issue(
+				"invalid_policy",
+				at(where, key),
+				`unknown undo key "${key}" (undo accepts only use)`,
+				path,
+			);
+	checkFunctionName(c, undo.use, at(where, "use"), path, "undo.use");
+}
+
+/** The policy keys of a node (retry, timeout, capture, codec, snapshot, undo) against the registry and the mode. */
 export function checkPolicy(
 	c: Sink,
 	node: Record<string, unknown>,
@@ -169,4 +193,5 @@ export function checkPolicy(
 	if (node.snapshot !== undefined && node.snapshot !== false)
 		bad("snapshot", "snapshot accepts only false");
 	if (node.codec !== undefined) checkCodec(c, node.codec, pointer, path);
+	if (node.undo !== undefined) checkUndo(c, node.undo, pointer, path);
 }

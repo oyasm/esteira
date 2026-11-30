@@ -2,7 +2,9 @@
  * resume (0.2): validates a snapshot against the pipe, decodes its values and runs the rest of the run.
  * Completed nodes are skipped as "restored" (by presence in Internal.restored), the case a strategy had
  * chosen and the target of a when in progress are kept (Internal.choices), and the run keeps the runId of
- * the snapshot. The checks live in validate-snapshot.ts, the plan in restore-plan.ts.
+ * the snapshot. The checks live in validate-snapshot.ts, the plan in restore-plan.ts. The completed nodes of the
+ * snapshot that have an undo are handed to the run (compensations.ts), so a resumed run that fails compensates
+ * them too.
  *
  * Layer: persist
  */
@@ -12,7 +14,9 @@ import type { CompiledPipe } from "../domain/node";
 import { execute } from "../exec/driver-async";
 import { executeSync } from "../exec/driver-sync";
 import type { AnyRunOptions, Internal, Prepare } from "../exec/hooks";
+import { analyze } from "../exec/state";
 import type { SnapshotData } from "../types";
+import { doneOf } from "./compensations";
 import { restorePlan } from "./restore-plan";
 import { signalsOf, waitingOf } from "./signals";
 import { createCheckpoint } from "./snapshot";
@@ -37,11 +41,19 @@ export function createResume(prepare: Prepare): Resume {
 		resumeWith(prepare, pipe, snapshot, options, extra);
 }
 
+/** Validates the snapshot; a mismatch is marked phase "snapshot" before it is thrown. */
+export function validateMarked(
+	pipe: CompiledPipe,
+	snapshot: unknown,
+): SnapshotData {
+	return validateResume(pipe, snapshot, undefined).data;
+}
+
 /**
  * Validates the snapshot and resolves the signals against its waits; a mismatch is marked phase "snapshot"
  * before it is thrown.
  */
-function validateMarked(
+function validateResume(
 	pipe: CompiledPipe,
 	snapshot: unknown,
 	signals: unknown,
@@ -87,6 +99,8 @@ function runRest(
 	if (signals) hooks.signals = signals;
 	const waiting = waitingOf(data);
 	if (waiting) hooks.waiting = waiting;
+	if (options.compensate !== false && analyze(pipe).undos)
+		hooks.compensations = doneOf(pipe, data, options.parent);
 	const checkpoint = createCheckpoint(pipe, runOptions, plan.seed);
 	if (checkpoint) hooks.checkpoint = checkpoint;
 	const suspend = createSuspend(pipe, runOptions, plan.seed);
@@ -117,7 +131,7 @@ function resumeWith(
 	extra?: Internal,
 ): unknown {
 	const go = (): unknown => {
-		const { data, signals } = validateMarked(pipe, snapshot, options.signals);
+		const { data, signals } = validateResume(pipe, snapshot, options.signals);
 		return runRest(prepare, pipe, data, signals, options, extra);
 	};
 	if (pipe.mode === "sync") return go();

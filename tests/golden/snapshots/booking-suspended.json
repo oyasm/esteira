@@ -1,0 +1,67 @@
+{
+	"format": "esteira-snapshot/2",
+	"pipe": "booking",
+	"version": "1:a5268f21314b6c41",
+	"runId": "7c1acfc2-b1a9-4336-8690-67c316c02b33",
+	"input": {
+		"trip": "lis",
+		"passengers": ["ana", "bia"]
+	},
+	"at": "approval",
+	"state": {
+		"seat": "seat-lis",
+		"charge": {
+			"id": "ch-seat-lis",
+			"at": "1970-01-01T00:00:00.000Z"
+		},
+		"tickets": ["t-ana", "t-bia"],
+		"tickets/~0": "t-ana",
+		"tickets/~1": "t-bia"
+	},
+	"trail": [
+		{
+			"path": "seat",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "charge",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "tickets/~0",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "tickets/~1",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "tickets",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "approval",
+			"status": "suspended",
+			"duration": 1,
+			"attempts": 1
+		}
+	],
+	"suspended": {
+		"approval": {
+			"token": "99301276-3cef-4b2d-b5bb-169d62ed94b9",
+			"data": {
+				"charge": "ch-seat-lis"
+			}
+		}
+	}
+}

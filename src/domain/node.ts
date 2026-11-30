@@ -48,6 +48,16 @@ export type NodeFn<Out = unknown> = (
 	ctx: Context<unknown>,
 ) => Out;
 
+/**
+ * @internal The compensation of a node (saga): called with the output of the node, the state of its level and
+ * a ctx when the run fails after the node completed. Kept with its identity and never called by the domain.
+ */
+export type UndoFn = (
+	output: unknown,
+	state: unknown,
+	ctx: Context<unknown>,
+) => unknown;
+
 /** @internal What every node has, whatever its kind. */
 export interface NodeBase<K extends NodeKind> {
 	readonly kind: K;
@@ -61,6 +71,8 @@ export interface NodeBase<K extends NodeKind> {
 
 interface StepBase extends NodeBase<"step"> {
 	readonly options?: StepOptions<unknown, unknown>;
+	/** { run, undo }: compensates the step when the run fails later. */
+	readonly undo?: UndoFn;
 }
 
 /** @internal A step that calls a function. */
@@ -86,6 +98,8 @@ export interface PipeNode extends NodeBase<"pipe"> {
 	readonly select?: NodeFn;
 	/** Children in order. */
 	readonly stages: readonly CompiledNode[];
+	/** { pipe, from, undo }: compensates the mounted pipe when the run fails later. */
+	readonly undo?: UndoFn;
 }
 
 /** @internal */
@@ -198,4 +212,14 @@ export function optionsOf(
 	node: CompiledNode,
 ): StepOptions<unknown, unknown> | undefined {
 	return "options" in node ? node.options : undefined;
+}
+
+/**
+ * @internal The compensation of a node, if any: its own undo, or the undo of the target it runs at the same
+ * path (a when, a step that runs { pipe, from, undo }).
+ */
+export function undoOf(node: CompiledNode): UndoFn | undefined {
+	if (node.kind === "when") return undoOf(node.target);
+	if (node.kind === "step") return node.undo ?? node.target?.undo;
+	return node.kind === "pipe" ? node.undo : undefined;
 }

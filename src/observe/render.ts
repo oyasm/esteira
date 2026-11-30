@@ -19,6 +19,7 @@ const SYMBOLS: Record<NodeStatus, string> = {
 	skipped: "–",
 	restored: "↺",
 	suspended: "⏸",
+	undone: "↶",
 };
 
 const MAX_ERROR = 80;

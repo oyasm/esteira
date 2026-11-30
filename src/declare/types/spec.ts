@@ -39,7 +39,7 @@ export interface SpecTimeout {
 	readonly settle?: true;
 }
 
-/** Policy keys a "use", "pipe" or "value" node may carry. */
+/** Policy keys a "use", "pipe" or "value" node may carry (and a "when", for its run). */
 export interface SpecPolicy {
 	/** Not on "value". */
 	readonly retry?: SpecRetry;
@@ -52,6 +52,11 @@ export interface SpecPolicy {
 	/** Name in registry.codecs. */
 	readonly codec?: string;
 	readonly snapshot?: false;
+	/**
+	 * Compensates the node when the run fails later (saga): { "use": name } calls the registered function with
+	 * the output of the node and the ctx.
+	 */
+	readonly undo?: { readonly use: string };
 }
 
 type Not<K extends string> = { readonly [P in K]?: never };
@@ -108,7 +113,10 @@ export type WhenSpec = Not<Exclude<Kinds, "when">> & {
 				readonly run?: never;
 		  }
 	);
-export type ValueSpec = Pick<SpecPolicy, "capture" | "codec" | "snapshot"> &
+export type ValueSpec = Pick<
+	SpecPolicy,
+	"capture" | "codec" | "snapshot" | "undo"
+> &
 	Not<Exclude<Kinds, "value">> & {
 		/** The node's output is the resolved template. */
 		readonly value: Template;
@@ -159,7 +167,8 @@ export type OpaqueReason =
 	| "retry.delay"
 	| "capture"
 	| "map"
-	| "wait";
+	| "wait"
+	| "undo";
 
 export type NodeSpec =
 	| UseSpec

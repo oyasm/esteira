@@ -22,6 +22,7 @@ import { compileMap } from "./compile-map";
 import {
 	type At,
 	compileOptions,
+	compileUndo,
 	declarationError,
 	finish,
 	isNodeFn,
@@ -53,6 +54,7 @@ function compileNested(
 	def: PipeDef,
 	at: At,
 	select: NodeFn | undefined,
+	undo: { undo?: PipeNode["undo"] } = {},
 ): PipeNode {
 	if (at.mode === "sync" && def.mode === "async") {
 		throw declarationError(
@@ -69,22 +71,24 @@ function compileNested(
 		pipe: def.name,
 		...(select !== undefined ? { select } : {}),
 		stages: compileStages(def, `${at.path}/`),
+		...undo,
 	};
 }
 
-/** A pipe value, or { pipe, from? }. */
+/** A pipe value, or { pipe, from?, undo? }. */
 function compileMount(value: unknown, at: At): PipeNode {
 	const direct = pipeDefOf(value);
 	if (direct) return finish(compileNested(direct, at, undefined), value);
 	const node = literalOf(value, at);
 	const def = pipeDefOf(node.pipe);
 	if (!def) throw declarationError("invalid-node", "pipe must be a pipe", at);
+	const undo = compileUndo(node, at);
 	const from = node.from;
 	if (from === undefined)
-		return finish(compileNested(def, at, undefined), value);
+		return finish(compileNested(def, at, undefined, undo), value);
 	needFunction(from, at, "from");
 	noAsyncInSync(from, at, "from");
-	return finish(compileNested(def, at, from), value);
+	return finish(compileNested(def, at, from, undo), value);
 }
 
 function compileFunction(value: unknown, at: At): StepNode {
@@ -96,9 +100,10 @@ function compileFunction(value: unknown, at: At): StepNode {
 	);
 }
 
-/** { run, ...policy }: a function, or a pipe as target at the same path. */
+/** { run, ...policy, undo? }: a function, or a pipe as target at the same path. */
 function compileRun(value: Record<string, unknown>, at: At): StepNode {
 	const options = compileOptions(value, at);
+	const undo = compileUndo(value, at);
 	const base = {
 		kind: "step",
 		name: at.name,
@@ -106,7 +111,7 @@ function compileRun(value: Record<string, unknown>, at: At): StepNode {
 		mode: at.mode,
 	} as const;
 	const target = value.run;
-	const policy = options ? { options } : {};
+	const policy = options ? { options, ...undo } : undo;
 	if (isNodeFn(target)) {
 		noAsyncInSync(target, at, "function");
 		return finish({ ...base, fn: target, ...policy }, value);

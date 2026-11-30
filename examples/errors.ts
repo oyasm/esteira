@@ -114,6 +114,41 @@ const pricing = pipe.sync<{ price: number }, number>("pricing")(
 	{ total: (s) => s.net + s.tax },
 );
 
+class RefundUnavailable extends Error {
+	override name = "RefundUnavailable";
+}
+
+/** A saga whose last step fails and whose refund fails too: the other undos still run. */
+const subscribe = pipe<{ user: string; plan: string }, string>("subscribe")(
+	{
+		account: {
+			run: async (s) => {
+				await wait(3);
+				return `acc-${s.input.user}`;
+			},
+			undo: async (account: string) => {
+				await wait(2);
+				return `closed ${account}`;
+			},
+		},
+	},
+	{
+		charge: {
+			run: async (s) => ({ id: `ch-${s.input.plan}`, amount: 30 }),
+			undo: async (paid: { id: string }) => {
+				await wait(2);
+				throw new RefundUnavailable(`refund of ${paid.id} is down`);
+			},
+		},
+	},
+	{
+		provision: async () => {
+			await wait(3);
+			throw new Error("no capacity in the region");
+		},
+	},
+);
+
 // ---------- diagnosis ----------
 
 interface Case {
@@ -183,6 +218,16 @@ async function diagnose(
 			) || "-",
 		],
 	];
+	if (failure?.compensation !== undefined) {
+		facts.push([
+			"failureOf(error).compensation",
+			failure.compensation.length === 0
+				? "every undo succeeded"
+				: failure.compensation
+						.map((f) => `${f.path}: ${String(f.error)}`)
+						.join("; "),
+		]);
+	}
 	if (failure?.snapshot !== undefined) {
 		const snapshot = failure.snapshot as { at: string | null; state: object };
 		facts.push([
@@ -281,6 +326,15 @@ await diagnose(
 		`code: ${e instanceof EsteiraError ? e.code : "-"}${e instanceof EsteiraError && e.code === "sync-violation" ? ` (reason ${e.details.reason})` : ""}`,
 );
 
+await diagnose(
+	"10. A step fails, the run compensates, and an undo fails too",
+	"The run undoes what completed, last first, and still rejects with the original error. The refund that failed does not stop closing the account: it is listed in failureOf(error).compensation; the account ends undone, the charge stays ok.",
+	subscribe.describe(),
+	(o) => subscribe.run({ user: "ana", plan: "pro" }, o),
+	(e) =>
+		`error instanceof Error: ${e instanceof Error} (the provision error, not the refund one)`,
+);
+
 // ---------- errors before any run ----------
 
 try {
@@ -291,7 +345,7 @@ try {
 	);
 } catch (error) {
 	cases.push({
-		title: "10. A malformed declaration",
+		title: "11. A malformed declaration",
 		how: "Caught where the pipe is declared, before any run. EsteiraError with code declaration has details.code, the pipe and the path.",
 		facts: [
 			["error", String(error)],
@@ -324,7 +378,7 @@ try {
 	);
 } catch (error) {
 	cases.push({
-		title: "11. An invalid JSON spec",
+		title: "12. An invalid JSON spec",
 		how: "Validated when loaded. EsteiraError with code invalid-spec lists every problem at once, each with a JSON pointer.",
 		facts: [
 			["error", String(error)],

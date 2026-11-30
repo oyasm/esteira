@@ -5,6 +5,7 @@
 import type { CompiledNode, CompiledPipe } from "../domain/node";
 import type { SnapshotData, SuspendedWait } from "../domain/snapshot";
 import type { Observer, PipeEvent, RunOptions, TrailEntry } from "../types";
+import type { Done } from "./compensate";
 
 /** The run options of any pipe, as the executors see them. */
 // biome-ignore lint/suspicious/noExplicitAny: the executors run pipes of any type
@@ -58,6 +59,11 @@ export interface Internal {
 	signals?: ReadonlyMap<string, unknown>;
 	/** resume: the waits the snapshot stopped at, by path; one still without a signal suspends with the same token. */
 	waiting?: ReadonlyMap<string, SuspendedWait>;
+	/**
+	 * resume: the completed nodes of the snapshot that have an undo, in the order they completed, so that a
+	 * resumed run that fails compensates them too.
+	 */
+	compensations?: readonly Done[];
 	/** Called before node:start of every node but the root; awaited in async mode. */
 	gate?: (node: CompiledNode, state: unknown) => void | Promise<void>;
 	/** Snapshot point, awaited before the next node; returns the snapshot it built (kept for failureOf). */

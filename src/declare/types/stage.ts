@@ -42,6 +42,11 @@ export type Mount<S, M extends Mode> = {
 	pipe: PipeAny<S, M>;
 	/** Computes the entry of the nested pipe from the state; without it the whole state is the entry. */
 	from?: (state: S, ctx: Ctx<S>) => unknown;
+	/**
+	 * Compensates the mounted pipe when the run fails after it completed (saga): called with its output, the
+	 * state and a ctx (see Run.undo). Annotate the output or pass a declared function.
+	 */
+	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
 };
 /** What a node runs: a function, a pipe given directly, or a mounted pipe { pipe, from }. */
 export type Target<S, M extends Mode> = Fn<S, M> | PipeSlot<S, M> | Mount<S, M>;
@@ -108,6 +113,14 @@ export type Run<S, M extends Mode> = {
 	 * `(value, { path, side }) => redacted` redacts them.
 	 */
 	capture?: false | Redact;
+	/**
+	 * Compensates the step when the run fails after it completed (saga): called with the step output, the state
+	 * and a ctx, in reverse order of completion, before the run rejects with the original error. Annotate the
+	 * output (`(c: Charge) => refund(c)`) or pass a declared function: it is checked against the output of run.
+	 * Synchronous in a sync pipe. RunOptions.compensate: false turns it off; pipe.cancel(snapshot) calls it too.
+	 * @example { charge: { run: chargeCard, undo: (c: Charge, s) => refund(c.id, s.input.reason) } }
+	 */
+	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
 };
 /**
  * { when, run, ...policy }: a { run, ...policy } that runs only when `when` returns true; skipped, the
@@ -151,6 +164,14 @@ export type When<S, M extends Mode> = {
 	 * `(value, { path, side }) => redacted` redacts them.
 	 */
 	capture?: false | Redact;
+	/**
+	 * Compensates the step when the run fails after it completed (saga): called with the step output, the state
+	 * and a ctx, in reverse order of completion, before the run rejects with the original error. Annotate the
+	 * output (`(c: Charge) => refund(c)`) or pass a declared function: it is checked against the output of run.
+	 * Synchronous in a sync pipe. RunOptions.compensate: false turns it off; pipe.cancel(snapshot) calls it too.
+	 * @example { charge: { run: chargeCard, undo: (c: Charge, s) => refund(c.id, s.input.reason) } }
+	 */
+	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
 };
 /**
  * @deprecated `{ when, then }` is a thenable: `await` and `Promise.resolve` call its `then`. Use
@@ -215,6 +236,12 @@ export type ItemRun<S, M extends Mode> = {
 	snapshot?: false;
 	/** false or a redact function for the events of each item (see Run.capture). */
 	capture?: false | Redact;
+	/**
+	 * Compensates each item that completed when the run fails later (see Run.undo): called with the item output,
+	 * the item state ({ input: item }) and a ctx whose index is the item's. Annotate its parameters, as those of
+	 * the run of an item: `undo: (paid: Receipt, s: { input: Order }) => refund(paid)`.
+	 */
+	undo?: (output: never, state: never, ctx: Ctx<ItemState<S>>) => Ret<M>;
 };
 /**
  * { map, run, concurrency?, settle?, retry?, timeout?, capture? }: runs run once per item of the list map

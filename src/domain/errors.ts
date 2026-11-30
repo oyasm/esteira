@@ -33,6 +33,20 @@ export interface FailureInfo {
 	readonly phase: FailurePhase;
 	/** The last snapshot taken before the failure, when onSnapshot was given (0.2). */
 	readonly snapshot?: unknown;
+	/**
+	 * Present when the run compensated (saga): the undo functions that failed, in the order they ran (empty
+	 * when every undo succeeded). A failed undo does not stop the others, and the run still rejects with the
+	 * original error.
+	 */
+	readonly compensation?: readonly CompensationFailure[];
+}
+
+/** An undo that failed while a run (or pipe.cancel) compensated: the path of its node and what it threw. */
+export interface CompensationFailure {
+	/** Full path of the node whose undo failed. */
+	readonly path: string;
+	/** What the undo threw (or rejected with). */
+	readonly error: unknown;
 }
 
 /** Why a pipe declaration was rejected (EsteiraError "declaration", in details.code). */

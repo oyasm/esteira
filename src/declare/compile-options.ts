@@ -11,6 +11,7 @@ import type {
 	NodeFn,
 	Redact,
 	StepOptions,
+	UndoFn,
 } from "../domain/node";
 import { type NameRole, nameProblem } from "../domain/path";
 import type { Codec } from "../types";
@@ -210,6 +211,20 @@ export function compileOptions(node: Raw, at: At): Policy | undefined {
 	};
 	return Object.keys(options).length > 0 ? options : undefined;
 }
+
+/**
+ * The undo of a { run } or { pipe, from } node (saga): a function, synchronous in a sync pipe. Returned as a key
+ * to spread into the compiled node, apart from the policy: it does not change how the node runs.
+ */
+export function compileUndo(node: Raw, at: At): { undo?: UndoFn } {
+	const undo = node.undo;
+	if (undo === undefined) return {};
+	if (!isUndo(undo)) return invalid("undo must be a function", at);
+	noAsyncInSync(undo, at, "undo");
+	return { undo };
+}
+
+const isUndo = (value: unknown): value is UndoFn => typeof value === "function";
 
 /** Freezes a compiled node, with the registry name its value was marked with (JSON), if any. */
 export function finish<N extends CompiledNode>(node: N, value: unknown): N {

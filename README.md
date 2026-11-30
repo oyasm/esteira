@@ -191,6 +191,10 @@ Snapshots keep one record per finished item (`state["charges/~3"]`), and `state[
 
 `{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [Waiting for a signal (human approval)](#waiting-for-a-signal-human-approval).
 
+### Undo
+
+`{ charge: { run: chargeCard, undo: (c: Charge) => refund(c) } }` compensates a step that completed when the run fails later: see [Compensation (saga)](#compensation-saga).
+
 ### Nested pipes and the parent state
 
 `{ pipe: sub, from: (s) => entry }` mounts a pipe inside another; without `from`, a pipe is accepted directly when its entry accepts the whole state. The third generic of `pipe<Entry, Output, Parent>` declares the state the pipe requires from the pipe that mounts it; inside, `ctx.parent` has that type, and mounting it where the parent state does not match is a type error. Running such a pipe alone needs `run(input, { parent })`, which is handy in tests.
@@ -224,7 +228,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   	if (e instanceof EsteiraError && e.code === "timeout") console.log(e.details.path, e.details.timeout);
   }
   ```
-- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` (0.2) or `abort`.
+- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` (0.2) or `abort`; after a compensation, `compensation` lists the undos that failed (see [Compensation (saga)](#compensation-saga)).
 - **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
 - **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`). The node does not wait for the aborted function, so with a retry the next attempt may overlap a function that ignores its signal. `timeout: { ms, settle: true }` prevents that: the attempt still fails with `"timeout"` at once, but the retry starts only after the aborted function settles (resolves or rejects); an abort of the run stops the wait. Without a retry, `run` rejects at once, as with `timeout: ms`. JSON accepts the same object (`"timeout": { "ms": 2000, "settle": true }`).
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
@@ -263,6 +267,7 @@ Pass observers in `run(input, { observers })`. An observer is a function that re
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `run:start` / `run:end`   | start and end of the run; `run:end` has the final status (`ok`, `error`, `aborted`, `suspended`); `run:start` says whether it is a resumed run and carries `description` (the pipe's `describe()`) |
 | `node:start` / `node:end` | per node; `node:start` at each attempt, one `node:end` with status `ok`, `error`, `aborted`, `timeout`, `skipped`, `restored` or `suspended`, the attempt and the duration                         |
+| `node:undo`               | a failed run (or `pipe.cancel`) ran the undo of a completed node: `status` `ok` (the node is now `undone`) or `error`, and the duration                                                            |
 | `node:retry`              | an attempt failed and another one will start                                                                                                                                                       |
 | `node:choice`             | a strategy chose a case                                                                                                                                                                            |
 | `node:items`              | a map has its list: `count` items will run (or be restored) at `path/~0` ... `path/~(count-1)`                                                                                                     |
@@ -424,6 +429,40 @@ if (outcome.status === "suspended") {
 
 In JSON a wait is `{ "wait": { "data"?: Template, "validate"?: "<name in registry.functions>", "deadline"?: number } }`.
 
+## Compensation (saga)
+
+A step that changes the world (holds a seat, charges a card) can say how to take it back: `undo`. When the run fails after the step completed, the run calls the undo of every completed node, **last completed first**, and then rejects with the original error:
+
+```ts
+type Charge = { id: string; amount: number };
+
+const booking = pipe<Trip, Ticket>("booking")(
+	{ seat: { run: (s) => holdSeat(s.input), undo: (seat: Seat) => releaseSeat(seat) } },
+	{ charge: { run: (s) => chargeCard(s.input.card, s.seat.price), undo: (c: Charge, s) => refund(c.id, s.input.card) } },
+	{ ticket: (s) => issueTicket(s.seat, s.charge) }, // throws: refund, then releaseSeat, then the run rejects
+);
+```
+
+- **Where:** `undo` is a key of `{ run, ...policy }`, of `{ when, run, ...policy }` (called only if the target ran), of `{ pipe, from }`, of a strategy case, and of the `run` of a map (`{ map, run: { run, undo } }`: one undo per item that completed). It gets `(output, state, ctx)`: the output of the node, the state of its level, and a ctx with `path`, `runId`, `index` in a map item, and a `signal` of its own that is never aborted.
+- **Types:** annotate the output (`(c: Charge) => ...`) or pass a declared function; it is checked against the output of `run`, and the state is inferred. In a map item annotate the state too (`(t: Ticket, s: { input: Passenger }) => ...`), as in its `run`. In `pipe.sync` the undo must be synchronous (a promise is a type error, and an `EsteiraError` `"sync-violation"` in `compensation`).
+- **What is undone:** every node with an undo whose last ending was `ok` (or `restored`, after `resume`), in reverse order of completion: inside nested pipes (the inner steps and the mounted pipe each with their own), the branches of a `parallel` and the items of a `map`, one at a time. A node that failed, was skipped, was cancelled by a failing sibling, or failed in a group with `settle` (it never completed) is not undone. A node that a retry ran again is undone once, with its last output.
+- **When:** when the run fails: an error of a step, a timeout, an abort of the run (the undos still run, with their own signal). A suspended run is not a failure and compensates nothing; a run that succeeds neither.
+- **Errors:** the run still rejects with the **original error** (the same object). An undo that fails does not stop the others; the failures go to `failureOf(error).compensation` as `{ path, error }[]` (empty when every undo succeeded; absent when nothing was undone), and `start()` gives them as `outcome.compensation`.
+- **Events:** `node:undo` (`path`, `status` `"ok"` or `"error"`, `duration`) before `run:end`; the trail gets an entry `"undone"`, the monitor marks the node `"undone"`, `renderTree` prints `↶ undone`, `toMermaid` has an `undone` class and `esteira-otel` opens an `undo <path>` span.
+- **`compensate: false`** (`run(input, { compensate: false })`, also for `resume`) turns it off.
+- **`pipe.cancel(snapshot, options?)`** compensates from a snapshot without running any step: a run suspended at a wait nobody will answer, or one that failed with `compensate: false`. It undoes the nodes the snapshot holds as completed, in reverse order of its trail, with their outputs decoded by their codec, and gives `{ compensated: string[], failed: { path, error }[] }` (a promise in an async pipe, the value in `pipe.sync`); `options.observers` get `node:undo`. The state an undo sees is rebuilt from the snapshot (the outputs of its level; `input` only at the top level). A run that failed with compensation on already compensated itself: cancelling its snapshot would undo twice.
+
+```ts
+const outcome = await booking.start(trip);
+if (outcome.status === "suspended" && expired(outcome.waits)) {
+	const { compensated, failed } = await booking.cancel(outcome.snapshot);
+}
+```
+
+- **Resume:** a resumed run that fails compensates the nodes it restored from the snapshot too, in the order they completed before.
+- **JSON:** `"undo": { "use": "refund" }` on a `use`, `pipe`, `value` or `when` node (on a `when` it goes on its `run`, like the rest of its policy), also inside the `run` of a map. The registered function gets `(output, ctx)`, as any registered function gets `(value, ctx)`; it does not get the state. `toJSON()` writes it back; an undo written as a TypeScript function makes the node opaque (reason `"undo"`).
+- **Limits:** a strategy restored by an earlier resume does not say which case it chose, so `cancel` of a later snapshot skips the undo of that case itself (the undos inside the case still run); what completed in an attempt that a retry discarded is not in a snapshot, so `cancel` does not see it.
+
 ## JSON definitions (0.3)
 
 `pipe.fromJSON(spec, registry)` builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are a path into the state (`"$orders.method"`) or a safe expression written as a JSON tree (no `eval`, no dependencies); see below.
@@ -547,7 +586,7 @@ Each entry exports only what a user needs to name; everything else is an option 
 
 | Entry             | Values                                                                                                                                                    | Types                                                                                                                                         |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
+| `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
 | `esteira/observe` | `monitor`, `renderTree`, `toMermaid`                                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
 | `esteira/spec`    | `validateSpec`, `parseExpr`                                                                                                                               | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
 | `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
@@ -567,9 +606,11 @@ Pipes declare at most 12 stages; nest pipes for more.
 
 ## Out of scope / roadmap
 
-Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres), compensation (undo), iteration over a collection, a parallel stage that returns partial results, a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
+Since 0.5: iteration over a collection (`map`), a parallel stage that keeps partial results (`settle`), suspension until a signal (`wait`, `pipe.start`) and compensation (`undo`, `pipe.cancel`).
 
-Later: `esteira-otel`, an OpenTelemetry observer with one span per node, which never exports values.
+Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres) and a durable engine (ports with an in-memory reference are planned for 0.6), a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
+
+Later: ports for durable runs with an in-memory reference (0.6), then a dashboard and a block editor as separate packages (0.7). `esteira-otel` (packages/otel), an OpenTelemetry observer with one span per node that never exports values, is already there.
 
 ## License
 

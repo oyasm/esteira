@@ -6,11 +6,12 @@
  */
 import { compileNode } from "../declare/compile";
 import { kindOf } from "../domain/kinds";
-import type { CompiledNode, CompiledPipe } from "../domain/node";
+import { type CompiledNode, type CompiledPipe, undoOf } from "../domain/node";
 import { lastSegment, normalizePath } from "../domain/path";
 import type { SuspendedWait } from "../domain/snapshot";
 import type { Clock, Context, Mode, TrailEntry } from "../types";
 import { systemClock } from "./clock";
+import type { Done } from "./compensate";
 import type { AnyRunOptions, Internal, Sink } from "./hooks";
 import type { Scope } from "./scope";
 import { newRunId } from "./util";
@@ -73,6 +74,11 @@ export interface Frame {
 	readonly replace: ReadonlyMap<string, Replacing> | undefined;
 	/** Ended nodes, in order: with a sink, gate or checkpoint, or when a function declares ctx. */
 	readonly trail: TrailEntry[] | undefined;
+	/**
+	 * The completed nodes that have an undo, by path, in the order they completed (resume seeds it with the
+	 * ones of the snapshot): only when the pipe has an undo and the run compensates.
+	 */
+	readonly done: Map<string, Done> | undefined;
 	/** Every output that entered a state, by path: only with a checkpoint. */
 	readonly outputs: Map<string, unknown> | undefined;
 	/** Chain that serializes checkpoint calls and the changes to outputs (async only). */
@@ -104,6 +110,9 @@ export function createFrame(
 ): Frame {
 	const replace = compileReplace(pipe, options.replace);
 	const trail = needsTrail(pipe, internal, replace) ? [] : undefined;
+	const done = compensates(pipe, options, replace)
+		? new Map((internal?.compensations ?? []).map((d) => [d.path, d]))
+		: undefined;
 	let runId = options.runId;
 	return {
 		pipe,
@@ -131,6 +140,7 @@ export function createFrame(
 		suspended: undefined,
 		replace,
 		trail,
+		done,
 		outputs: internal?.checkpoint ? new Map() : undefined,
 		queue: undefined,
 		lastSnapshot: undefined,
@@ -139,7 +149,8 @@ export function createFrame(
 			trail === undefined &&
 			!resuming(internal) &&
 			replace === undefined &&
-			options.around === undefined,
+			options.around === undefined &&
+			done === undefined,
 		timed: trail !== undefined,
 		active: trail ? new Map() : undefined,
 		chosen: trail ? new Map() : undefined,
@@ -172,6 +183,23 @@ function usesCtx(
 	return (
 		replace !== undefined &&
 		[...replace.values()].some((found) => declaresCtx(found.node))
+	);
+}
+
+/**
+ * The run remembers the nodes it may compensate: some node of the pipe (or a replacement) has an undo, and
+ * RunOptions.compensate is not false.
+ */
+function compensates(
+	pipe: CompiledPipe,
+	options: AnyRunOptions,
+	replace: ReadonlyMap<string, Replacing> | undefined,
+): boolean {
+	if (options.compensate === false) return false;
+	if (analyze(pipe).undos) return true;
+	return (
+		replace !== undefined &&
+		[...replace.values()].some((found) => hasUndo(found.node))
 	);
 }
 
@@ -264,6 +292,8 @@ export interface Analysis {
 	readonly usesCtx: boolean;
 	/** Some node is a wait: the run may suspend, so its trail is recorded. */
 	readonly waits: boolean;
+	/** Some node has an undo: a failed run compensates. */
+	readonly undos: boolean;
 }
 
 const analyses = new WeakMap<CompiledPipe, Analysis>();
@@ -275,6 +305,7 @@ export function analyze(pipe: CompiledPipe): Analysis {
 		found = Object.freeze({
 			usesCtx: declaresCtx(pipe.root),
 			waits: hasWait(pipe.root),
+			undos: hasUndo(pipe.root),
 		});
 		analyses.set(pipe, found);
 	}
@@ -287,6 +318,13 @@ const takesCtx = (fn: ((...args: never[]) => unknown) | undefined): boolean =>
 /** @internal True when the node is a wait or holds one (map templates included). */
 export function hasWait(node: CompiledNode): boolean {
 	return node.kind === "wait" || kindOf(node).children(node).some(hasWait);
+}
+
+/** @internal True when the node or a node below it has an undo (map templates included). */
+export function hasUndo(node: CompiledNode): boolean {
+	return (
+		undoOf(node) !== undefined || kindOf(node).children(node).some(hasUndo)
+	);
 }
 
 function declaresCtx(node: CompiledNode): boolean {

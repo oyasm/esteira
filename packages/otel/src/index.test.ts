@@ -411,6 +411,44 @@ describe("otelObserver", () => {
 		}
 	});
 
+	test("a compensated run gets an undo span per undo under the run span, with its outcome", async () => {
+		const { exporter, observer } = setup();
+		const p = pipe<number>("saga")(
+			{ a: { run: (s) => s.input, undo: () => undefined } },
+			{
+				b: {
+					run: () => 2,
+					undo: () => {
+						throw new TypeError("secret-message-3");
+					},
+				},
+			},
+			{
+				c: () => {
+					throw new Error("ship");
+				},
+			},
+		);
+		await p.run(1, { observers: [observer] }).catch(() => {});
+		const spans = exporter.getFinishedSpans();
+		expect(tree(spans)).toEqual([
+			"pipe saga",
+			"step a < pipe saga",
+			"step b < pipe saga",
+			"step c < pipe saga",
+			"undo a < pipe saga",
+			"undo b < pipe saga",
+		]);
+		const undone = byName(spans, "undo a");
+		expect(undone.attributes["esteira.outcome"]).toBe("undone");
+		expect(undone.status.code).toBe(SpanStatusCode.UNSET);
+		const failed = byName(spans, "undo b");
+		expect(failed.attributes["esteira.outcome"]).toBe("error");
+		expect(failed.attributes["esteira.error.name"]).toBe("TypeError");
+		expect(failed.status.code).toBe(SpanStatusCode.ERROR);
+		expect(JSON.stringify(failed.attributes)).not.toContain("secret");
+	});
+
 	test("an observer fed a broken sequence never throws", () => {
 		const { observer } = setup();
 		expect(() =>

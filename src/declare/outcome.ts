@@ -1,6 +1,7 @@
 /**
  * The outcome of pipe.start(), from how its run ended: ok with the output, suspended (EsteiraError
- * "suspended": its snapshot and waits), or the error, with the last snapshot when there is one. Layer: declare.
+ * "suspended": its snapshot and waits), or the error, with the last snapshot and the compensation when there are
+ * any. Layer: declare.
  */
 import { EsteiraError, failureOf } from "../domain/errors";
 
@@ -15,8 +16,10 @@ export function outcomeOf(error: unknown): object {
 			snapshot: error.details.snapshot,
 			waits: error.details.waits,
 		};
-	const snapshot = failureOf(error)?.snapshot;
-	return snapshot === undefined
-		? { status: "error", error }
-		: { status: "error", error, snapshot };
+	const info = failureOf(error);
+	const outcome: Record<string, unknown> = { status: "error", error };
+	if (info?.snapshot !== undefined) outcome.snapshot = info.snapshot;
+	if (info?.compensation !== undefined)
+		outcome.compensation = info.compensation;
+	return outcome;
 }
