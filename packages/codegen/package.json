@@ -1,0 +1,20 @@
+{
+	"name": "esteira-codegen",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Generates the TypeScript declaration of an esteira pipe from its JSON spec.",
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "bun test",
+		"typecheck": "bun check"
+	},
+	"peerDependencies": {
+		"esteira": "*"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.4"
+	}
+}

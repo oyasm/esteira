@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (0.7)
+
+- New private package `esteira-codegen` (`packages/codegen`, script `test:codegen`): `toTypeScript(spec, { imports, typeNames?, exportName?, style? })` gives the TypeScript source that declares the pipe of a JSON spec with `pipe<Entry, Output>(name, { version? })(...)` and node literals: a `use` calls the imported function with its `from` and the ctx, templates and expressions are inline code with the semantics of `fromJSON` (local helpers, nothing new in the core), registered pipes, codecs and retry conditions are imports and inline pipes consts. A spec of more than 12 stages is split in parts of at most 12 mounted in order, with the accumulated state passed from part to part. An equivalence test runs the generated module of every golden and example spec, type-checked by `tsc`, next to `fromJSON`. No change in the core.
+
 ## Unreleased (0.6)
 
 - New private package `esteira-http` (`packages/http`, script `test:http`): `fetchHandler(engine, { basePath?, maxBodyBytes?, heartbeatMs? })` serves an engine with Web APIs only (`POST /commands` answers the `Reply` of `engine.handle`, with the status mapped from the error: 404 missing, 409 revision or status, 422 snapshot-mismatch, 400 invalid input, 413 body too large, 500 otherwise; `GET /events?runId=&pipe=` is an SSE stream with a 15 s heartbeat), and `httpTransport(baseUrl, { fetch?, headers?, backoff? })` is a `Transport` over it (SSE read with `fetch`, reconnecting with backoff). No built-in authentication: the host puts it in front.

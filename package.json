@@ -60,6 +60,7 @@
 		"test:vitest": "cd tests/vitest && bun install && bun run test",
 		"test:otel": "bun test --cwd packages/otel",
 		"test:http": "bun test --cwd packages/http",
+		"test:codegen": "bun test --cwd packages/codegen",
 		"test:bundle": "bun test ./tests/bundle",
 		"test:api": "bun test ./tests/api",
 		"test:golden": "bun test ./tests/golden",
