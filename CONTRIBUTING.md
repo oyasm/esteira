@@ -18,7 +18,7 @@ Every commit passes all of this:
 bun test && bun check && bun run lint && bun run test:golden && bun run test:api \
   && bun run test:bundle && bun run test:type-perf && bun run smoke \
   && bun run test:otel && bun run test:http && bun run test:ui-model && bun run test:codegen \
-  && bun run test:dashboard && bun run test:editor && bun run test:vitest \
+  && bun run test:dashboard && bun run test:editor && bun run test:cli && bun run test:vitest \
   && bun run example -- all --plain --fast && bun run example:workflows && bun run example:errors
 ```
 
@@ -38,7 +38,7 @@ domain  <-  declare  <-  exec  <-  persist | spec | observe  <-  durable  <-  pa
 - `src/persist`, `src/spec`, `src/observe`: snapshots and resume, the JSON adapter, presenters (events, monitor, render, Mermaid).
 - `src/durable`: the ports and the engine over them.
 - `src/testing`: helpers and contract suites.
-- `packages/*`: external adapters (otel, http, ui-model, codegen, dashboard, editor); they use only the public entries of `esteira`.
+- `packages/*`: external adapters (otel, http, ui-model, codegen, dashboard, editor, cli); they use only the public entries of `esteira`.
 
 `src/layers.test.ts` reads the imports of every file and fails when one points outward. Every module starts with a header comment saying its responsibility and its layer.
 

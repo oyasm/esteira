@@ -79,6 +79,8 @@
 		"dashboard:dev": "bun packages/dashboard/app/server.ts",
 		"check:packages": "bun scripts/check-packages.ts",
 		"test:editor": "bun test --cwd packages/editor",
+		"test:cli": "bun test --cwd packages/cli",
+		"esteira": "bun packages/cli/src/main.ts",
 		"editor:dev": "bun packages/editor/app/server.ts",
 		"test:bundle": "bun test ./tests/bundle",
 		"test:api": "bun test ./tests/api",

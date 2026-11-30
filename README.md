@@ -27,7 +27,7 @@ cd esteira && bun install && bun run build   # creates dist/
 { "dependencies": { "esteira": "file:../esteira" } }
 ```
 
-(or `bun link`). The companion packages live in `packages/` and are consumed the same way (`esteira-otel`, `esteira-http`, `esteira-ui-model`, `esteira-codegen`, `esteira-dashboard`, `esteira-editor`). Installing from npm will be documented when the package is published.
+(or `bun link`). The companion packages live in `packages/` and are consumed the same way (`esteira-otel`, `esteira-http`, `esteira-ui-model`, `esteira-codegen`, `esteira-dashboard`, `esteira-editor`, `esteira-cli`). Installing from npm will be documented when the package is published.
 
 - Zero runtime dependencies, ESM only.
 - Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
@@ -369,6 +369,7 @@ Project documents: [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md
 | `esteira-codegen` | `toTypeScript(spec, ...)`: the TypeScript declaration of a JSON spec |
 | `esteira-dashboard` | React components to list, watch and operate durable runs |
 | `esteira-editor` | a React block editor whose state is the JSON spec |
+| `esteira-cli` | the `esteira` command: list, draw (tree, Mermaid, mermaid.live link, HTML page), run, resume and inspect pipes and snapshots |
 
 Each has its own README in `packages/`. All are private, like the core.
 

@@ -1,0 +1,23 @@
+{
+	"name": "esteira-cli",
+	"version": "0.0.0",
+	"private": true,
+	"description": "The esteira command: list, draw (tree, Mermaid), run, resume and inspect pipes and snapshots from the terminal.",
+	"type": "module",
+	"bin": {
+		"esteira": "./src/main.ts"
+	},
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"test": "bun test",
+		"typecheck": "bun check"
+	},
+	"peerDependencies": {
+		"esteira": "*"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.4"
+	}
+}

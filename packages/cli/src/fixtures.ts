@@ -1,0 +1,67 @@
+/**
+ * Pipes the CLI tests load as a user module: a checkout that can fail at the card, an approval that waits
+ * and a sync pipe, plus a registry for a JSON spec. Layer: cli (tests)
+ */
+import { pipe } from "esteira";
+import type { Registry } from "esteira/spec";
+
+export class CardDeclined extends Error {
+	override name = "CardDeclined";
+}
+
+type Order = {
+	id: string;
+	amount: number;
+	method: "pix" | "card";
+	declined?: boolean;
+};
+
+export const checkout = pipe<Order, { receipt: string }>("checkout")(
+	{ validate: (s) => s.input },
+	{
+		payment: {
+			strategy: (s) => s.validate.method,
+			cases: {
+				pix: (s) => `pix-${s.validate.id}`,
+				card: {
+					run: (s) => {
+						if (s.validate.declined)
+							throw new CardDeclined("insufficient funds");
+						return `card-${s.validate.id}`;
+					},
+					retry: { times: 1 },
+				},
+			},
+		},
+	},
+	{ receipt: (s) => ({ receipt: s.payment }) },
+);
+
+export const approval = pipe<{ amount: number }, string>("approval")(
+	{ order: (s) => ({ amount: s.input.amount }) },
+	{
+		approval: {
+			wait: {
+				data: (s) => ({ amount: s.order.amount }),
+				validate: (raw: unknown) => {
+					if (typeof (raw as { approved?: unknown })?.approved !== "boolean")
+						throw new TypeError("approved must be a boolean");
+					return raw as { approved: boolean };
+				},
+			},
+		},
+	},
+	{ result: (s) => (s.approval.approved ? "refunded" : "refused") },
+);
+
+export const totals = pipe.sync<number[], number>("totals")(
+	{ sum: (s) => s.input.reduce((a, b) => a + b, 0) },
+	{ total: (s) => s.sum * 2 },
+);
+
+export const registry: Registry = {
+	functions: {
+		double: (n: number) => n * 2,
+		inc: (n: number) => n + 1,
+	},
+};

@@ -1,0 +1,67 @@
+# esteira-cli
+
+The `esteira` command: see, run and debug [Esteira](../../README.md) pipes from the terminal. Private package, consumed by path; peer: `esteira`. No other dependency (`node:util` `parseArgs`).
+
+```sh
+bun run esteira -- <command> ...          # from the root of this repository
+bun packages/cli/src/main.ts <command> ... # the same, directly
+```
+
+`src/main.ts` is the `bin` of the package (`#!/usr/bin/env bun`): Bun imports TypeScript modules as they are. On Node (>= 22.18) it works for modules Node can load by itself.
+
+## Where the pipes come from
+
+Every command takes a **module** or a **JSON spec**:
+
+- a module (`flows.ts`, `flows.js`) is imported, and every export that is a pipe is kept, by export name. **Importing runs its top-level code**: export the pipes from a module without side effects (not from a script that runs them). `--pipe` chooses one by export name or pipe name; it is needed when the module exports several.
+- a spec (`flow.json`) is built with `pipe.fromJSON`. With `--registry registry.ts` (a module that exports `registry`, or a default export) it is the real pipe; without it, functions, codecs and retry conditions are stubs: the spec can be drawn and validated (names not checked) but not run. Registered pipes always need `--registry`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `list <target>` | the pipes, with mode and stage count |
+| `tree <target> [--pipe]` | `renderTree` of one pipe, or of every pipe of a module |
+| `mermaid <target> [--pipe]` | `toMermaid`: the code, or `--out`, `--link`, `--open` |
+| `run <target> [--pipe] --input <json\|@file>` | runs it and prints the tree of the run and the outcome |
+| `resume <target> --snapshot <file>` | resumes a snapshot, with `--rerun <path>` and `--signal <path=json>` |
+| `snapshot <file> [target]` | where a stored run stopped, its waits and state paths; its tree with the pipe |
+| `validate <spec.json> [--registry]` | every issue of a spec |
+
+Drawing (`mermaid`, `run`, `resume`, `snapshot`):
+
+- `--mermaid` prints the Mermaid code; after a run, every node is painted by its status.
+- `--link` prints a mermaid.live link. The diagram is compressed into the URL fragment (`#pako:...`), which the browser does not send to a server, but it is in the link: share it as you would share the diagram.
+- `--open` writes an HTML page to the temporary directory and opens it in the browser. The page loads Mermaid from jsDelivr and shows the text tree under the diagram.
+- `--out file` writes `.html` (the page), `.md` (a `mermaid` fence) or the plain code for any other extension.
+
+Running (`run`, `resume`): `--watch` redraws the tree while it runs (in a terminal), `--events` prints each event as a JSON line (`--capture` adds inputs and outputs: they are printed, so mind sensitive data), `--save file` writes the last snapshot (a failed or suspended run resumes from it), `--parent` gives the parent state of a pipe that declares one, `--run-id` the run id, `--no-output` hides the output and `--stack` prints the stack of the error.
+
+## A debugging session
+
+```sh
+$ esteira run flows.ts --pipe checkout --input '{"id":"o2","method":"card","declined":true}' --save last.json
+checkout  ✗ error 3ms CardDeclined: insufficient funds
+├─ validate  ✓ ok 0ms
+├─ payment [strategy]  ✗ error 2ms → card CardDeclined: insufficient funds
+│  ├─ pix  – skipped
+│  └─ card  retry=1  ✗ error 2ms attempts=2 CardDeclined: insufficient funds
+└─ receipt  · pending
+✗ CardDeclined: insufficient funds
+  at: checkout › payment:card  attempt 2  phase step
+
+$ esteira snapshot last.json flows.ts --open      # the same run, drawn in the browser
+$ esteira resume flows.ts --snapshot last.json    # after fixing the step
+```
+
+A run that stops at a `wait` lists its waits (path, token, data); answer one with `esteira resume flows.ts --snapshot s.json --signal 'approval={"approved":true}'`. A payload the `validate` of the wait refuses prints its error with `phase signal`, and the snapshot stays valid.
+
+Exit codes: 0 ok (a suspended run too), 1 a failed run or an invalid spec, 2 a mistake in the command line.
+
+## As a function
+
+`cli(argv, io)` (from `src/index.ts`) runs the command line with an `Io` of your own (output, cwd, temporary directory, opener) and resolves the exit code; the tests use it.
+
+## Tests
+
+`bun run test:cli`: the commands over `src/fixtures.ts` (a checkout that fails at the card, an approval that waits, a sync pipe and a registry) and two JSON specs, with a fake `Io`.
