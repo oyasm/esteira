@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { makeCheckout } from "./checkout.fixtures";
-import type { Description } from "./compile";
+import { makeCheckout } from "../checkout.fixtures";
+import type { Description } from "../domain/node";
+import { checkoutDescription, checkoutFailedRun } from "../testing/fixtures";
 import type { MonitorNode, RunView } from "./monitor";
 import { renderTree } from "./render";
-import { checkoutDescription, checkoutFailedRun } from "./testing/fixtures";
 
 const staticTree = [
 	"checkout",

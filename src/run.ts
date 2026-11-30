@@ -4,7 +4,15 @@
  * ctx, plain function steps run inline (the fast path): no object per node beyond the entry in the state,
  * and an await only when a step returns a thenable. Installs runtime.execute when imported.
  */
-import type { CompiledNode, CompiledPipe } from "./compile";
+import {
+	type CompiledNode,
+	type CompiledPipe,
+	type NodeFn,
+	optionsOf,
+	type PipeNode,
+	type StrategyNode,
+	type WhenNode,
+} from "./domain/node";
 import { UnmatchedCase } from "./errors";
 import {
 	attachSnapshot,
@@ -113,11 +121,17 @@ async function runSequence(
 	const state = level.state;
 	let last: unknown;
 	for (let i = from; i < stages.length; i++) {
-		const node = stages[i] as CompiledNode;
+		const node = stages[i];
+		if (node === undefined) continue;
 		if (scope.signal.aborted)
 			throw fail(f, scope.signal.reason, node, 1, "abort", scope);
 		let out: unknown;
-		if (f.fast && node.fn !== undefined && node.options === undefined) {
+		if (
+			f.fast &&
+			node.kind === "step" &&
+			node.fn !== undefined &&
+			node.options === undefined
+		) {
 			try {
 				out = node.fn(state, levelContext(f, node, scope.signal, level));
 				if (isThenable(out)) out = await out;
@@ -160,7 +174,9 @@ async function runNode(
 		throw fail(f, scope.signal.reason, node, 1, "abort", scope);
 	const start = f.timed ? f.clock.now() : 0;
 	const isWhen = node.kind === "when";
-	const policy = policyOf(isWhen ? node.target?.options : node.options);
+	const policy = policyOf(
+		node.kind === "when" ? optionsOf(node.target) : optionsOf(node),
+	);
 	const counter: Attempts = { attempts: 1, token: undefined };
 	let out: unknown;
 	try {
@@ -172,7 +188,7 @@ async function runNode(
 					updateOutputs(f, (outputs) => outputs.set(node.path, undefined));
 				return undefined;
 			}
-			const target = node.target as CompiledNode;
+			const target = node.target;
 			out = policy
 				? await runWithPolicy(
 						f,
@@ -257,10 +273,10 @@ async function runTarget(
 	switch (node.kind) {
 		case "step":
 			if (node.fn) return callFn(f, node, node.fn, level, scope, attempt);
-			return runTarget(f, node.target as CompiledNode, level, scope, attempt);
+			return runTarget(f, node.target, level, scope, attempt);
 		case "when":
 			if (!(await decideWhen(f, node, level, scope, attempt))) return undefined;
-			return runTarget(f, node.target as CompiledNode, level, scope, attempt);
+			return runTarget(f, node.target, level, scope, attempt);
 		default:
 			return body(f, node, level, scope, attempt);
 	}
@@ -269,7 +285,7 @@ async function runTarget(
 function callFn(
 	f: Frame,
 	node: CompiledNode,
-	fn: NonNullable<CompiledNode["fn"]>,
+	fn: NodeFn,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -289,7 +305,7 @@ function callFn(
 /** A mounted pipe: a new state { input } each time (so a retry starts clean); ctx.parent is the outer state. */
 async function runNested(
 	f: Frame,
-	node: CompiledNode,
+	node: PipeNode,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -308,7 +324,7 @@ async function runNested(
 	}
 	return runSequence(
 		f,
-		node.stages ?? [],
+		node.stages,
 		{
 			state: { input: entry },
 			parent: level.state,
@@ -320,7 +336,7 @@ async function runNested(
 
 async function runStrategy(
 	f: Frame,
-	node: CompiledNode,
+	node: StrategyNode,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -329,7 +345,7 @@ async function runStrategy(
 	if (key === undefined) {
 		let value: unknown;
 		try {
-			value = (node.selector as NonNullable<CompiledNode["selector"]>)(
+			value = node.selector(
 				level.state,
 				newContext(f, node, attempt, scope.signal, level),
 			);
@@ -356,16 +372,17 @@ async function runStrategy(
 
 async function decideWhen(
 	f: Frame,
-	node: CompiledNode,
+	node: WhenNode,
 	level: Level,
 	scope: Scope,
 	attempt: number,
 ): Promise<boolean> {
 	if (presetWhen(f, scope, node)) return true;
 	try {
-		let ok: unknown = (
-			node.predicate as NonNullable<CompiledNode["predicate"]>
-		)(level.state, newContext(f, node, attempt, scope.signal, level));
+		let ok: unknown = node.predicate(
+			level.state,
+			newContext(f, node, attempt, scope.signal, level),
+		);
 		if (isThenable(ok)) ok = await ok;
 		return Boolean(ok);
 	} catch (error) {

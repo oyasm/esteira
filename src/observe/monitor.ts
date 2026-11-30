@@ -2,10 +2,12 @@
  * The monitor: an observer that keeps, in memory, the state of the last runs it saw, built from events
  * alone. It answers which steps exist, which ran, where a run is, which case a strategy chose, how many
  * attempts a node took, and where it failed. renderTree and toMermaid read the RunView it returns.
+ * Layer: observe.
  */
-import type { Description } from "./compile";
-import { mergedChildren, parentPath } from "./tree";
-import type { Mode, NodeKind, NodeStatus, Observer, PipeEvent } from "./types";
+import type { Description } from "../domain/node";
+import { lastSegment, parentPath } from "../domain/path";
+import type { Mode, NodeKind, NodeStatus, Observer, PipeEvent } from "../types";
+import { mergedChildren } from "./tree";
 
 export type RunStatus = "running" | "ok" | "error" | "aborted";
 
@@ -124,11 +126,6 @@ function build(d: Description, nodes: Map<string, Node>, parent?: Node): Node {
 	for (const child of mergedChildren(d))
 		node.children.push(build(child, nodes, node));
 	return node;
-}
-
-function lastSegment(path: string): string {
-	const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf(":"));
-	return cut < 0 ? path : path.slice(cut + 1);
 }
 
 /** Back to pending, as before the node ever started. */

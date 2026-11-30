@@ -7,9 +7,10 @@
  * A pipe built from JSON has no static types: its entry, state and output are unknown.
  * Installs runtime.fromJSON and runtime.toJSON when imported.
  */
-import type { CompiledNode, CompiledPipe } from "./compile";
-import { isPlainObject, setRef } from "./nodes";
-import { isPipe, pipe } from "./pipe";
+
+import { isPlainObject, setRef } from "./declare/nodes";
+import { isPipe, pipe } from "./declare/pipe";
+import type { CompiledNode, CompiledPipe, StepNode } from "./domain/node";
 import { install } from "./runtime";
 import type {
 	Context,
@@ -1009,7 +1010,7 @@ function nodeOf(node: CompiledNode): NodeSpec {
 		case "when": {
 			const tag = node.predicate ? tags.get(node.predicate) : undefined;
 			if (tag?.kind !== "predicate") return opaque(node, "predicate");
-			return { when: tag.path, then: nodeOf(node.target as CompiledNode) };
+			return { when: tag.path, then: nodeOf(node.target) };
 		}
 		default:
 			return opaque(node, "function");
@@ -1017,7 +1018,7 @@ function nodeOf(node: CompiledNode): NodeSpec {
 }
 
 /** Adds the policy of a step to the spec of its target; a policy JSON cannot express makes the node opaque. */
-function withPolicy(node: CompiledNode, base: NodeSpec): NodeSpec {
+function withPolicy(node: StepNode, base: NodeSpec): NodeSpec {
 	const options = node.options;
 	if (!options) return base;
 	const out: Record<string, unknown> = { ...base };

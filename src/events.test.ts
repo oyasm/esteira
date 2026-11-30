@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { compiledOf } from "./pipe";
+import { compiledOf } from "./declare/pipe";
 import "./events";
 import "./run";
 import "./run-sync";
-import type { CompiledNode } from "./compile";
+import { pipe } from "./declare/pipe";
+import type { CompiledNode } from "./domain/node";
 import { createSink } from "./events";
-import { pipe } from "./pipe";
 import { runtime } from "./runtime";
 import { recordEvents } from "./testing/record";
 import type { PipeEvent } from "./types";

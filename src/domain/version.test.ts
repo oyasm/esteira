@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { codec } from "./nodes";
-import { compiledOf, pipe } from "./pipe";
+import { codec } from "../declare/nodes";
+import { compiledOf, pipe } from "../declare/pipe";
 import { canonical, fnv1a64, structureOf, versionOf } from "./version";
 
 const v = (p: object) => versionOf(compiledOf(p as never));
@@ -162,10 +162,13 @@ describe("version", () => {
 	});
 
 	test("the modules of part 4 import nothing from node:", async () => {
-		for (const name of ["version", "snapshot", "resume", "json"]) {
-			const text = await Bun.file(
-				new URL(`./${name}.ts`, import.meta.url),
-			).text();
+		for (const path of [
+			"./version.ts",
+			"../snapshot.ts",
+			"../resume.ts",
+			"../json.ts",
+		]) {
+			const text = await Bun.file(new URL(path, import.meta.url)).text();
 			expect(text).not.toMatch(/from\s+["']node:/);
 		}
 	});

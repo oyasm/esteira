@@ -5,11 +5,11 @@
  * The executor serializes the calls and marks what they throw (phase "snapshot"). Installs
  * runtime.createCheckpoint when imported.
  */
-import type { CompiledNode, CompiledPipe } from "./compile";
+import { type CompiledPipe, optionsOf } from "./domain/node";
+import { versionOf } from "./domain/version";
 import { SyncViolation } from "./errors";
 import { type AnyRunOptions, type Checkpoint, install } from "./runtime";
 import type { SnapshotData, TrailEntry } from "./types";
-import { versionOf } from "./version";
 
 /** What resume hands to the next run: restored values with their encoded form, so they are not encoded again. */
 export type Seed = ReadonlyMap<
@@ -33,7 +33,7 @@ export function excludedPaths(pipe: CompiledPipe): ReadonlySet<string> {
 	if (!found) {
 		const paths = new Set<string>();
 		for (const [path, node] of pipe.byPath)
-			if (node.options?.snapshot === false) paths.add(path);
+			if (optionsOf(node)?.snapshot === false) paths.add(path);
 		found = paths;
 		excluded.set(pipe, found);
 	}
@@ -62,9 +62,12 @@ export function atOf(
 ): string | null {
 	for (const stage of pipe.root.stages ?? []) {
 		if (stage.kind === "parallel") {
-			const branches = stage.stages ?? [];
-			if (!branches.every((branch) => outputs.has(branch.path)))
-				return (branches[0] as CompiledNode).name;
+			const [first] = stage.stages;
+			if (
+				first !== undefined &&
+				!stage.stages.every((branch) => outputs.has(branch.path))
+			)
+				return first.name;
 		} else if (!outputs.has(stage.path)) return stage.name;
 	}
 	return null;
@@ -89,7 +92,7 @@ export function buildSnapshot(
 		const node = pipe.byPath.get(path);
 		// Keys runFrom was given that are not nodes of the pipe stay out.
 		if (node === undefined || isExcluded(pipe, path)) continue;
-		const encode = node.options?.encode;
+		const encode = optionsOf(node)?.encode;
 		let encoded = raw;
 		if (encode) {
 			const cached = cache.get(path);

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { manualClock } from "./clock";
-import type { CompiledNode } from "./compile";
+import { compiledOf, pipe } from "./declare/pipe";
+import type { CompiledNode, FnStep } from "./domain/node";
 import { StepTimeout } from "./errors";
 import {
 	analyze,
@@ -15,7 +16,6 @@ import {
 	resolveNode,
 	statusOf,
 } from "./frame";
-import { compiledOf, pipe } from "./pipe";
 import type { Sink } from "./runtime";
 import type { PipeEvent } from "./types";
 
@@ -108,7 +108,7 @@ describe("frame", () => {
 		const original = c.byPath.get("inner/b") as CompiledNode;
 		const swapped = resolveNode(f, original);
 		expect(swapped).not.toBe(original);
-		expect(swapped.fn).toBe(fn);
+		expect((swapped as FnStep).fn).toBe(fn);
 		expect(swapped.path).toBe("inner/b");
 		expect(swapped.name).toBe("b");
 		const other = c.byPath.get("a") as CompiledNode;

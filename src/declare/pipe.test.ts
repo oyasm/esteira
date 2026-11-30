@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { enrich, makeCheckout, order, pay } from "./checkout.fixtures";
+import { enrich, makeCheckout, order, pay } from "../checkout.fixtures";
+import type { ParallelNode } from "../domain/node";
+import { type Internal, type Runtime, runtime } from "../runtime";
 import { DeclarationError } from "./compile";
 import { compiledOf, createPipe, isPipe, pipe } from "./pipe";
-import { type Internal, type Runtime, runtime } from "./runtime";
 
 // Builds pipes whose declarations are invalid on purpose: no static types here.
 const loose = pipe as unknown as ((
@@ -138,9 +139,11 @@ describe("declaration", () => {
 			).toBe("invalid-option");
 		}
 		expect(
-			compiledOf(
-				loose("p")({ parallel: { a: () => 1 }, concurrency: 2 }) as never,
-			).root.stages?.[0]?.concurrency,
+			(
+				compiledOf(
+					loose("p")({ parallel: { a: () => 1 }, concurrency: 2 }) as never,
+				).root.stages?.[0] as ParallelNode | undefined
+			)?.concurrency,
 		).toBe(2);
 	});
 

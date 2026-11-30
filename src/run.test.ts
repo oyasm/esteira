@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { enrich, makeCheckout } from "./checkout.fixtures";
 import { manualClock } from "./clock";
-import type { CompiledNode } from "./compile";
+import { compiledOf, pipe } from "./declare/pipe";
+import type { CompiledNode, FnStep } from "./domain/node";
 import { failureOf, StepTimeout, UnmatchedCase } from "./errors";
 import { EMPTY_TRAIL } from "./frame";
-import { compiledOf, pipe } from "./pipe";
 import { execute } from "./run";
 import type { Internal, Sink } from "./runtime";
 import type { Clock, Context, PipeEvent } from "./types";
@@ -781,7 +781,7 @@ describe("internal hooks", () => {
 		await execute(c, 1, { replace: { b: fn } }, { sink });
 		expect(nodes[0]).toBeUndefined();
 		expect(nodes[1]).toBe(c.byPath.get("a") as CompiledNode);
-		expect(nodes[3]?.fn).toBe(fn);
+		expect((nodes[3] as FnStep | undefined)?.fn).toBe(fn);
 		expect(nodes[3]?.path).toBe("b");
 	});
 

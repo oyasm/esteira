@@ -19,7 +19,6 @@ const MISSING_TSDOC: string[] = [
 	"esteira:MonitorOptions",
 	"esteira:NodeKind",
 	"esteira:NodeSpec",
-	"esteira:NodeStatus",
 	"esteira:Observer",
 	"esteira:OpaqueReason",
 	"esteira:ParallelSpec",

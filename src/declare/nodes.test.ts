@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { order, pay } from "./checkout.fixtures";
+import { order, pay } from "../checkout.fixtures";
 import {
 	codec,
 	DEF,

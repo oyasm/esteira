@@ -3,8 +3,25 @@
  * `user`, `(profile+orders)`, `profile`, `profile/raw`, `payment`, `payment:card`, `payment:card/auth`.
  * Inserting a step does not change the path of the others. Compiling validates every node and throws
  * DeclarationError; user functions are kept as they are (same identity) and never called.
+ * Layer: declare.
  */
-import { describeNode } from "./describe";
+import { describeNode } from "../domain/describe";
+import { kindOf } from "../domain/kinds";
+import type {
+	CompiledNode,
+	CompiledPipe,
+	Description,
+	Mode,
+	NodeFn,
+	ParallelNode,
+	PipeNode,
+	StepNode,
+	StepOptions,
+	StrategyNode,
+	WhenNode,
+} from "../domain/node";
+import { type NameRole, nameProblem } from "../domain/path";
+import type { Codec } from "../types";
 import {
 	type PipeDef,
 	pipeDefOf,
@@ -12,54 +29,6 @@ import {
 	type StageDef,
 	shapeOf,
 } from "./nodes";
-import type { Codec, Context, Mode, NodeKind, StepOptions } from "./types";
-
-export interface Description {
-	name: string;
-	kind: NodeKind;
-	path: string;
-	mode: Mode;
-	/** Name of a nested pipe. */
-	pipe?: string;
-	children: Description[];
-	/** Strategy cases in declaration order, "otherwise" last. */
-	cases?: string[];
-	policy?: { retry?: number; timeout?: number; concurrency?: number };
-}
-
-export interface CompiledPipe {
-	name: string;
-	mode: Mode;
-	root: CompiledNode;
-	/** Every node by path, at every level; a step and its target share a path and the outer node is kept. */
-	byPath: ReadonlyMap<string, CompiledNode>;
-	describe(): Description;
-}
-
-export interface CompiledNode {
-	kind: NodeKind;
-	/** The key; for the root, the pipe name; for a parallel group, its path segment "(a+b)". */
-	name: string;
-	path: string;
-	mode: Mode;
-	/** kind "pipe" below the root: name of the nested pipe. */
-	pipe?: string;
-	fn?: (state: unknown, ctx: Context<unknown>) => unknown;
-	/** { run: pipe } and { when, then }: same path as the outer node. */
-	target?: CompiledNode;
-	/** from of a mounted pipe; absent when the whole state is the entry. */
-	select?: (state: unknown, ctx: Context<unknown>) => unknown;
-	selector?: (state: unknown, ctx: Context<unknown>) => string;
-	predicate?: (state: unknown, ctx: Context<unknown>) => boolean;
-	cases?: Readonly<Record<string, CompiledNode>>;
-	otherwise?: CompiledNode;
-	/** Children in order; in a parallel group, the branches. */
-	stages?: readonly CompiledNode[];
-	concurrency?: number;
-	options?: StepOptions<unknown, unknown>;
-	/** Name in the registry, when the node came from JSON (0.3). */
-	ref?: string;
-}
 
 export type DeclarationCode =
 	| "invalid-pipe-name"
@@ -102,38 +71,16 @@ export class DeclarationError extends Error {
 	}
 }
 
-const FORBIDDEN = /[/:+()]/;
-const RESERVED_STEP = new Set(["input", "parallel"]);
-const RESERVED_ANY = new Set(["__proto__", "constructor", "prototype"]);
-
 /** @internal Throws DeclarationError for a malformed or reserved name. Case names may be "input" or "parallel". */
 export function validateName(
 	name: unknown,
 	pipe: string,
-	kind: "step" | "case",
+	kind: NameRole,
 	path: string = String(name),
 ): void {
-	if (typeof name !== "string" || name === "") {
-		throw new DeclarationError(
-			"invalid-name",
-			`a ${kind} name must be a non-empty string`,
-			{ pipe, path },
-		);
-	}
-	if (FORBIDDEN.test(name) || name.startsWith("$") || name.startsWith("~")) {
-		throw new DeclarationError(
-			"invalid-name",
-			`the ${kind} name "${name}" cannot contain / : + ( ) nor start with $ or ~`,
-			{ pipe, path },
-		);
-	}
-	if (RESERVED_ANY.has(name) || (kind === "step" && RESERVED_STEP.has(name))) {
-		throw new DeclarationError(
-			"reserved-name",
-			`"${name}" is a reserved name`,
-			{ pipe, path },
-		);
-	}
+	const problem = nameProblem(name, kind);
+	if (problem)
+		throw new DeclarationError(problem.code, problem.message, { pipe, path });
 }
 
 interface At {
@@ -159,8 +106,17 @@ function noAsyncInSync(fn: unknown, at: At, what: string): void {
 	}
 }
 
-function needFunction(value: unknown, at: At, what: string): void {
-	if (typeof value !== "function") {
+/** A function value, typed as the node function it becomes: typeof is all JavaScript can check. */
+function isNodeFn<Out = unknown>(value: unknown): value is NodeFn<Out> {
+	return typeof value === "function";
+}
+
+function needFunction<Out = unknown>(
+	value: unknown,
+	at: At,
+	what: string,
+): asserts value is NodeFn<Out> {
+	if (!isNodeFn<Out>(value)) {
 		throw new DeclarationError(
 			"invalid-node",
 			`${what} must be a function`,
@@ -266,14 +222,18 @@ function compileOptions(
 	return Object.keys(options).length > 0 ? options : undefined;
 }
 
-function finish(node: CompiledNode, value: unknown): CompiledNode {
+/** Freezes a compiled node, with the registry name its value was marked with (JSON), if any. */
+function finish<N extends CompiledNode>(node: N, value: unknown): N {
 	const ref = refOf(value);
-	if (ref !== undefined) node.ref = ref;
-	return Object.freeze(node);
+	return Object.freeze(ref === undefined ? node : { ...node, ref });
 }
 
 /** A pipe placed at a node: its stages are compiled again under "path/". */
-function compileNested(def: PipeDef, at: At, select: unknown): CompiledNode {
+function compileNested(
+	def: PipeDef,
+	at: At,
+	select: NodeFn | undefined,
+): PipeNode {
 	if (at.mode === "sync" && def.mode === "async") {
 		throw new DeclarationError(
 			"async-in-sync",
@@ -281,16 +241,152 @@ function compileNested(def: PipeDef, at: At, select: unknown): CompiledNode {
 			at,
 		);
 	}
-	const node: CompiledNode = {
+	return {
 		kind: "pipe",
 		name: at.name,
 		path: at.path,
 		mode: def.mode,
 		pipe: def.name,
+		...(select !== undefined ? { select } : {}),
+		stages: compileStages(def, `${at.path}/`),
 	};
-	if (select !== undefined) node.select = select as CompiledNode["select"];
-	node.stages = compileStages(def, `${at.path}/`);
-	return node;
+}
+
+/** A pipe value, or { pipe, from? }. */
+function compileMount(value: unknown, at: At): PipeNode {
+	const direct = pipeDefOf(value);
+	if (direct) return finish(compileNested(direct, at, undefined), value);
+	const node = value as { pipe: unknown; from?: unknown };
+	const def = pipeDefOf(node.pipe);
+	if (!def)
+		throw new DeclarationError("invalid-node", "pipe must be a pipe", at);
+	const from = node.from;
+	if (from === undefined)
+		return finish(compileNested(def, at, undefined), value);
+	needFunction(from, at, "from");
+	noAsyncInSync(from, at, "from");
+	return finish(compileNested(def, at, from), value);
+}
+
+function compileFunction(value: unknown, at: At): StepNode {
+	needFunction(value, at, "a function node");
+	noAsyncInSync(value, at, "function");
+	return finish(
+		{ kind: "step", name: at.name, path: at.path, mode: at.mode, fn: value },
+		value,
+	);
+}
+
+/** { run, ...policy }: a function, or a pipe as target at the same path. */
+function compileRun(value: Record<string, unknown>, at: At): StepNode {
+	const options = compileOptions(value, at);
+	const base = {
+		kind: "step",
+		name: at.name,
+		path: at.path,
+		mode: at.mode,
+	} as const;
+	const target = value.run;
+	const policy = options ? { options } : {};
+	if (isNodeFn(target)) {
+		noAsyncInSync(target, at, "function");
+		return finish({ ...base, fn: target, ...policy }, value);
+	}
+	const inner = shapeOf(target);
+	if (inner !== "pipe" && inner !== "mount") {
+		throw new DeclarationError(
+			"invalid-node",
+			"run must be a function, a pipe or { pipe, from }",
+			at,
+		);
+	}
+	return finish(
+		{ ...base, target: compileMount(target, at), ...policy },
+		value,
+	);
+}
+
+function compileWhen(
+	value: { when: unknown; then: unknown },
+	at: At,
+): WhenNode {
+	const predicate = value.when;
+	needFunction<boolean>(predicate, at, "when");
+	noAsyncInSync(predicate, at, "when predicate");
+	if (value.then === undefined)
+		throw new DeclarationError("invalid-node", "when needs then", at);
+	const target = compileValue(value.then, at);
+	return finish(
+		{
+			kind: "when",
+			name: at.name,
+			path: at.path,
+			mode: at.mode,
+			predicate,
+			target,
+		},
+		value,
+	);
+}
+
+function compileStrategy(
+	value: { strategy: unknown; cases: unknown; otherwise?: unknown },
+	at: At,
+): StrategyNode {
+	const selector = value.strategy;
+	needFunction<string>(selector, at, "strategy");
+	noAsyncInSync(selector, at, "strategy selector");
+	const declared = value.cases;
+	if (
+		!(typeof declared === "object" && declared !== null) ||
+		Object.keys(declared).length === 0
+	) {
+		throw new DeclarationError(
+			"empty-cases",
+			"a strategy needs at least one case",
+			at,
+		);
+	}
+	const names = Object.keys(declared);
+	if (value.otherwise !== undefined && names.includes("otherwise")) {
+		throw new DeclarationError(
+			"otherwise-conflict",
+			'a case named "otherwise" cannot be used with the otherwise option',
+			at,
+		);
+	}
+	const cases: Record<string, CompiledNode> = Object.create(null);
+	for (const name of names) {
+		const path = `${at.path}:${name}`;
+		validateName(name, at.pipe, "case", path);
+		cases[name] = compileValue((declared as Record<string, unknown>)[name], {
+			...at,
+			name,
+			path,
+		});
+	}
+	const otherwise =
+		value.otherwise === undefined
+			? {}
+			: {
+					otherwise: compileValue(value.otherwise, {
+						...at,
+						name: "otherwise",
+						path: `${at.path}:otherwise`,
+					}),
+				};
+	return finish(
+		{
+			kind: "strategy",
+			name: at.name,
+			path: at.path,
+			mode: at.mode,
+			selector,
+			cases: Object.freeze(cases),
+			...otherwise,
+		},
+		value,
+	);
 }
 
 function compileValue(value: unknown, at: At): CompiledNode {
@@ -298,133 +394,20 @@ function compileValue(value: unknown, at: At): CompiledNode {
 	if (typeof shape === "object")
 		throw new DeclarationError(shape.code, shape.message, at);
 	switch (shape) {
-		case "function": {
-			noAsyncInSync(value, at, "function");
-			return finish(
-				{
-					kind: "step",
-					name: at.name,
-					path: at.path,
-					mode: at.mode,
-					fn: value as CompiledNode["fn"],
-				},
-				value,
-			);
-		}
+		case "function":
+			return compileFunction(value, at);
 		case "pipe":
-			return finish(
-				compileNested(pipeDefOf(value) as PipeDef, at, undefined),
-				value,
+		case "mount":
+			return compileMount(value, at);
+		case "run":
+			return compileRun(value as Record<string, unknown>, at);
+		case "when":
+			return compileWhen(value as { when: unknown; then: unknown }, at);
+		case "strategy":
+			return compileStrategy(
+				value as { strategy: unknown; cases: unknown; otherwise?: unknown },
+				at,
 			);
-		case "mount": {
-			const node = value as { pipe: unknown; from?: unknown };
-			const def = pipeDefOf(node.pipe);
-			if (!def)
-				throw new DeclarationError("invalid-node", "pipe must be a pipe", at);
-			if (node.from !== undefined) {
-				needFunction(node.from, at, "from");
-				noAsyncInSync(node.from, at, "from");
-			}
-			return finish(compileNested(def, at, node.from), value);
-		}
-		case "run": {
-			const node = value as Record<string, unknown>;
-			const options = compileOptions(node, at);
-			const target = node.run;
-			const out: CompiledNode = {
-				kind: "step",
-				name: at.name,
-				path: at.path,
-				mode: at.mode,
-			};
-			if (typeof target === "function") {
-				noAsyncInSync(target, at, "function");
-				out.fn = target as CompiledNode["fn"];
-			} else {
-				const inner = shapeOf(target);
-				if (inner !== "pipe" && inner !== "mount") {
-					throw new DeclarationError(
-						"invalid-node",
-						"run must be a function, a pipe or { pipe, from }",
-						at,
-					);
-				}
-				out.target = compileValue(target, at);
-			}
-			if (options) out.options = options;
-			return finish(out, value);
-		}
-		case "when": {
-			const node = value as { when: unknown; then: unknown };
-			needFunction(node.when, at, "when");
-			noAsyncInSync(node.when, at, "when predicate");
-			if (node.then === undefined)
-				throw new DeclarationError("invalid-node", "when needs then", at);
-			const target = compileValue(node.then, at);
-			return finish(
-				{
-					kind: "when",
-					name: at.name,
-					path: at.path,
-					mode: at.mode,
-					predicate: node.when as CompiledNode["predicate"],
-					target,
-				},
-				value,
-			);
-		}
-		case "strategy": {
-			const node = value as {
-				strategy: unknown;
-				cases: unknown;
-				otherwise?: unknown;
-			};
-			needFunction(node.strategy, at, "strategy");
-			noAsyncInSync(node.strategy, at, "strategy selector");
-			if (
-				!(typeof node.cases === "object" && node.cases !== null) ||
-				Object.keys(node.cases).length === 0
-			) {
-				throw new DeclarationError(
-					"empty-cases",
-					"a strategy needs at least one case",
-					at,
-				);
-			}
-			const names = Object.keys(node.cases);
-			if (node.otherwise !== undefined && names.includes("otherwise")) {
-				throw new DeclarationError(
-					"otherwise-conflict",
-					'a case named "otherwise" cannot be used with the otherwise option',
-					at,
-				);
-			}
-			const cases: Record<string, CompiledNode> = Object.create(null);
-			for (const name of names) {
-				const path = `${at.path}:${name}`;
-				validateName(name, at.pipe, "case", path);
-				cases[name] = compileValue(
-					(node.cases as Record<string, unknown>)[name],
-					{ ...at, name, path },
-				);
-			}
-			const out: CompiledNode = {
-				kind: "strategy",
-				name: at.name,
-				path: at.path,
-				mode: at.mode,
-				selector: node.strategy as CompiledNode["selector"],
-				cases: Object.freeze(cases),
-			};
-			if (node.otherwise !== undefined) {
-				out.otherwise = compileValue(node.otherwise, {
-					...at,
-					name: "otherwise",
-					path: `${at.path}:otherwise`,
-				});
-			}
-			return finish(out, value);
-		}
 	}
 }
 
@@ -462,24 +445,23 @@ function compileStages(def: PipeDef, prefix: string): CompiledNode[] {
 				mode: def.mode,
 			});
 		});
-		const node: CompiledNode = {
+		const node: ParallelNode = {
 			kind: "parallel",
 			name: group,
 			path: `${prefix}${group}`,
 			mode: def.mode,
 			stages: Object.freeze(branches),
+			...(stage.concurrency !== undefined
+				? { concurrency: stage.concurrency }
+				: {}),
 		};
-		if (stage.concurrency !== undefined) node.concurrency = stage.concurrency;
 		return Object.freeze(node);
 	});
 }
 
 function index(node: CompiledNode, byPath: Map<string, CompiledNode>): void {
 	if (!byPath.has(node.path)) byPath.set(node.path, node);
-	if (node.target) index(node.target, byPath);
-	for (const child of node.stages ?? []) index(child, byPath);
-	for (const child of Object.values(node.cases ?? {})) index(child, byPath);
-	if (node.otherwise) index(node.otherwise, byPath);
+	for (const child of kindOf(node).children(node)) index(child, byPath);
 }
 
 /** @internal Compiles a pipe definition; nested pipes are compiled again under each mount prefix. */
@@ -497,7 +479,7 @@ export function compilePipe(def: PipeDef): CompiledPipe {
 			{ pipe: def.name },
 		);
 	}
-	const root: CompiledNode = Object.freeze({
+	const root: PipeNode = Object.freeze({
 		kind: "pipe",
 		name: def.name,
 		path: "",

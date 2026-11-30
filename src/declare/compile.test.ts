@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { makeCheckout, order, pay } from "./checkout.fixtures";
-import {
-	type CompiledNode,
-	compileNode,
-	DeclarationError,
-	validateName,
-} from "./compile";
+import { makeCheckout, order, pay } from "../checkout.fixtures";
+import type {
+	CompiledNode,
+	FnStep,
+	ParallelNode,
+	PipeNode,
+	StrategyNode,
+	TargetStep,
+	WhenNode,
+} from "../domain/node";
+import { compileNode, DeclarationError, validateName } from "./compile";
 import { compiledOf, pipe } from "./pipe";
 
 const code = (fn: () => unknown) => {
@@ -91,7 +95,7 @@ describe("tree", () => {
 
 	test("byPath keeps the outer node of { run: pipe } and when; the inner is its target", () => {
 		const c = compiledOf(makeCheckout());
-		const card = c.byPath.get("payment:card") as CompiledNode;
+		const card = c.byPath.get("payment:card") as TargetStep;
 		expect(card.kind).toBe("step");
 		expect(card.options).toEqual({
 			retry: { times: 3, delay: 200 },
@@ -104,7 +108,7 @@ describe("tree", () => {
 			pipe: "pay",
 		});
 		expect(typeof card.target?.select).toBe("function");
-		const review = c.byPath.get("review") as CompiledNode;
+		const review = c.byPath.get("review") as WhenNode;
 		expect(review.kind).toBe("when");
 		expect(typeof review.predicate).toBe("function");
 		expect(review.target).toMatchObject({
@@ -124,7 +128,7 @@ describe("tree", () => {
 				},
 			}),
 		);
-		const z = c.byPath.get("z") as CompiledNode;
+		const z = c.byPath.get("z") as StrategyNode;
 		expect(z.kind).toBe("strategy");
 		expect(Object.keys(z.cases ?? {})).toEqual(["a", "input"]);
 		expect(z.cases?.a).toMatchObject({ name: "a", path: "z:a" });
@@ -144,8 +148,8 @@ describe("tree", () => {
 		);
 		expect(c.byPath.has("a/auth")).toBe(true);
 		expect(c.byPath.has("b/capture")).toBe(true);
-		expect(c.byPath.get("a/auth")?.fn).toBe(
-			c.byPath.get("b/auth")?.fn as CompiledNode["fn"],
+		expect((c.byPath.get("a/auth") as FnStep | undefined)?.fn).toBe(
+			(c.byPath.get("b/auth") as FnStep).fn,
 		);
 	});
 
@@ -156,7 +160,7 @@ describe("tree", () => {
 				{ parallel: { b: () => 1, a: () => 2 } },
 			),
 		);
-		const group = c.root.stages?.[1] as CompiledNode;
+		const group = c.root.stages?.[1] as ParallelNode;
 		expect(group).toMatchObject({
 			kind: "parallel",
 			name: "(b+a)",
@@ -195,7 +199,9 @@ describe("tree", () => {
 		expect(c.byPath.get("a")?.mode).toBe("sync");
 		expect(c.byPath.get("a/x")?.mode).toBe("sync");
 		expect(c.byPath.get("b")?.mode).toBe("async");
-		expect(c.byPath.get("b")?.target?.mode).toBe("sync");
+		expect((c.byPath.get("b") as TargetStep | undefined)?.target?.mode).toBe(
+			"sync",
+		);
 	});
 
 	test("compile keeps the identity of user functions", () => {
@@ -218,11 +224,13 @@ describe("tree", () => {
 				{ e: { run: () => 1, encode, decode, retry: { times: 1, when } } },
 			),
 		);
-		expect(c.byPath.get("a")?.fn).toBe(fn as never);
-		expect(c.byPath.get("b")?.select).toBe(from as never);
-		expect(c.byPath.get("c")?.selector).toBe(sel);
-		expect(c.byPath.get("d")?.predicate).toBe(pred);
-		const e = c.byPath.get("e")?.options;
+		expect((c.byPath.get("a") as FnStep | undefined)?.fn).toBe(fn as never);
+		expect((c.byPath.get("b") as PipeNode | undefined)?.select).toBe(
+			from as never,
+		);
+		expect((c.byPath.get("c") as StrategyNode | undefined)?.selector).toBe(sel);
+		expect((c.byPath.get("d") as WhenNode | undefined)?.predicate).toBe(pred);
+		const e = (c.byPath.get("e") as FnStep | undefined)?.options;
 		expect(e?.encode).toBe(encode as never);
 		expect(e?.decode).toBe(decode as never);
 		expect(e?.retry?.when).toBe(when);
@@ -240,7 +248,7 @@ describe("tree", () => {
 				},
 			}),
 		);
-		expect(c.byPath.get("a")?.options).toEqual({
+		expect((c.byPath.get("a") as FnStep | undefined)?.options).toEqual({
 			encode,
 			decode,
 			snapshot: false,
@@ -270,7 +278,7 @@ describe("tree", () => {
 			{ pipe: pay, from: () => order },
 			{ name: "card", path: "payment:card", mode: "async" },
 		);
-		expect(node.stages?.map((n) => n.path)).toEqual([
+		expect((node as PipeNode).stages?.map((n) => n.path)).toEqual([
 			"payment:card/auth",
 			"payment:card/capture",
 		]);

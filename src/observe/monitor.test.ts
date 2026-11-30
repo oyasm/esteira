@@ -1,22 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import "./events";
-import "./run";
-import "./run-sync";
-import { manualClock } from "./clock";
+import "../events";
+import "../run";
+import "../run-sync";
+import { manualClock } from "../clock";
+import { pipe } from "../declare/pipe";
 import { monitor } from "./monitor";
-import { pipe } from "./pipe";
 import { renderTree } from "./render";
-import "./resume";
-import "./snapshot";
-import { toMermaid } from "./mermaid";
-import { deferred } from "./testing/deferred";
+import "../resume";
+import "../snapshot";
+import { deferred } from "../testing/deferred";
 import {
 	CardDeclined,
 	checkoutDescription,
 	makeCheckout,
 	type Orders,
-} from "./testing/fixtures";
-import type { NodeStatus, PipeEvent } from "./types";
+} from "../testing/fixtures";
+import type { NodeStatus, PipeEvent } from "../types";
+import { toMermaid } from "./mermaid";
 
 type Ev<T extends PipeEvent["type"]> = Omit<
 	Extract<PipeEvent, { type: T }>,

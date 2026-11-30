@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf } from "./errors";
-import { compiledOf, pipe } from "./pipe";
 import { execute } from "./run";
 import type { Sink } from "./runtime";
 import type { Context, PipeEvent } from "./types";

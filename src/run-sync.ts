@@ -4,7 +4,15 @@
  * it (a thenable from user code, a timeout, an async node) throws SyncViolation. Installs
  * runtime.executeSync when imported.
  */
-import type { CompiledNode, CompiledPipe } from "./compile";
+import {
+	type CompiledNode,
+	type CompiledPipe,
+	type NodeFn,
+	optionsOf,
+	type PipeNode,
+	type StrategyNode,
+	type WhenNode,
+} from "./domain/node";
 import { type FailurePhase, SyncViolation, UnmatchedCase } from "./errors";
 import {
 	attachSnapshot,
@@ -105,12 +113,14 @@ function runSequence(
 	const state = level.state;
 	let last: unknown;
 	for (let i = from; i < stages.length; i++) {
-		const node = stages[i] as CompiledNode;
+		const node = stages[i];
+		if (node === undefined) continue;
 		if (scope.signal.aborted)
 			throw fail(f, scope.signal.reason, node, 1, "abort", scope);
 		let out: unknown;
 		if (
 			f.fast &&
+			node.kind === "step" &&
 			node.fn !== undefined &&
 			node.options === undefined &&
 			node.mode === "sync"
@@ -163,7 +173,9 @@ function runNode(
 		);
 	const start = f.timed ? f.clock.now() : 0;
 	const isWhen = node.kind === "when";
-	const policy = policyOf(isWhen ? node.target?.options : node.options);
+	const policy = policyOf(
+		node.kind === "when" ? optionsOf(node.target) : optionsOf(node),
+	);
 	const counter: Attempts = { attempts: 1, token: undefined };
 	let out: unknown;
 	try {
@@ -175,7 +187,7 @@ function runNode(
 					updateOutputs(f, (outputs) => outputs.set(node.path, undefined));
 				return undefined;
 			}
-			const target = node.target as CompiledNode;
+			const target = node.target;
 			out = policy
 				? runWithPolicySync(
 						f,
@@ -263,10 +275,10 @@ function runTarget(
 	switch (node.kind) {
 		case "step":
 			if (node.fn) return callFn(f, node, node.fn, level, scope, attempt);
-			return runTarget(f, node.target as CompiledNode, level, scope, attempt);
+			return runTarget(f, node.target, level, scope, attempt);
 		case "when":
 			if (!decideWhen(f, node, level, scope, attempt)) return undefined;
-			return runTarget(f, node.target as CompiledNode, level, scope, attempt);
+			return runTarget(f, node.target, level, scope, attempt);
 		default:
 			return body(f, node, level, scope, attempt);
 	}
@@ -275,7 +287,7 @@ function runTarget(
 function callFn(
 	f: Frame,
 	node: CompiledNode,
-	fn: NonNullable<CompiledNode["fn"]>,
+	fn: NodeFn,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -291,7 +303,7 @@ function callFn(
 
 function runNested(
 	f: Frame,
-	node: CompiledNode,
+	node: PipeNode,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -310,7 +322,7 @@ function runNested(
 	}
 	return runSequence(
 		f,
-		node.stages ?? [],
+		node.stages,
 		{
 			state: { input: entry },
 			parent: level.state,
@@ -322,7 +334,7 @@ function runNested(
 
 function runStrategy(
 	f: Frame,
-	node: CompiledNode,
+	node: StrategyNode,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -331,7 +343,7 @@ function runStrategy(
 	if (key === undefined) {
 		let value: unknown;
 		try {
-			value = (node.selector as NonNullable<CompiledNode["selector"]>)(
+			value = node.selector(
 				level.state,
 				newContext(f, node, attempt, scope.signal, level),
 			);
@@ -358,7 +370,7 @@ function runStrategy(
 
 function decideWhen(
 	f: Frame,
-	node: CompiledNode,
+	node: WhenNode,
 	level: Level,
 	scope: Scope,
 	attempt: number,
@@ -366,7 +378,7 @@ function decideWhen(
 	if (presetWhen(f, scope, node)) return true;
 	let ok: unknown;
 	try {
-		ok = (node.predicate as NonNullable<CompiledNode["predicate"]>)(
+		ok = node.predicate(
 			level.state,
 			newContext(f, node, attempt, scope.signal, level),
 		);

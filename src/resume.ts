@@ -4,7 +4,8 @@
  * chosen and the target of a when in progress are kept (Internal.choices), and the run keeps the runId of
  * the snapshot. Installs runtime.resume when imported.
  */
-import type { CompiledNode, CompiledPipe } from "./compile";
+import { type CompiledNode, type CompiledPipe, optionsOf } from "./domain/node";
+import { versionOf } from "./domain/version";
 import { failureOf, markFailure } from "./errors";
 import {
 	type AnyRunOptions,
@@ -15,7 +16,6 @@ import {
 } from "./runtime";
 import { createCheckpoint, isExcluded, type Seed } from "./snapshot";
 import type { SnapshotData, TrailEntry } from "./types";
-import { versionOf } from "./version";
 
 export type SnapshotMismatchReason = "shape" | "pipe" | "version" | "path";
 
@@ -176,7 +176,7 @@ export function restorePlan(
 			continue;
 		}
 		const encoded = state[path];
-		const decode = node.options?.decode;
+		const decode = optionsOf(node)?.decode;
 		let value = encoded;
 		if (decode) {
 			try {

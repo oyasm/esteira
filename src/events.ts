@@ -4,9 +4,14 @@
  * dispatches each event to every observer so that an observer that throws (or rejects) never breaks the
  * run nor the other observers. Installs runtime.createSink when imported.
  */
-import type { CompiledNode, CompiledPipe, Description } from "./compile";
+import {
+	type CompiledNode,
+	type CompiledPipe,
+	type Description,
+	optionsOf,
+} from "./domain/node";
+import { ancestorPaths } from "./domain/path";
 import { type AnyRunOptions, install, type Sink } from "./runtime";
-import { ancestorPaths } from "./tree";
 import type { Observer, PipeEvent, Redact } from "./types";
 
 /** The run:start event as observers receive it: with the description of the pipe when the sink knows it. */
@@ -35,7 +40,7 @@ function describeOf(pipe: CompiledPipe): Description {
  */
 function captureOf(node: CompiledNode | undefined): false | Redact | undefined {
 	for (let at = node; at !== undefined; ) {
-		const capture = at.options?.capture;
+		const capture = optionsOf(at)?.capture;
 		if (capture !== undefined) return capture;
 		at =
 			at.kind === "when" || (at.kind === "step" && !at.fn)

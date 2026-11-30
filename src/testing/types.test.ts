@@ -2,8 +2,8 @@
  * Type tests of esteira/testing, monitor and renderTree: checked by `bun check`, never run.
  */
 import { test } from "bun:test";
-import { monitor } from "../monitor";
-import { renderTree } from "../render";
+import { monitor } from "../observe/monitor";
+import { renderTree } from "../observe/render";
 import type { Clock, Observer } from "../types";
 import { makeCheckout, type Orders, type User } from "./fixtures";
 import {

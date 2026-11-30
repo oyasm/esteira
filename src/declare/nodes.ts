@@ -2,9 +2,11 @@
  * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
  * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, then }; { strategy, cases, otherwise? }.
  * A stage is a record with one key, or { parallel: { ...branches }, concurrency? }.
+ * Layer: declare.
  */
+
+import type { Codec, Mode } from "../types";
 import type { DeclarationCode } from "./compile";
-import type { Codec, Mode } from "./types";
 
 /** Runtime key of the definition carried by every pipe object. */
 export const DEF = "~esteira";

@@ -3,9 +3,10 @@
  * reference checkout pipe and of a small order pipe, the run views the monitor would build for them, and
  * makeCheckout(deps), the real checkout pipe with injectable functions.
  */
-import type { Description } from "../compile";
-import type { MonitorNode, RunView } from "../monitor";
-import { pipe } from "../pipe";
+
+import { pipe } from "../declare/pipe";
+import type { Description } from "../domain/node";
+import type { MonitorNode, RunView } from "../observe/monitor";
 import type { NodeKind, NodeStatus } from "../types";
 
 export class CardDeclined extends Error {

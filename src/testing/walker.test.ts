@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { manualClock } from "../clock";
-import { pipe } from "../pipe";
+import { pipe } from "../declare/pipe";
 import "../run";
 import "../run-sync";
 import { deferred } from "./deferred";

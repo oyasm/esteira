@@ -1,10 +1,10 @@
 /**
- * The version of a pipe, stored in every snapshot: a hash of its structure. resume compares it with the
+ * Layer: domain. The version of a pipe, stored in every snapshot: a hash of its structure. resume compares it with the
  * version of the pipe it runs, and throws SnapshotMismatch when they differ. Pure and synchronous (it runs
  * inside sync pipes), with no node: imports: TextEncoder and BigInt exist in Bun, Node >= 22 and browsers.
  */
-import type { CompiledPipe, Description } from "./compile";
-import type { Mode, NodeKind } from "./types";
+import { kindOf } from "./kinds";
+import type { CompiledPipe, Description, Mode, NodeKind } from "./node";
 
 const OFFSET = 0xcbf29ce484222325n;
 const PRIME = 0x100000001b3n;
@@ -68,11 +68,8 @@ export function structureOf(pipe: CompiledPipe): unknown {
 		};
 		if (d.cases) out.cases = [...d.cases];
 		// A step and its target share a path: the marks belong to the outer node.
-		if (outer !== d.path) {
-			const options = pipe.byPath.get(d.path)?.options;
-			if (options?.encode || options?.decode) out.codec = true;
-			if (options?.snapshot === false) out.snapshot = false;
-		}
+		const node = outer !== d.path ? pipe.byPath.get(d.path) : undefined;
+		if (node) Object.assign(out, kindOf(node).structure(node));
 		return out;
 	};
 	return walk(pipe.describe(), undefined);

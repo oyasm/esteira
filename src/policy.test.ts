@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { manualClock } from "./clock";
+import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf, StepTimeout } from "./errors";
-import { compiledOf, pipe } from "./pipe";
 import { policyOf } from "./policy";
 import { execute } from "./run";
 import type { Sink } from "./runtime";

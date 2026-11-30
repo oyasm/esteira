@@ -1,9 +1,8 @@
 export { systemClock } from "./clock";
-export {
-	type DeclarationCode,
-	DeclarationError,
-	type Description,
-} from "./compile";
+export { type DeclarationCode, DeclarationError } from "./declare/compile";
+export { codec } from "./declare/nodes";
+export { pipe } from "./declare/pipe";
+export type { Description } from "./domain/node";
 export {
 	type FailureInfo,
 	type FailurePhase,
@@ -13,7 +12,7 @@ export {
 	UnmatchedCase,
 } from "./errors";
 export { InvalidSpec } from "./json";
-export { toMermaid } from "./mermaid";
+export { toMermaid } from "./observe/mermaid";
 export {
 	type Monitor,
 	type MonitorNode,
@@ -22,10 +21,8 @@ export {
 	type RunStatus,
 	type RunSummary,
 	type RunView,
-} from "./monitor";
-export { codec } from "./nodes";
-export { pipe } from "./pipe";
-export { renderTree } from "./render";
+} from "./observe/monitor";
+export { renderTree } from "./observe/render";
 export { SnapshotMismatch, type SnapshotMismatchReason } from "./resume";
 export type {
 	AnyPipe,

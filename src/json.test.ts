@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { manualClock } from "./clock";
+import { codec } from "./declare/nodes";
+import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf, StepTimeout } from "./errors";
 import {
 	compileTemplate,
@@ -9,12 +11,12 @@ import {
 	toJSON,
 	validateSpec,
 } from "./json";
-import { codec } from "./nodes";
-import { compiledOf, pipe } from "./pipe";
 import "./resume";
 import "./run";
 import "./run-sync";
 import "./snapshot";
+import type { FnStep } from "./domain/node";
+import { versionOf } from "./domain/version";
 import type {
 	Codec,
 	Context,
@@ -24,7 +26,6 @@ import type {
 	SpecIssue,
 	Template,
 } from "./types";
-import { versionOf } from "./version";
 
 const ctx = (parent: unknown) => ({ parent }) as Context<unknown>;
 
@@ -890,9 +891,8 @@ describe("round trip and opaque nodes", () => {
 	test("retry.delay as a function, capture as a function and an unregistered codec make the node opaque", () => {
 		const reg = { functions: { f: () => new Date(0) } };
 		const json = fromJSON({ name: "j", stages: [{ x: { use: "f" } }] }, reg);
-		const step = compiledOf(json).byPath.get("x")?.fn as unknown as (s: {
-			input: number;
-		}) => Date;
+		const step = (compiledOf(json).byPath.get("x") as FnStep | undefined)
+			?.fn as unknown as (s: { input: number }) => Date;
 		const p = pipe<number>("p")(
 			{ a: { run: step, retry: { times: 1, delay: () => 1 } } },
 			{ b: { run: step, capture: () => "x" } },

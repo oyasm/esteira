@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { manualClock } from "./clock";
+import { codec } from "./declare/nodes";
+import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf } from "./errors";
-import { codec } from "./nodes";
-import { compiledOf, pipe } from "./pipe";
 import {
 	resume,
 	SnapshotMismatch,

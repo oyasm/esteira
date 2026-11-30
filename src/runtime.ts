@@ -2,7 +2,7 @@
  * Late binding: pipe.ts cannot import the modules of the other parts, which install their implementations
  * here when imported (src/index.ts imports them all). A method whose implementation is missing throws.
  */
-import type { CompiledNode, CompiledPipe } from "./compile";
+import type { CompiledNode, CompiledPipe } from "./domain/node";
 import type {
 	Observer,
 	PipeEvent,

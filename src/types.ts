@@ -10,49 +10,20 @@
  *   constraint.
  * These types are sensitive: change them in small steps and run the type tests and tests/type-perf each time.
  */
-import type { Description } from "./compile";
+import type { Context, NodeStatus, TrailEntry } from "./domain/context";
+import type { Description, Mode, NodeKind, Redact } from "./domain/node";
 
-export type { Description } from "./compile";
+export type { Context, NodeStatus, TrailEntry } from "./domain/context";
+export type {
+	Description,
+	Mode,
+	NodeKind,
+	Redact,
+	RetryOptions,
+	StepOptions,
+} from "./domain/node";
 
 // ---------- basics ----------
-
-export type Mode = "async" | "sync";
-export type NodeKind = "pipe" | "step" | "parallel" | "strategy" | "when";
-export type NodeStatus =
-	| "pending"
-	| "running"
-	| "ok"
-	| "error"
-	| "aborted"
-	| "timeout"
-	| "skipped"
-	| "restored";
-
-export interface TrailEntry {
-	path: string;
-	status: NodeStatus;
-	duration: number;
-	attempts: number;
-	choice?: string;
-}
-
-export interface Context<Parent> {
-	signal: AbortSignal;
-	attempt: number;
-	path: string;
-	runId: string;
-	/** Name of the innermost pipe running the node. */
-	pipe: string;
-	/** State of the pipe that mounts this one (the third generic of pipe()). */
-	parent: Parent;
-	/** Nodes already finished in this run, in order. */
-	trail: readonly TrailEntry[];
-}
-
-export type Redact = (
-	value: unknown,
-	info: { path: string; side: "input" | "output" },
-) => unknown;
 
 export interface Clock {
 	now(): number;
@@ -117,23 +88,6 @@ export type PipeEvent =
 			output?: unknown;
 			error?: unknown;
 	  };
-
-export interface RetryOptions {
-	/** Extra attempts: the total is times + 1. */
-	times: number;
-	delay?: number | ((attempt: number) => number);
-	when?: (error: unknown) => boolean;
-}
-
-/** Policy of a step, as the compiled tree carries it (a codec is unfolded into encode and decode). */
-export interface StepOptions<Out = unknown, Encoded = unknown> {
-	retry?: RetryOptions;
-	timeout?: number;
-	capture?: false | Redact;
-	encode?: (value: Out) => Encoded;
-	decode?: (data: Encoded) => Out;
-	snapshot?: false;
-}
 
 /** Converts a step output to plain data for snapshots, and back. Build one with codec(encode, decode). */
 export interface Codec<Out = unknown, Encoded = unknown> {

@@ -28,27 +28,18 @@ const RANK: Record<Layer, number> = {
 /** Target layer of each file that still lives at the root of src/ (key: path without extension). */
 const ROOT_LAYER: Record<string, Layer> = {
 	clock: "exec",
-	compile: "declare",
-	describe: "domain",
 	errors: "domain",
 	events: "observe",
 	frame: "exec",
 	json: "spec",
-	mermaid: "observe",
-	monitor: "observe",
-	nodes: "declare",
 	parallel: "exec",
-	pipe: "declare",
 	policy: "exec",
-	render: "observe",
 	resume: "persist",
 	run: "exec",
 	"run-sync": "exec",
 	runtime: "exec",
 	snapshot: "persist",
-	tree: "domain",
 	types: "declare",
-	version: "domain",
 };
 
 /**
@@ -56,16 +47,8 @@ const ROOT_LAYER: Record<string, Layer> = {
  * debt: the list may only shrink, and the test fails when an entry no longer occurs.
  */
 const ALLOWED_VIOLATIONS: Record<string, string> = {
-	// Description and CompiledNode types still live in compile.ts (declare); they move to domain/.
-	"describe.ts -> compile.ts":
-		"Description/CompiledNode types move to domain/node.ts",
-	"tree.ts -> compile.ts": "Description type moves to domain/description.ts",
-	"version.ts -> compile.ts": "CompiledPipe/Description types move to domain/",
-	// NodeKind, Mode and NodeStatus are declared in the public types module (declare).
-	"tree.ts -> types.ts": "NodeKind/NodeStatus move to domain/",
-	"version.ts -> types.ts": "Mode/NodeKind move to domain/",
 	// pipe.ts late-binds the run installers through runtime.ts (exec); ends with "no late binding".
-	"pipe.ts -> runtime.ts":
+	"declare/pipe.ts -> runtime.ts":
 		"late binding is replaced by direct use-case imports",
 };
 

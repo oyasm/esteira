@@ -3,7 +3,7 @@
  * (the total is times + 1); no retry after an abort or an error from the checkpoint. Timeout: the attempt
  * gets a child signal that aborts with StepTimeout, and the node rejects without waiting for it.
  */
-import type { CompiledNode } from "./compile";
+import type { CompiledNode } from "./domain/node";
 import { StepTimeout, SyncViolation } from "./errors";
 import {
 	childScope,

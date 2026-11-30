@@ -5,7 +5,9 @@
  * and functions that declare ctx, a run takes the fast path and creates no object per node.
  */
 import { systemClock } from "./clock";
-import { type CompiledNode, type CompiledPipe, compileNode } from "./compile";
+import { compileNode } from "./declare/compile";
+import { kindOf } from "./domain/kinds";
+import type { CompiledNode, CompiledPipe, StrategyNode } from "./domain/node";
 import {
 	type FailurePhase,
 	failureOf,
@@ -194,18 +196,10 @@ const takesCtx = (fn: ((...args: never[]) => unknown) | undefined): boolean =>
 	fn !== undefined && fn.length >= 2;
 
 function declaresCtx(node: CompiledNode): boolean {
-	if (
-		takesCtx(node.fn) ||
-		takesCtx(node.select) ||
-		takesCtx(node.selector) ||
-		takesCtx(node.predicate)
-	)
-		return true;
-	if (node.target && declaresCtx(node.target)) return true;
-	for (const child of node.stages ?? []) if (declaresCtx(child)) return true;
-	for (const child of Object.values(node.cases ?? {}))
-		if (declaresCtx(child)) return true;
-	return node.otherwise !== undefined && declaresCtx(node.otherwise);
+	const kind = kindOf(node);
+	return (
+		kind.functions(node).some(takesCtx) || kind.children(node).some(declaresCtx)
+	);
 }
 
 /** The node to run at the path of original: its replacement, if any. */
@@ -609,16 +603,12 @@ export function newRunId(): string {
 
 /** Index of the top-level stage where runFrom starts (a parallel branch starts its whole group). */
 export function startIndex(pipe: CompiledPipe, path: string): number {
-	const stages = pipe.root.stages ?? [];
-	for (let i = 0; i < stages.length; i++) {
-		const stage = stages[i] as CompiledNode;
-		if (
-			stage.kind === "parallel"
-				? stage.stages?.some((branch) => branch.path === path)
-				: stage.path === path
-		)
-			return i;
-	}
+	const index = pipe.root.stages.findIndex((stage) =>
+		stage.kind === "parallel"
+			? stage.stages.some((branch) => branch.path === path)
+			: stage.path === path,
+	);
+	if (index >= 0) return index;
 	throw new RangeError(
 		`esteira: "${path}" is not a top-level step of pipe "${pipe.name}"`,
 	);
@@ -643,10 +633,10 @@ export function initialState(
 
 /** The case a strategy runs for key: an own case, else otherwise, else undefined. */
 export function chooseCase(
-	node: CompiledNode,
+	node: StrategyNode,
 	key: string,
 ): CompiledNode | undefined {
-	const cases = node.cases ?? {};
+	const cases = node.cases;
 	return Object.hasOwn(cases, key) ? cases[key] : node.otherwise;
 }
 
@@ -654,11 +644,11 @@ export function chooseCase(
 export function skipUnchosen(
 	f: Frame,
 	scope: Scope,
-	node: CompiledNode,
+	node: StrategyNode,
 	chosen: CompiledNode,
 ): void {
 	if (!f.active) return;
-	for (const other of Object.values(node.cases ?? {}))
+	for (const other of Object.values(node.cases))
 		if (other !== chosen) emitSkipped(f, scope, other);
 	if (node.otherwise && node.otherwise !== chosen)
 		emitSkipped(f, scope, node.otherwise);

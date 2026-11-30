@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { pay } from "./checkout.fixtures";
-import { compiledOf } from "./pipe";
+import { compiledOf } from "./declare/pipe";
 import {
 	install,
 	need,

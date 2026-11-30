@@ -5,7 +5,7 @@
  * drops late results and rejects at once with the original error. Sync: branches run in order.
  * The function that runs a branch comes as a parameter, so this module does not import the executors.
  */
-import type { CompiledNode } from "./compile";
+import type { CompiledNode, ParallelNode } from "./domain/node";
 import {
 	childScope,
 	closeScope,
@@ -35,8 +35,9 @@ function collect(
 	results: unknown[],
 ): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
-	for (let i = 0; i < branches.length; i++)
-		out[(branches[i] as CompiledNode).name] = results[i];
+	branches.forEach((branch, i) => {
+		out[branch.name] = results[i];
+	});
 	return out;
 }
 
@@ -46,12 +47,12 @@ const DONE = 2;
 
 export function runParallel(
 	f: Frame,
-	group: CompiledNode,
+	group: ParallelNode,
 	level: Level,
 	scope: Scope,
 	runBranch: BranchRunner,
 ): Promise<Record<string, unknown>> {
-	const branches = group.stages ?? [];
+	const branches = group.stages;
 	const n = branches.length;
 	if (scope.signal.aborted)
 		return Promise.reject(
@@ -61,13 +62,12 @@ export function runParallel(
 	const status: number[] = new Array(n).fill(QUEUED);
 	const scopes: (Scope | undefined)[] = new Array(n);
 	const queue: number[] = [];
-	for (let i = 0; i < n; i++) {
-		const branch = branches[i] as CompiledNode;
+	branches.forEach((branch, i) => {
 		if (isRestored(f, scope, branch)) {
 			results[i] = restoreNode(f, scope, branch);
 			status[i] = DONE;
 		} else queue.push(i);
-	}
+	});
 	if (queue.length === 0) return Promise.resolve(collect(branches, results));
 	const limit =
 		group.mode === "sync"
@@ -87,20 +87,20 @@ export function runParallel(
 		const failNow = (error: unknown, culprit: number) => {
 			failed = true;
 			finish();
-			for (let j = 0; j < n; j++) {
-				if (j === culprit) continue;
+			branches.forEach((branch, j) => {
+				if (j === culprit) return;
 				if (status[j] === RUNNING) closeScope(f, scopes[j] as Scope);
-				else if (status[j] === QUEUED)
-					emitSkipped(f, scope, branches[j] as CompiledNode);
+				else if (status[j] === QUEUED) emitSkipped(f, scope, branch);
 				status[j] = DONE;
-			}
+			});
 			ac.abort(error);
 			reject(error);
 		};
 		const launch = () => {
 			while (!failed && running < limit && next < queue.length) {
 				const i = queue[next++] as number;
-				const branch = branches[i] as CompiledNode;
+				const branch = branches[i];
+				if (branch === undefined) continue;
 				if (ac.signal.aborted) {
 					failNow(fail(f, ac.signal.reason, branch, 1, "abort", scope), -1);
 					return;
@@ -141,15 +141,14 @@ export function runParallel(
 /** Sync parallel: branches run in declaration order; the first failure skips the remaining ones. */
 export function runParallelSync(
 	f: Frame,
-	group: CompiledNode,
+	group: ParallelNode,
 	level: Level,
 	scope: Scope,
 	runBranch: BranchRunnerSync,
 ): Record<string, unknown> {
-	const branches = group.stages ?? [];
+	const branches = group.stages;
 	const results: unknown[] = new Array(branches.length);
-	for (let i = 0; i < branches.length; i++) {
-		const branch = branches[i] as CompiledNode;
+	for (const [i, branch] of branches.entries()) {
 		if (isRestored(f, scope, branch)) {
 			results[i] = restoreNode(f, scope, branch);
 			continue;
@@ -159,8 +158,7 @@ export function runParallelSync(
 				throw fail(f, scope.signal.reason, branch, 1, "abort", scope);
 			results[i] = runBranch(branch, level, scope);
 		} catch (error) {
-			for (let j = i + 1; j < branches.length; j++) {
-				const rest = branches[j] as CompiledNode;
+			for (const rest of branches.slice(i + 1)) {
 				if (!isRestored(f, scope, rest)) emitSkipped(f, scope, rest);
 			}
 			throw error;

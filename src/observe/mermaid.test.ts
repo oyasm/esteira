@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { makeCheckout } from "./checkout.fixtures";
-import type { Description } from "./compile";
-import { toMermaid } from "./mermaid";
-import type { MonitorNode, RunView } from "./monitor";
+import { makeCheckout } from "../checkout.fixtures";
+import type { Description } from "../domain/node";
 import {
 	checkoutDescription,
 	orderDescription,
 	orderOkRun,
-} from "./testing/fixtures";
+} from "../testing/fixtures";
+import { toMermaid } from "./mermaid";
+import type { MonitorNode, RunView } from "./monitor";
 
 const staticChart = `flowchart TD
   n0(["checkout"])

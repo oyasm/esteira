@@ -1,8 +1,12 @@
-/** toMermaid: the description of a pipe as a Mermaid flowchart, with the state of a run when there is one. Pure. */
-import type { Description } from "./compile";
+/**
+ * toMermaid: the description of a pipe as a Mermaid flowchart, with the state of a run when there is one.
+ * Pure. Layer: observe.
+ */
+import type { NodeStatus } from "../domain/context";
+import { KINDS, type MermaidShape } from "../domain/kinds";
+import type { Description } from "../domain/node";
 import type { MonitorNode, RunView } from "./monitor";
 import { type CanFuse, kindChain, mergedChildren, mergedPolicy } from "./tree";
-import type { NodeStatus } from "./types";
 
 const ORDER: readonly NodeStatus[] = [
 	"pending",
@@ -28,9 +32,18 @@ const STYLES: Record<NodeStatus, string> = {
 
 const NO_DURATION: readonly NodeStatus[] = ["pending", "running", "skipped"];
 
-/** Only a step that runs a pipe is fused; the target of a `when` stays a node of its own. */
+/** Only a kind that absorbs another is fused (a step that runs a pipe); the target of a `when` stays a node of its own. */
 const fuse: CanFuse = (outer, inner) =>
-	outer.kind === "step" && inner.kind === "pipe";
+	KINDS[outer.kind].mermaid.absorbs === inner.kind;
+
+/** True when the fused chain of d contains a kind drawn as a subgraph (a nested pipe). */
+const drawsSubgraph = (d: Description): boolean =>
+	kindChain(d, fuse).some((kind) => KINDS[kind].mermaid.shape === "subgraph");
+
+interface Part {
+	entries: Port[];
+	exits: Port[];
+}
 
 interface Port {
 	id: string;
@@ -145,58 +158,77 @@ export function toMermaid(description: Description, run?: RunView): string {
 		return { entries, exits: [...exits] };
 	}
 
-	function declare(
-		d: Description,
+	/** Parallel branches share the entries and exits of the group. */
+	function branches(
+		_d: Description,
+		children: readonly Description[],
 		depth: number,
-	): { entries: Port[]; exits: Port[] } {
-		const children = mergedChildren(d, fuse);
-		if (d.kind === "parallel") {
-			const entries: Port[] = [];
-			const exits: Port[] = [];
-			for (const branch of children) {
-				const part = declare(branch, depth);
-				entries.push(...part.entries);
-				exits.push(...part.exits);
-			}
-			return { entries, exits };
+	): Part {
+		const entries: Port[] = [];
+		const exits: Port[] = [];
+		for (const branch of children) {
+			const part = declare(branch, depth);
+			entries.push(...part.entries);
+			exits.push(...part.exits);
 		}
-		if (d.kind === "strategy") {
-			const id = nextNode(d.path);
-			decls.push(`${pad(depth)}${id}{"${label(d.name, undefined, d.path)}"}`);
-			const choice = nodes?.get(d.path)?.choice;
-			const chosen =
-				choice === undefined
-					? undefined
-					: (children.find((c) => c.path === `${d.path}:${choice}`) ??
-						children.find((c) => c.path === `${d.path}:otherwise`));
-			const exits: Port[] = [];
-			for (const kase of children) {
-				const part = declare(kase, depth);
-				for (const entry of part.entries) {
-					if (kase === chosen) thick.push(edges.length);
-					edges.push(`${id} -->|"${escapeLabel(kase.name)}"| ${entry.id}`);
-				}
-				exits.push(...part.exits);
+		return { entries, exits };
+	}
+
+	/** A diamond with one edge per case; the chosen one is drawn thicker. */
+	function choice(
+		d: Description,
+		children: readonly Description[],
+		depth: number,
+	): Part {
+		const id = nextNode(d.path);
+		decls.push(`${pad(depth)}${id}{"${label(d.name, undefined, d.path)}"}`);
+		const picked = nodes?.get(d.path)?.choice;
+		const chosen =
+			picked === undefined
+				? undefined
+				: (children.find((c) => c.path === `${d.path}:${picked}`) ??
+					children.find((c) => c.path === `${d.path}:otherwise`));
+		const exits: Port[] = [];
+		for (const kase of children) {
+			const part = declare(kase, depth);
+			for (const entry of part.entries) {
+				if (kase === chosen) thick.push(edges.length);
+				edges.push(`${id} -->|"${escapeLabel(kase.name)}"| ${entry.id}`);
 			}
-			return { entries: [{ id }], exits };
+			exits.push(...part.exits);
 		}
-		if (d.kind === "when") {
-			const id = nextNode(d.path);
-			decls.push(
-				`${pad(depth)}${id}{"${label(`${d.name}?`, undefined, d.path)}"}`,
-			);
-			const exits: Port[] = [];
-			for (const target of children) {
-				const part = declare(target, depth);
-				for (const entry of part.entries)
-					edges.push(`${id} -->|"yes"| ${entry.id}`);
-				exits.push(...part.exits);
-			}
-			exits.push({ id, label: "no" });
-			return { entries: [{ id }], exits };
+		return { entries: [{ id }], exits };
+	}
+
+	/** A diamond "name?" with a "yes" edge to the target and a "no" exit. */
+	function gate(
+		d: Description,
+		children: readonly Description[],
+		depth: number,
+	): Part {
+		const id = nextNode(d.path);
+		decls.push(
+			`${pad(depth)}${id}{"${label(`${d.name}?`, undefined, d.path)}"}`,
+		);
+		const exits: Port[] = [];
+		for (const target of children) {
+			const part = declare(target, depth);
+			for (const entry of part.entries)
+				edges.push(`${id} -->|"yes"| ${entry.id}`);
+			exits.push(...part.exits);
 		}
+		exits.push({ id, label: "no" });
+		return { entries: [{ id }], exits };
+	}
+
+	/** A box, or a subgraph with the stages when the fused chain holds a nested pipe. */
+	function box(
+		d: Description,
+		children: readonly Description[],
+		depth: number,
+	): Part {
 		const policy = mergedPolicy(d, fuse);
-		const inner = kindChain(d, fuse).includes("pipe") ? children : [];
+		const inner = drawsSubgraph(d) ? children : [];
 		if (inner.length > 0) {
 			const id = `s${++groupCount}`;
 			track(id, groupIds, d.path);
@@ -210,6 +242,15 @@ export function toMermaid(description: Description, run?: RunView): string {
 		const id = nextNode(d.path);
 		decls.push(`${pad(depth)}${id}["${label(d.name, policy, d.path)}"]`);
 		return { entries: [{ id }], exits: [{ id }] };
+	}
+
+	const draw: Record<
+		MermaidShape,
+		(d: Description, children: readonly Description[], depth: number) => Part
+	> = { box, subgraph: box, branches, choice, gate };
+
+	function declare(d: Description, depth: number): Part {
+		return draw[KINDS[d.kind].mermaid.shape](d, mergedChildren(d, fuse), depth);
 	}
 
 	const rootLabel = label(

@@ -1,36 +1,8 @@
-/** @internal Pure helpers over paths and Description trees, shared by the monitor, renderTree and toMermaid. */
-import type { Description } from "./compile";
-import type { NodeKind } from "./types";
-
-/** "payment:card/auth" -> "payment:card" -> "payment" -> "" -> undefined; a group "(a+b)" -> "". */
-export function parentPath(path: string): string | undefined {
-	if (path === "") return undefined;
-	const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf(":"));
-	return cut < 0 ? "" : path.slice(0, cut);
-}
-
-/** Ancestors from the closest to the farthest, without the path itself and without the root "". */
-export function ancestorPaths(path: string): string[] {
-	const out: string[] = [];
-	for (
-		let at = parentPath(path);
-		at !== undefined && at !== "";
-		at = parentPath(at)
-	) {
-		out.push(at);
-	}
-	return out;
-}
-
-/** True when path is the ancestor itself or lies under it ("/" children, ":" cases); "" contains everything. */
-export function isWithin(path: string, ancestor: string): boolean {
-	if (ancestor === "") return true;
-	return (
-		path === ancestor ||
-		path.startsWith(`${ancestor}/`) ||
-		path.startsWith(`${ancestor}:`)
-	);
-}
+/**
+ * Fusion of same-path chains in a Description tree (a `when` and its target, a step and the pipe it runs),
+ * shared by the monitor, renderTree and toMermaid. Layer: observe (pure presentation helpers).
+ */
+import type { Description, NodeKind } from "../domain/node";
 
 /** Decides whether an inner node with the same path is fused into the outer one. Default: always. */
 export type CanFuse = (outer: Description, inner: Description) => boolean;

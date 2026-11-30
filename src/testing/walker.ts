@@ -2,9 +2,9 @@
  * walker(pipe, input): runs a pipe one top-level stage at a time, or up to a given path, and shows the
  * state and the trail in between. Built on the gate hook of the executors and a sink of its own.
  */
-import type { CompiledNode } from "../compile";
+import type { CompiledNode } from "../domain/node";
 import "../events";
-import { compiledOf } from "../pipe";
+import { compiledOf } from "../declare/pipe";
 import { execute } from "../run";
 import { executeSync } from "../run-sync";
 import { prepare, type Sink } from "../runtime";

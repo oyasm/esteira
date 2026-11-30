@@ -3,8 +3,12 @@
  * stage: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). The overloads stop at 12 stages; the
  * implementation accepts any number (pipes built from JSON have no limit). Declaring compiles and validates
  * the whole tree at once, so a malformed pipe throws DeclarationError where it is declared.
+ * Layer: declare.
  */
-import { type CompiledPipe, compilePipe, DeclarationError } from "./compile";
+import type { CompiledPipe } from "../domain/node";
+import { type AnyRunOptions, need, prepare } from "../runtime";
+import type { AnyPipe, Mode, PipeFactory, UntypedPipe } from "../types";
+import { compilePipe, DeclarationError } from "./compile";
 import {
 	DEF,
 	isPlainObject,
@@ -12,8 +16,6 @@ import {
 	pipeDefOf,
 	type StageDef,
 } from "./nodes";
-import { type AnyRunOptions, need, prepare } from "./runtime";
-import type { AnyPipe, Mode, PipeFactory, UntypedPipe } from "./types";
 
 const compiled = new WeakMap<object, CompiledPipe>();
 
@@ -30,10 +32,10 @@ export function isPipe(value: unknown): value is UntypedPipe {
 }
 
 function topLevel(c: CompiledPipe, path: string): boolean {
-	for (const stage of c.root.stages ?? []) {
+	for (const stage of c.root.stages) {
 		if (
 			stage.kind === "parallel"
-				? stage.stages?.some((branch) => branch.path === path)
+				? stage.stages.some((branch) => branch.path === path)
 				: stage.path === path
 		) {
 			return true;

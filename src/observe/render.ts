@@ -1,8 +1,12 @@
-/** renderTree: the description of a pipe as text, with the state of a run when there is one. Pure. */
-import type { Description } from "./compile";
+/**
+ * renderTree: the description of a pipe as text, with the state of a run when there is one. Pure.
+ * Layer: observe.
+ */
+import type { NodeStatus } from "../domain/context";
+import { KINDS } from "../domain/kinds";
+import type { Description, NodeKind } from "../domain/node";
 import type { MonitorNode, RunView } from "./monitor";
 import { kindChain, mergedChildren, mergedPolicy } from "./tree";
-import type { NodeStatus } from "./types";
 
 const SYMBOLS: Record<NodeStatus, string> = {
 	pending: "·",
@@ -39,6 +43,29 @@ function index(root: MonitorNode, into = new Map<string, MonitorNode>()) {
 	return into;
 }
 
+function rootTags(d: Description): string[] {
+	return d.mode === "sync" ? ["sync"] : [];
+}
+
+/** The tags of a fused chain, outer first, then the mode when it differs from the root's and a kind shows it. */
+function chainTags(
+	kinds: readonly NodeKind[],
+	otherMode: string | undefined,
+): string[] {
+	const tags: string[] = [];
+	for (const kind of kinds) {
+		const tag = KINDS[kind].render.tag;
+		if (tag !== undefined) tags.push(tag);
+	}
+	if (
+		otherMode !== undefined &&
+		kinds.some((kind) => KINDS[kind].render.showsMode)
+	) {
+		tags.push(otherMode);
+	}
+	return tags;
+}
+
 interface Shown {
 	status: NodeStatus;
 	duration?: number;
@@ -73,19 +100,13 @@ export function renderTree(description: Description, run?: RunView): string {
 	}
 
 	function text(d: Description, root: boolean): string {
-		let out = d.kind === "parallel" ? "parallel" : d.name;
-		const tags: string[] = [];
-		const kinds = kindChain(d);
-		if (root) {
-			if (d.mode === "sync") tags.push("sync");
-		} else {
-			for (const kind of kinds) {
-				if (kind !== "step" && kind !== "parallel") tags.push(kind);
-			}
-			if (kinds.includes("pipe") && d.mode !== description.mode) {
-				tags.push(d.mode);
-			}
-		}
+		let out = KINDS[d.kind].render.label ?? d.name;
+		const tags = root
+			? rootTags(d)
+			: chainTags(
+					kindChain(d),
+					d.mode !== description.mode ? d.mode : undefined,
+				);
 		if (tags.length > 0) out += ` [${tags.join(" ")}]`;
 		const policy = mergedPolicy(d);
 		if (policy) {

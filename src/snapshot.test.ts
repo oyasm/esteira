@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { codec } from "./declare/nodes";
+import { compiledOf, pipe } from "./declare/pipe";
 import { failureOf, SyncViolation } from "./errors";
-import { codec } from "./nodes";
-import { compiledOf, pipe } from "./pipe";
 import "./run";
 import "./run-sync";
+import { versionOf } from "./domain/version";
 import { execute } from "./run";
 import { type Checkpoint, prepare, type Sink } from "./runtime";
 import { buildSnapshot, createCheckpoint, isExcluded } from "./snapshot";
 import type { PipeEvent, SnapshotData } from "./types";
-import { versionOf } from "./version";
 
 function deferred<T = unknown>() {
 	let resolve!: (value: T) => void;

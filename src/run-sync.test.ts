@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { CompiledNode, CompiledPipe } from "./compile";
-import { DeclarationError } from "./compile";
+import { DeclarationError } from "./declare/compile";
+import { compiledOf, pipe } from "./declare/pipe";
+import type { CompiledNode, CompiledPipe, StepNode } from "./domain/node";
 import { failureOf, SyncViolation } from "./errors";
-import { compiledOf, pipe } from "./pipe";
 import { execute } from "./run";
 import { executeSync } from "./run-sync";
 import type { Sink } from "./runtime";
@@ -217,7 +217,7 @@ describe("executeSync", () => {
 	});
 
 	test("a timeout or an async node reached by executeSync throws SyncViolation", () => {
-		const step = (options?: CompiledNode["options"]): CompiledNode => ({
+		const step = (options?: StepNode["options"]): CompiledNode => ({
 			kind: "step",
 			name: "a",
 			path: "a",
