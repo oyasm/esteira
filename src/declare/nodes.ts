@@ -1,6 +1,7 @@
 /**
  * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
- * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, then }; { strategy, cases, otherwise? }.
+ * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, run, ...policy } (or the deprecated
+ * { when, then }); { strategy, cases, otherwise? }.
  * A stage is a record with one key, or { parallel: { ...branches }, concurrency? }.
  * Layer: declare.
  */
@@ -36,24 +37,45 @@ export type NodeShape =
 	| "when"
 	| "strategy";
 
-/** Keys each literal node accepts. */
+const RUN_KEYS = [
+	"run",
+	"retry",
+	"timeout",
+	"capture",
+	"encode",
+	"decode",
+	"codec",
+	"snapshot",
+] as const;
+
+/** Keys each literal node accepts. A when accepts the keys of a run; the deprecated { when, then } only these two. */
 export const NODE_KEYS: {
 	readonly [K in Exclude<NodeShape, "function" | "pipe">]: readonly string[];
 } = {
 	mount: ["pipe", "from"],
-	run: [
-		"run",
-		"retry",
-		"timeout",
-		"capture",
-		"encode",
-		"decode",
-		"codec",
-		"snapshot",
-	],
-	when: ["when", "then"],
+	run: RUN_KEYS,
+	when: ["when", ...RUN_KEYS],
 	strategy: ["strategy", "cases", "otherwise"],
 };
+const WHEN_THEN_KEYS: readonly string[] = ["when", "then"];
+
+/** The keys that tell a literal node apart; in a when, run is the target, not a shape of its own. */
+function shapeKeys(value: Record<string, unknown>): string[] {
+	const found = ["run", "when", "strategy", "pipe"].filter((key) =>
+		Object.hasOwn(value, key),
+	);
+	return found.includes("when") ? found.filter((key) => key !== "run") : found;
+}
+
+/** Keys a node of this shape accepts, given the value (a when written with then keeps the old two keys). */
+function allowedKeys(
+	shape: Exclude<NodeShape, "function" | "pipe">,
+	value: Record<string, unknown>,
+): readonly string[] {
+	return shape === "when" && Object.hasOwn(value, "then")
+		? WHEN_THEN_KEYS
+		: NODE_KEYS[shape];
+}
 
 /** @internal A plain object: created by a literal, Object.create(null) or new Object. */
 export function isPlainObject(
@@ -93,9 +115,7 @@ export function shapeOf(
 			message: "a node is a function, a pipe or an object literal node",
 		};
 	}
-	const found = (["run", "when", "strategy", "pipe"] as const).filter((key) =>
-		Object.hasOwn(value, key),
-	);
+	const found = shapeKeys(value);
 	if (found.length !== 1) {
 		return {
 			code: "invalid-node",
@@ -107,7 +127,18 @@ export function shapeOf(
 	}
 	const shape: Exclude<NodeShape, "function" | "pipe"> =
 		found[0] === "pipe" ? "mount" : (found[0] as "run" | "when" | "strategy");
-	const allowed = NODE_KEYS[shape];
+	if (
+		shape === "when" &&
+		Object.hasOwn(value, "then") &&
+		Object.hasOwn(value, "run")
+	) {
+		return {
+			code: "invalid-node",
+			message:
+				"a when node has run or then, not both (then is deprecated: use run)",
+		};
+	}
+	const allowed = allowedKeys(shape, value);
 	const unknownKeys = Object.keys(value).filter(
 		(key) => !allowed.includes(key),
 	);

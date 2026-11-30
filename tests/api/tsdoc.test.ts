@@ -41,7 +41,6 @@ const MISSING_TSDOC: string[] = [
 	"esteira:TrailEntry",
 	"esteira:UseSpec",
 	"esteira:ValueSpec",
-	"esteira:WhenSpec",
 ];
 
 /** Entry points that must carry an @example (section 2b); names absent from the surface are skipped. */

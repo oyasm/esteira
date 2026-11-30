@@ -1134,3 +1134,73 @@ describe("types", () => {
 		expect(syncPipe.mode).toBe("sync");
 	});
 });
+
+describe("when in JSON: run, and the deprecated then", () => {
+	const registry = {
+		functions: { twice: (s: unknown) => (s as { input: number }).input * 2 },
+	};
+	const spec = (target: "run" | "then") =>
+		({
+			name: "w",
+			mode: "async",
+			stages: [
+				{
+					big: {
+						when: "$input",
+						[target]: { use: "twice", retry: { times: 1 } },
+					},
+				},
+			],
+		}) as unknown as PipeSpec;
+
+	test("both forms validate, run and give the same describe and version", async () => {
+		const withRun = fromJSON(spec("run"), registry);
+		const withThen = fromJSON(spec("then"), registry);
+		expect(validateSpec(spec("run"), registry)).toEqual([]);
+		expect(await withRun.run(2)).toBe(4);
+		expect(await withRun.run(0)).toBeUndefined();
+		expect(await withThen.run(2)).toBe(4);
+		expect(withRun.describe()).toEqual(withThen.describe());
+		expect(versionOf(compiledOf(withRun))).toBe(
+			versionOf(compiledOf(withThen)),
+		);
+	});
+
+	test("toJSON writes run, and writes then back for a spec read with then", () => {
+		expect(fromJSON(spec("run"), registry).toJSON()).toEqual(spec("run"));
+		expect(fromJSON(spec("then"), registry).toJSON()).toEqual(spec("then"));
+		const json = fromJSON(spec("run"), registry).toJSON().stages[0] as Record<
+			string,
+			Record<string, unknown>
+		>;
+		expect(Object.keys(json.big ?? {})).toEqual(["when", "run"]);
+	});
+
+	test("run with then, or neither, is an invalid shape", () => {
+		const both = {
+			name: "w",
+			stages: [
+				{ big: { when: "$input", run: { value: 1 }, then: { value: 2 } } },
+			],
+		};
+		const neither = { name: "w", stages: [{ big: { when: "$input" } }] };
+		expect(validateSpec(both, {}).map((i) => i.code)).toEqual([
+			"invalid_shape",
+		]);
+		expect(validateSpec(neither, {}).map((i) => i.code)).toEqual([
+			"invalid_shape",
+		]);
+		expect(validateSpec(both, {})[0]?.message).toContain("not both");
+		expect(validateSpec(neither, {})[0]?.message).toBe("when needs run");
+	});
+
+	test("the target of run is validated at its pointer", () => {
+		const bad = {
+			name: "w",
+			stages: [{ big: { when: "$input", run: { use: "nope" } } }],
+		};
+		expect(validateSpec(bad, {}).map((i) => i.pointer)).toEqual([
+			"/stages/0/big/run/use",
+		]);
+	});
+});

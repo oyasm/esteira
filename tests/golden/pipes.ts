@@ -5,7 +5,15 @@
  * Every pipe is built by a factory that takes a "faults" object, so the recording run can break a step
  * and the resuming run can fix it, without changing the structure (and therefore the snapshot version).
  */
-import { makeCheckout } from "../../src/checkout.fixtures";
+import {
+	awaitReview,
+	enrich,
+	fetchOrders,
+	findUser,
+	makeCheckout,
+	pay,
+	payPix,
+} from "../../src/checkout.fixtures";
 import { codec, pipe, type Registry } from "../../src/index";
 
 export interface Faults {
@@ -13,6 +21,38 @@ export interface Faults {
 }
 
 export { makeCheckout };
+
+/**
+ * makeCheckout with its conditional written { when, run } instead of the deprecated { when, then }: the same
+ * structure, so it must resume the checkout snapshots recorded with { when, then }.
+ */
+export function makeCheckoutWithRun() {
+	return pipe<{ userId: string }, { id: string }>("checkout")(
+		{ user: (s) => findUser(s.input.userId) },
+		{
+			parallel: {
+				profile: { pipe: enrich, from: (s) => s.user },
+				orders: fetchOrders,
+			},
+			concurrency: 2,
+		},
+		{ review: { when: (s) => s.profile.score < 50, run: awaitReview } },
+		{
+			payment: {
+				strategy: (s) => s.orders.method,
+				cases: {
+					pix: payPix,
+					card: {
+						run: { pipe: pay, from: (s) => s.orders },
+						retry: { times: 3, delay: 200 },
+						timeout: 2_000,
+					},
+				},
+			},
+		},
+		{ receipt: (s) => ({ id: s.user.id }) },
+	);
+}
 
 /** A pipe with a codec step, a snapshot:false step, a strategy and a final step that can fail. */
 export function ledger(faults: Faults = {}) {

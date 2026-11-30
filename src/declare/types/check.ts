@@ -48,7 +48,9 @@ type CheckNode<V, S> = V extends {
 			cases: { [X in keyof C]: CheckNode<C[X], S> };
 		}
 	: V extends { when: unknown; then: infer T }
-		? { then: CheckNode<T, S> }
+		? V extends { run: unknown }
+			? { "esteira: a when node has run or then, not both": never }
+			: { then: CheckNode<T, S> }
 		: V extends { run: infer T }
 			? { run: CheckNode<T, S> } & CodecCheck<V, OutOf<T>>
 			: V extends {

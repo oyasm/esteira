@@ -15,7 +15,9 @@ import type {
 import { InvalidSpec } from "./errors";
 import { compileTemplate, pathResolver, type State } from "./paths";
 import { NO_CTX, tagged } from "./tags";
+import { writtenWithThen } from "./serialize";
 import { validateSpec } from "./validate";
+import { whenTargetKey } from "./validate-shared";
 
 type Declare = (name: string) => (...stages: unknown[]) => UntypedPipe;
 
@@ -147,16 +149,19 @@ class Builder {
 		}
 		const text = s.when as SpecPath;
 		const resolve = pathResolver(text);
-		return {
-			when: tagged(
-				(state: State, ctx = NO_CTX) => Boolean(resolve(state, ctx)),
-				{
-					kind: "predicate",
-					path: text,
-				},
-			),
-			then: this.node(s.then as NodeSpec, path, mode),
-		};
+		const predicate = tagged(
+			(state: State, ctx = NO_CTX) => Boolean(resolve(state, ctx)),
+			{
+				kind: "predicate",
+				path: text,
+			},
+		);
+		// A spec written with the deprecated "then" is serialized back with "then", so it round-trips.
+		const legacy = whenTargetKey(s) === "then";
+		if (legacy) writtenWithThen.add(predicate);
+		const target = this.node((legacy ? s.then : s.run) as NodeSpec, path, mode);
+		// The target is passed whole as run (never spread), so a registry ref set on it is kept.
+		return { when: predicate, run: target };
 	}
 
 	/** Wraps target in { run, ...policy } when the spec node has policy keys. */

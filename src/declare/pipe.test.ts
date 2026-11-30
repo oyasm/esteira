@@ -160,7 +160,7 @@ describe("declaration", () => {
 		);
 		expect(
 			declarationError(() =>
-				loose("p")({ a: { run: () => 1, when: () => true } }),
+				loose("p")({ a: { run: () => 1, when: () => true, then: () => 1 } }),
 			).code,
 		).toBe("invalid-node");
 		expect(

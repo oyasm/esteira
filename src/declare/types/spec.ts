@@ -63,11 +63,22 @@ export type StrategySpec = Not<Exclude<Kinds, "strategy">> & {
 	readonly cases: { readonly [key: string]: NodeSpec };
 	readonly otherwise?: NodeSpec;
 };
+/** { when, run }: runs run when the path is truthy; skipped, the step adds undefined. */
 export type WhenSpec = Not<Exclude<Kinds, "when">> & {
-	/** Truthy runs "then". */
+	/** Truthy runs "run". */
 	readonly when: SpecPath;
-	readonly then: NodeSpec;
-};
+} & (
+		| {
+				/** The node run when the path is truthy; its policy goes on it. */
+				readonly run: NodeSpec;
+				readonly then?: never;
+		  }
+		| {
+				/** @deprecated Use "run": { "when": "$x", "run": {...} }. Still read; toJSON writes it back as it was read. */
+				readonly then: NodeSpec;
+				readonly run?: never;
+		  }
+	);
 export type ValueSpec = Pick<SpecPolicy, "capture" | "codec" | "snapshot"> &
 	Not<Exclude<Kinds, "value">> & {
 		/** The node's output is the resolved template. */

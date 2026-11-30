@@ -6,7 +6,13 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { type NodeStatus, type PipeEvent, pipe } from "../../src/index";
-import { ledger, makeCheckout, nested, specRegistry } from "./pipes";
+import {
+	ledger,
+	makeCheckout,
+	makeCheckoutWithRun,
+	nested,
+	specRegistry,
+} from "./pipes";
 
 const read = async (path: string): Promise<unknown> =>
 	JSON.parse(await Bun.file(new URL(path, import.meta.url)).text());
@@ -143,6 +149,22 @@ describe("snapshots v1", () => {
 				} as never,
 			);
 			expect(output).toEqual(golden.output);
+			expect(Object.fromEntries(ended)).toEqual(golden.statuses);
+		});
+	}
+
+	// The checkout snapshots were recorded with { when, then }: the same pipe written { when, run } resumes them.
+	for (const golden of resumable.filter((c) => c.file.startsWith("checkout"))) {
+		test(`${golden.file} resumes in the same pipe written with { when, run }`, async () => {
+			const snapshot = await read(`snapshots/${golden.file}.json`);
+			const ended: [string, NodeStatus][] = [];
+			const observer = (event: PipeEvent) => {
+				if (event.type === "node:end") ended.push([event.path, event.status]);
+			};
+			const output = await makeCheckoutWithRun().resume(snapshot as never, {
+				observers: [observer],
+			});
+			expect(output).toEqual(golden.output as { id: string });
 			expect(Object.fromEntries(ended)).toEqual(golden.statuses);
 		});
 	}
