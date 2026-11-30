@@ -1,0 +1,155 @@
+/**
+ * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
+ * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, then }; { strategy, cases, otherwise? }.
+ * A stage is a record with one key, or { parallel: { ...branches }, concurrency? }.
+ */
+import type { DeclarationCode } from "./compile";
+import type { Codec, Mode } from "./types";
+
+/** Runtime key of the definition carried by every pipe object. */
+export const DEF = "~esteira";
+
+/** @internal Runtime definition of a pipe. */
+export interface PipeDef {
+	readonly kind: "pipe";
+	readonly name: string;
+	readonly mode: Mode;
+	readonly stages: readonly StageDef[];
+}
+/** @internal One stage of a pipe definition. */
+export type StageDef =
+	| { readonly kind: "step"; readonly name: string; readonly value: unknown }
+	| {
+			readonly kind: "parallel";
+			readonly branches: readonly (readonly [name: string, value: unknown])[];
+			readonly concurrency?: number;
+	  };
+
+/** @internal What a node value is, by its shape. */
+export type NodeShape =
+	| "function"
+	| "pipe"
+	| "mount"
+	| "run"
+	| "when"
+	| "strategy";
+
+/** Keys each literal node accepts. */
+export const NODE_KEYS: {
+	readonly [K in Exclude<NodeShape, "function" | "pipe">]: readonly string[];
+} = {
+	mount: ["pipe", "from"],
+	run: [
+		"run",
+		"retry",
+		"timeout",
+		"capture",
+		"encode",
+		"decode",
+		"codec",
+		"snapshot",
+	],
+	when: ["when", "then"],
+	strategy: ["strategy", "cases", "otherwise"],
+};
+
+/** @internal A plain object: created by a literal, Object.create(null) or new Object. */
+export function isPlainObject(
+	value: unknown,
+): value is Record<string, unknown> {
+	if (typeof value !== "object" || value === null) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+/** @internal The definition of a pipe object, or undefined. */
+export function pipeDefOf(value: unknown): PipeDef | undefined {
+	if (
+		(typeof value !== "object" && typeof value !== "function") ||
+		value === null
+	)
+		return undefined;
+	const def = (value as { readonly [DEF]?: unknown })[DEF];
+	if (
+		typeof def === "object" &&
+		def !== null &&
+		(def as { kind?: unknown }).kind === "pipe"
+	)
+		return def as PipeDef;
+	return undefined;
+}
+
+/** @internal The shape of a node value, or a reason why it is not a node. */
+export function shapeOf(
+	value: unknown,
+): NodeShape | { readonly code: DeclarationCode; readonly message: string } {
+	if (typeof value === "function") return "function";
+	if (pipeDefOf(value)) return "pipe";
+	if (!isPlainObject(value)) {
+		return {
+			code: "invalid-node",
+			message: "a node is a function, a pipe or an object literal node",
+		};
+	}
+	const found = (["run", "when", "strategy", "pipe"] as const).filter((key) =>
+		Object.hasOwn(value, key),
+	);
+	if (found.length !== 1) {
+		return {
+			code: "invalid-node",
+			message:
+				found.length === 0
+					? "an object node needs one of the keys run, when, strategy or pipe"
+					: `an object node has only one of the keys run, when, strategy and pipe (found ${found.join(", ")})`,
+		};
+	}
+	const shape: Exclude<NodeShape, "function" | "pipe"> =
+		found[0] === "pipe" ? "mount" : (found[0] as "run" | "when" | "strategy");
+	const allowed = NODE_KEYS[shape];
+	const unknownKeys = Object.keys(value).filter(
+		(key) => !allowed.includes(key),
+	);
+	if (unknownKeys.length > 0) {
+		return {
+			code: "invalid-option",
+			message: `unknown key ${unknownKeys.map((k) => JSON.stringify(k)).join(", ")} (a ${found[0]} node accepts ${allowed.join(", ")})`,
+		};
+	}
+	return shape;
+}
+
+const refs = new WeakMap<object, string>();
+
+/**
+ * @internal Part 4 (JSON): marks a node with its registry name. Returns a new frozen node; a function is
+ * wrapped as { run: fn }, which keeps its identity.
+ */
+export function setRef<N extends object>(node: N, ref: string): N {
+	const copy: object =
+		typeof node === "function"
+			? Object.freeze({ run: node })
+			: pipeDefOf(node)
+				? Object.freeze({ pipe: node })
+				: Object.freeze({ ...node });
+	refs.set(copy, ref);
+	return copy as N;
+}
+
+/** @internal The registry name set by setRef, if any. */
+export function refOf(node: unknown): string | undefined {
+	return typeof node === "object" && node !== null ? refs.get(node) : undefined;
+}
+
+/**
+ * Pairs the encode and decode of a step output, for { run, codec: codec(encode, decode) }: the type of
+ * decode is inferred from encode. Snapshots store what encode returns; resume gives what decode returns.
+ */
+export function codec<Out, Encoded>(
+	encode: (value: Out) => Encoded,
+	decode: (data: Encoded) => Out,
+): Codec<Out, Encoded> {
+	if (typeof encode !== "function" || typeof decode !== "function") {
+		throw new TypeError("esteira: codec(encode, decode) needs two functions");
+	}
+	return Object.freeze({ encode, decode });
+}

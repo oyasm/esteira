@@ -1,0 +1,3 @@
+[test]
+# Only src/ by default; the type cost tests run with `bun run test:type-perf`.
+root = "src"

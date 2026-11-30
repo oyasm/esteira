@@ -1,0 +1,45 @@
+{
+	"name": "esteira",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Typed pipes of named steps: which steps exist, which ran, where it is, which branch it took and where to resume.",
+	"license": "MIT",
+	"type": "module",
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./testing": {
+			"types": "./dist/testing/index.d.ts",
+			"import": "./dist/testing/index.js",
+			"default": "./dist/testing/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist"
+	],
+	"engines": {
+		"bun": ">=1.4.4",
+		"node": ">=22"
+	},
+	"scripts": {
+		"typecheck": "bun check",
+		"lint": "biome lint .",
+		"fmt": "biome check --write .",
+		"build": "bun scripts/build.ts",
+		"smoke": "bun run build && node scripts/smoke.mjs",
+		"test:type-perf": "bun run build && bun test ./tests/type-perf"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.8",
+		"@types/bun": "^1.4.4",
+		"typescript": "^7.0.2",
+		"typescript-language-service": "npm:typescript@5.9.3"
+	}
+}

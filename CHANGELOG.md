@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+### Declaration and types (part 1)
+
+- `pipe<Entry, Output, Parent>(name)(stage1, ..., stage12)` and `pipe.sync(...)`: a pipe of named steps, one argument
+  per stage. A stage is a record with exactly one key (the step name, also its key in the state) or
+  `{ parallel: { ...branches }, concurrency? }`. Nodes are object literals: a function `(s, ctx)`, a pipe whose entry
+  accepts the whole state, `{ pipe, from? }`, `{ run, retry?, timeout?, capture?, encode?, decode?, codec?, snapshot? }`,
+  `{ when, then }` and `{ strategy, cases, otherwise? }`. Typed overloads go up to 12 stages (nest pipes above that);
+  at runtime any number of stages is accepted.
+- The state `s` is inferred in inline lambdas, with the awaited output of every earlier step; `ctx.parent` has the
+  type of the third generic; a strategy must cover the union its selector returns (`otherwise` is required over an
+  open `string`); `when` adds `T | undefined`.
+- Errors at compile time: reading a step that has not run, a repeated or malformed name (`input` and `parallel` are
+  reserved), a stage with zero or several keys, a non-exhaustive strategy, a Promise, timeout, retry delay or
+  concurrency in a sync pipe, an async pipe mounted in a sync one, a mounted pipe whose parent does not match, a
+  `from` returning the wrong entry, a codec that does not match the step output, and a last stage whose output is
+  not the declared `Output` (reported on that stage's line). `run` requires `parent` when the pipe declares one.
+- `codec(encode, decode)`: pairs the snapshot codec of a step and infers `decode`. Inline `encode`/`decode` need
+  annotated parameters.
+- Types: `StateOf`, `StateAt`, `StepsOf`, `PathsOf` (nested paths included), `Snapshot` (discriminated by `at`, with
+  encoded values and without `snapshot: false` steps), `RunOptions` (`replace` typed by path), `PipeEvent`,
+  `Context`, and the JSON spec, registry and `SnapshotData` types.
+- `describe()`: the static tree (name, kind, path, mode, nested pipe name, strategy cases, policy) without running
+  anything. Paths by name: `user`, `(profile+orders)`, `profile/raw`, `payment:card/auth`.
+- `DeclarationError` (`code`, `pipe`, `path`), thrown where a malformed pipe is declared.
+- `run`, `runFrom`, `resume`, `toJSON` and `pipe.fromJSON` delegate to implementations installed by the other parts.
