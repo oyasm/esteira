@@ -786,7 +786,7 @@ describe("internal hooks", () => {
 		const fn = () => 9;
 		await execute(c, 1, { replace: { b: fn } }, { sink });
 		expect(nodes[0]).toBeUndefined();
-		expect(nodes[1]).toBe(c.byPath.get("a") as CompiledNode);
+		expect(nodes[1]).toBe(c.byPath.get("a"));
 		expect((nodes[3] as FnStep | undefined)?.fn).toBe(fn);
 		expect(nodes[3]?.path).toBe("b");
 	});
@@ -1318,5 +1318,70 @@ describe("restore and checkpoint", () => {
 		expect(out).toBe("y");
 		expect(calls).toEqual(["y", "x", "y"]);
 		expect(sizes).toEqual([["b/x"], ["b/x", "b/y"], ["b/x", "b/y", "b"]]);
+	});
+});
+
+describe("timing outside the fast path (one microtask per node, as the promise-based walk)", () => {
+	const observed = { observers: [() => {}] };
+	const steps = (name: string, log: string[]) =>
+		pipe<number>(name)(
+			{ a: () => log.push(`${name}.a`) },
+			{ b: () => log.push(`${name}.b`) },
+			{ c: () => log.push(`${name}.c`) },
+		);
+
+	test("an abort right after run() stops before the second node", async () => {
+		const log: string[] = [];
+		const ac = new AbortController();
+		const events: string[] = [];
+		const running = steps("x", log).run(1, {
+			signal: ac.signal,
+			observers: [(e) => events.push(e.type)],
+		});
+		ac.abort(new Error("stop"));
+		await expect(running).rejects.toThrow("stop");
+		expect(log).toEqual(["x.a"]);
+		expect(events).toEqual(["run:start", "node:start", "node:end", "run:end"]);
+	});
+
+	test("only run:start and the first node:start reach the observers before run() returns", async () => {
+		const events: string[] = [];
+		const running = steps("x", []).run(1, {
+			observers: [(e) => events.push(e.type)],
+		});
+		expect(events).toEqual(["run:start", "node:start"]);
+		await running;
+		expect(events).toHaveLength(8);
+	});
+
+	test("two observed runs interleave node by node", async () => {
+		const log: string[] = [];
+		await Promise.all([
+			steps("q", log).run(1, observed),
+			steps("r", log).run(1, observed),
+		]);
+		expect(log).toEqual(["q.a", "r.a", "q.b", "r.b", "q.c", "r.c"]);
+	});
+
+	test("an abort right after run() stops after a nested pipe, also without observers", async () => {
+		const log: string[] = [];
+		const ac = new AbortController();
+		const outer = pipe<number>("n")(
+			{ a: () => log.push("n.a") },
+			{ sub: { pipe: steps("s", log), from: (s) => s.input } },
+			{ z: () => log.push("n.z") },
+		);
+		const running = outer.run(1, { signal: ac.signal });
+		ac.abort(new Error("stop"));
+		await expect(running).rejects.toThrow("stop");
+		expect(log).toEqual(["n.a", "s.a", "s.b", "s.c"]);
+	});
+
+	test("the fast path of plain sync steps stays synchronous", async () => {
+		const log: string[] = [];
+		const q = steps("q", log).run(1);
+		expect(log).toEqual(["q.a", "q.b", "q.c"]);
+		await Promise.all([q, steps("r", log).run(1)]);
+		expect(log).toEqual(["q.a", "q.b", "q.c", "r.a", "r.b", "r.c"]);
 	});
 });

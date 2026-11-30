@@ -79,22 +79,8 @@ export function createFrame(
 	internal: Internal | undefined,
 	mode: Mode,
 ): Frame {
-	const sink = internal?.sink;
-	const gate = internal?.gate;
-	const checkpoint = internal?.checkpoint;
-	const restored = internal?.restored;
-	const choices = internal?.choices;
 	const replace = compileReplace(pipe, options.replace);
-	const usesCtx =
-		analyze(pipe).usesCtx ||
-		(replace !== undefined &&
-			[...replace.values()].some((node) => declaresCtx(node)));
-	const recordTrail =
-		sink !== undefined ||
-		gate !== undefined ||
-		checkpoint !== undefined ||
-		usesCtx;
-	const trail: TrailEntry[] | undefined = recordTrail ? [] : undefined;
+	const trail = needsTrail(pipe, internal, replace) ? [] : undefined;
 	let runId = options.runId;
 	return {
 		pipe,
@@ -106,33 +92,59 @@ export function createFrame(
 		},
 		input,
 		clock: options.clock ?? systemClock,
-		root: {
-			signal: options.signal ?? NEVER_ABORTED,
-			parent: undefined,
-			closed: false,
-			noRestore: false,
-			concurrent: false,
-		},
+		root: rootScope(options.signal),
 		resumed: internal?.resumed === true,
-		sink,
-		gate,
-		checkpoint,
-		restored,
-		choices,
+		sink: internal?.sink,
+		gate: internal?.gate,
+		checkpoint: internal?.checkpoint,
+		restored: internal?.restored,
+		choices: internal?.choices,
 		replace,
 		trail,
-		outputs: checkpoint ? new Map() : undefined,
+		outputs: internal?.checkpoint ? new Map() : undefined,
 		queue: undefined,
 		lastSnapshot: undefined,
 		fatal: new Set(),
-		fast:
-			!recordTrail &&
-			restored === undefined &&
-			choices === undefined &&
-			replace === undefined,
-		timed: recordTrail,
+		fast: trail === undefined && !resuming(internal) && replace === undefined,
+		timed: trail !== undefined,
 		active: trail ? new Map() : undefined,
 		chosen: trail ? new Map() : undefined,
+	};
+}
+
+/** The trail is recorded when somebody observes the run (sink, gate, checkpoint) or reads ctx.trail. */
+function needsTrail(
+	pipe: CompiledPipe,
+	internal: Internal | undefined,
+	replace: ReadonlyMap<string, CompiledNode> | undefined,
+): boolean {
+	return (
+		internal?.sink !== undefined ||
+		internal?.gate !== undefined ||
+		internal?.checkpoint !== undefined ||
+		usesCtx(pipe, replace)
+	);
+}
+
+function usesCtx(
+	pipe: CompiledPipe,
+	replace: ReadonlyMap<string, CompiledNode> | undefined,
+): boolean {
+	if (analyze(pipe).usesCtx) return true;
+	return replace !== undefined && [...replace.values()].some(declaresCtx);
+}
+
+/** Restored outputs or preset choices: a resume, which the fast path does not handle. */
+function resuming(internal: Internal | undefined): boolean {
+	return internal?.restored !== undefined || internal?.choices !== undefined;
+}
+
+function rootScope(signal: AbortSignal | undefined): Scope {
+	return {
+		signal: signal ?? NEVER_ABORTED,
+		parent: undefined,
+		closed: false,
+		noRestore: false,
 	};
 }
 

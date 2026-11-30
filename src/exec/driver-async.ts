@@ -15,10 +15,11 @@ import { noop } from "./util";
 const asyncDriver: Driver = {
 	mode: "async",
 	/**
-	 * Inside a parallel branch, a node's work settles on a later microtask, as in a promise-based walk:
-	 * a branch of sync steps does not run to its end before its async siblings get a turn.
+	 * Every node outside the inline fast path settles on a later microtask, as in a promise-based walk:
+	 * an abort right after run() stops before the next node, events after the first node:start reach the
+	 * observers after run() returns, concurrent runs and parallel branches interleave node by node.
 	 */
-	pace: (value, scope) => (scope.concurrent ? Promise.resolve(value) : value),
+	pace: (value) => Promise.resolve(value),
 	inline: () => true,
 	admitNode: noop,
 	admitThenable: noop,

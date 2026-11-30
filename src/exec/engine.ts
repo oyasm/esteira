@@ -113,7 +113,7 @@ function startNode(
 	d.admitNode(f, node, 1, scope);
 	const start = f.timed ? f.clock.now() : 0;
 	return tryChain(
-		() => d.pace(nodeWork(d, f, node, level, scope, counter, start), scope),
+		() => d.pace(nodeWork(d, f, node, level, scope, counter, start)),
 		(out) => {
 			if (!counter.skipped) endNode(f, scope, node, counter, "ok", start, out);
 			return out;
