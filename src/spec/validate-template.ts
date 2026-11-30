@@ -3,7 +3,7 @@
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
-import { inspectExpr } from "../domain/expr";
+import { inspectSpecExpr } from "./expr-inspect";
 import { parsePath } from "./paths";
 import { at, type Sink } from "./validate-shared";
 
@@ -59,7 +59,7 @@ export function checkCondition(
 		checkPath(c, value, pointer, path, avail);
 		return;
 	}
-	const report = inspectExpr(value);
+	const report = inspectSpecExpr(value);
 	for (const problem of report.problems)
 		c.issue("invalid_expr", pointer + problem.pointer, problem.message, path);
 	for (const read of report.paths)
@@ -76,42 +76,46 @@ export function checkTemplate(
 ): void {
 	if (typeof value === "string") {
 		if (value.startsWith("$")) checkPath(c, value, pointer, path, avail);
-		return;
-	}
-	if (
-		value === null ||
-		typeof value === "boolean" ||
-		(typeof value === "number" && Number.isFinite(value))
-	)
-		return;
-	if (Array.isArray(value)) {
+	} else if (Array.isArray(value))
 		value.forEach((item, index) => {
 			checkTemplate(c, item, at(pointer, index), path, avail);
 		});
+	else if (isPlainObject(value))
+		checkTemplateObject(c, value, pointer, path, avail);
+	else if (!isJsonScalar(value))
+		c.issue("invalid_shape", pointer, "a template must be JSON", path);
+}
+
+const isJsonScalar = (value: unknown): boolean =>
+	value === null ||
+	typeof value === "boolean" ||
+	(typeof value === "number" && Number.isFinite(value));
+
+function checkTemplateObject(
+	c: Sink,
+	value: Record<string, unknown>,
+	pointer: string,
+	path: string,
+	avail: ReadonlySet<string>,
+): void {
+	if (Object.hasOwn(value, "$literal")) {
+		if (Object.keys(value).length !== 1)
+			c.issue(
+				"invalid_shape",
+				pointer,
+				"{ $literal } cannot have other keys",
+				path,
+			);
 		return;
 	}
-	if (isPlainObject(value)) {
-		if (Object.hasOwn(value, "$literal")) {
-			if (Object.keys(value).length !== 1)
-				c.issue(
-					"invalid_shape",
-					pointer,
-					"{ $literal } cannot have other keys",
-					path,
-				);
-			return;
-		}
-		for (const [key, item] of Object.entries(value)) {
-			if (key.startsWith("$"))
-				c.issue(
-					"invalid_shape",
-					at(pointer, key),
-					`template keys cannot start with $ ("${key}"); use { "$literal": ... } for literal values`,
-					path,
-				);
-			else checkTemplate(c, item, at(pointer, key), path, avail);
-		}
-		return;
+	for (const [key, item] of Object.entries(value)) {
+		if (key.startsWith("$"))
+			c.issue(
+				"invalid_shape",
+				at(pointer, key),
+				`template keys cannot start with $ ("${key}"); use { "$literal": ... } for literal values`,
+				path,
+			);
+		else checkTemplate(c, item, at(pointer, key), path, avail);
 	}
-	c.issue("invalid_shape", pointer, "a template must be JSON", path);
 }

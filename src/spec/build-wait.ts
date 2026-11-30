@@ -4,10 +4,9 @@
  * Layer: spec.
  */
 import type { Registry, Template } from "../types";
+import { functionOf } from "./build-lookup";
 import { compileTemplate, type State } from "./paths";
 import { NO_CTX, tagged } from "./tags";
-
-type Fn = (value: unknown, ctx: unknown) => unknown;
 
 /** { wait: { data?, validate?, deadline? } } from a validated spec node. */
 export function waitOf(
@@ -29,7 +28,7 @@ export function waitOf(
 	}
 	const name = body.validate;
 	if (name !== undefined) {
-		const fn = (registry.functions as Record<string, Fn>)[name] as Fn;
+		const fn = functionOf(registry, name);
 		wait.validate = tagged((raw: unknown) => fn(raw, NO_CTX), {
 			kind: "use",
 			name,

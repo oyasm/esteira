@@ -4,20 +4,34 @@
  * Layer: spec
  */
 import { EsteiraError } from "../domain/errors";
-import {
-	type Expr,
-	type ExprPath,
-	inspectExpr,
-	MAX_EXPR_DEPTH,
-} from "../domain/expr";
+import { type Expr, type ExprPath, MAX_EXPR_DEPTH } from "../domain/expr";
+import { inspectSpecExpr } from "./expr-inspect";
 import { parsePath } from "./paths";
 
-interface Token {
-	readonly kind: "number" | "string" | "path" | "word" | "op" | "end";
-	readonly text: string;
-	readonly value?: number | string;
-	readonly at: number;
-}
+/** A token; the ones that carry a value or a path say so in their type. */
+type Token =
+	| {
+			readonly kind: "number";
+			readonly text: string;
+			readonly value: number;
+			readonly at: number;
+	  }
+	| {
+			readonly kind: "string";
+			readonly text: string;
+			readonly value: string;
+			readonly at: number;
+	  }
+	| {
+			readonly kind: "path";
+			readonly text: ExprPath;
+			readonly at: number;
+	  }
+	| {
+			readonly kind: "word" | "op" | "end";
+			readonly text: string;
+			readonly at: number;
+	  };
 
 /** Longest operators first, so "<=" is not read as "<". */
 const OPERATORS = [
@@ -40,16 +54,20 @@ const WORD = /[A-Za-z_][A-Za-z0-9_]*/y;
 const ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t" };
 
 function fail(text: string, at: number, message: string): never {
-	throw new EsteiraError("invalid-spec", {
-		pipe: "?",
-		issues: [
-			{
-				code: "invalid_expr",
-				pointer: "",
-				message: `${message} at position ${at} of "${text}"`,
-			},
-		],
-	});
+	throw new EsteiraError(
+		"invalid-spec",
+		{
+			pipe: "",
+			issues: [
+				{
+					code: "invalid_expr",
+					pointer: "",
+					message: `${message} at position ${at} of "${text}"`,
+				},
+			],
+		},
+		`esteira: invalid expression at position ${at}: ${message}`,
+	);
 }
 
 function match(pattern: RegExp, text: string, at: number): string | undefined {
@@ -72,12 +90,14 @@ function readString(text: string, at: number): Token {
 	return fail(text, at, "unterminated string");
 }
 
+const isExprPath = (text: string): text is ExprPath => text.startsWith("$");
+
 function readToken(text: string, at: number): Token {
 	const char = text[at] ?? "";
 	if (char === "'" || char === '"') return readString(text, at);
 	if (char === "$") {
 		const path = match(PATH, text, at);
-		if (path === undefined || parsePath(path) === undefined)
+		if (path === undefined || !isExprPath(path) || !parsePath(path))
 			return fail(text, at, "invalid path");
 		return { kind: "path", text: path, at };
 	}
@@ -126,21 +146,18 @@ const INFIX: Readonly<Record<string, number>> = {
 	">=": 3,
 	in: 3,
 };
-const COMPARE: Readonly<Record<string, string>> = {
-	"==": "eq",
-	"!=": "ne",
-	"<": "lt",
-	"<=": "lte",
-	">": "gt",
-	">=": "gte",
-	in: "in",
+type Binary = (left: Expr, right: Expr) => Expr;
+/** The node each comparison builds. */
+const COMPARE: Readonly<Record<string, Binary>> = {
+	"==": (left, right) => ({ eq: [left, right] }),
+	"!=": (left, right) => ({ ne: [left, right] }),
+	"<": (left, right) => ({ lt: [left, right] }),
+	"<=": (left, right) => ({ lte: [left, right] }),
+	">": (left, right) => ({ gt: [left, right] }),
+	">=": (left, right) => ({ gte: [left, right] }),
+	in: (left, right) => ({ in: [left, right] }),
 };
 const PREFIX_POWER = 4;
-const LITERAL_WORDS: Readonly<Record<string, Expr>> = {
-	true: true,
-	false: false,
-	null: null,
-};
 
 class Parser {
 	private index = 0;
@@ -198,11 +215,11 @@ class Parser {
 		const token = this.next();
 		switch (token.kind) {
 			case "path":
-				return token.text as ExprPath;
+				return token.text;
 			case "number":
-				return token.value as number;
+				return token.value;
 			case "string":
-				return literalString(token.value as string);
+				return literalString(token.value);
 			case "word":
 				return this.word(token);
 			default:
@@ -211,9 +228,16 @@ class Parser {
 	}
 
 	private word(token: Token): Expr {
-		if (Object.hasOwn(LITERAL_WORDS, token.text))
-			return LITERAL_WORDS[token.text] as Expr;
-		return fail(this.text, token.at, `unknown word "${token.text}"`);
+		switch (token.text) {
+			case "true":
+				return true;
+			case "false":
+				return false;
+			case "null":
+				return null;
+			default:
+				return fail(this.text, token.at, `unknown word "${token.text}"`);
+		}
 	}
 
 	private operator(token: Token): Expr {
@@ -221,7 +245,7 @@ class Parser {
 		if (token.text === "-") {
 			const number = this.next();
 			if (number.kind !== "number") this.fail(number, "a number after -");
-			return -(number.value as number);
+			return -number.value;
 		}
 		if (token.text === "(") {
 			const inner = this.expression(0);
@@ -238,22 +262,21 @@ function literalString(value: string): Expr {
 	return value.startsWith("$") ? { $literal: value } : value;
 }
 
+const andItems = (expr: Expr): readonly Expr[] =>
+	typeof expr === "object" && expr !== null && "and" in expr
+		? expr.and
+		: [expr];
+const orItems = (expr: Expr): readonly Expr[] =>
+	typeof expr === "object" && expr !== null && "or" in expr ? expr.or : [expr];
+
 /** An infix node; a chain of && or || becomes one flat list. */
 function combine(op: string, left: Expr, right: Expr): Expr {
-	if (op === "&&" || op === "||") {
-		const key = op === "&&" ? "and" : "or";
-		const items =
-			typeof left === "object" && left !== null && key in left
-				? (
-						left as {
-							readonly and?: readonly Expr[];
-							readonly or?: readonly Expr[];
-						}
-					)[key]
-				: undefined;
-		return { [key]: [...(items ?? [left]), right] } as Expr;
-	}
-	return { [COMPARE[op] as string]: [left, right] } as Expr;
+	if (op === "&&") return { and: [...andItems(left), right] };
+	if (op === "||") return { or: [...orItems(left), right] };
+	const build = COMPARE[op];
+	if (build === undefined)
+		throw new TypeError(`esteira: no infix operator "${op}"`);
+	return build(left, right);
 }
 
 /**
@@ -268,7 +291,7 @@ function combine(op: string, left: Expr, right: Expr): Expr {
  */
 export function parseExpr(text: string): Expr {
 	const expr = new Parser(text, tokenize(text)).parse();
-	const [problem] = inspectExpr(expr).problems;
+	const [problem] = inspectSpecExpr(expr).problems;
 	if (problem) fail(text, 0, problem.message);
 	return expr;
 }

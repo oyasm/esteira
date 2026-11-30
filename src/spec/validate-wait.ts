@@ -51,19 +51,26 @@ export function checkWaitNode(
 			site.path,
 			"validate",
 		);
-	const { deadline } = body;
+	checkDeadline(w, body.deadline, at(where, "deadline"), site.path);
+}
+
+function checkDeadline(
+	w: Walker,
+	deadline: unknown,
+	pointer: string,
+	path: string,
+): void {
+	if (deadline === undefined) return;
 	if (
-		deadline !== undefined &&
-		!(
-			typeof deadline === "number" &&
-			Number.isFinite(deadline) &&
-			deadline >= 0
-		)
+		typeof deadline === "number" &&
+		Number.isFinite(deadline) &&
+		deadline >= 0
 	)
-		w.issue(
-			"invalid_shape",
-			at(where, "deadline"),
-			"deadline must be a number of ms >= 0",
-			site.path,
-		);
+		return;
+	w.issue(
+		"invalid_shape",
+		pointer,
+		"deadline must be a number of ms >= 0",
+		path,
+	);
 }
