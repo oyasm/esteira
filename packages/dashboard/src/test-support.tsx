@@ -52,7 +52,7 @@ export async function waitFor(check: () => unknown): Promise<void> {
 	let last: unknown;
 	for (let attempt = 0; attempt < 50; attempt++) {
 		try {
-			if (check() !== false) return;
+			if ((await check()) !== false) return;
 		} catch (error) {
 			last = error;
 		}
