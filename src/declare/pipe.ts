@@ -8,7 +8,13 @@
  * Layer: declare.
  */
 import type { CompiledPipe } from "../domain/node";
-import { pinVersion } from "../domain/version";
+import {
+	type Migration,
+	type Migrations,
+	pinVersion,
+	setMigrations,
+	versionOf,
+} from "../domain/version";
 import type {
 	AnyPipe,
 	Mode,
@@ -26,15 +32,21 @@ import { stageOf } from "./stages";
 // biome-ignore lint/suspicious/noExplicitAny: the use cases run pipes of any type
 type Options = RunOptions<any>;
 
+/** @internal The options a pipe is declared with, already validated: its manual version and its migrations. */
+export interface DeclareOptions {
+	readonly version?: string;
+	readonly migrate?: Migrations;
+}
+
 /**
- * @internal Declares an untyped pipe from its name, mode, stages and manual version (if any): what
- * spec/build.ts builds pipes with.
+ * @internal Declares an untyped pipe from its name, mode, stages and options: what spec/build.ts builds
+ * pipes with.
  */
 export type DeclarePipe = (
 	name: string,
 	mode: Mode,
 	stages: readonly unknown[],
-	version?: string,
+	options?: DeclareOptions,
 ) => UntypedPipe;
 
 /**
@@ -182,31 +194,75 @@ function checkName(name: unknown): void {
 		);
 	}
 }
-/** The manual version in the options of pipe(name, options), or undefined; anything else is refused. */
-function versionOption(options: unknown, pipe: string): string | undefined {
-	if (options === undefined) return undefined;
-	const bad = (message: string) =>
-		declarationError("invalid-option", message, { pipe });
-	if (!isPlainObject(options)) throw bad("pipe options must be { version? }");
-	const extra = Object.keys(options).filter((key) => key !== "version");
-	if (extra.length > 0) throw bad(`unknown pipe option ${extra.join(", ")}`);
-	const { version } = options;
+const optionError = (pipe: string, message: string) =>
+	declarationError("invalid-option", message, { pipe });
+
+const isMigration = (value: unknown): value is Migration =>
+	typeof value === "function";
+
+/** The migrations in options.migrate, as a frozen copy; anything but { [fromVersion]: function } is refused. */
+function migrateOption(migrate: unknown, pipe: string): Migrations {
+	if (!isPlainObject(migrate))
+		throw optionError(
+			pipe,
+			"migrate must be a plain object { [fromVersion]: (snapshot) => snapshot }",
+		);
+	const table: Record<string, Migration> = {};
+	for (const [from, step] of Object.entries(migrate)) {
+		if (from === "")
+			throw optionError(pipe, "a key of migrate must be a non-empty version");
+		if (!isMigration(step))
+			throw optionError(pipe, `migrate["${from}"] must be a function`);
+		table[from] = step;
+	}
+	return Object.freeze(table);
+}
+
+/** The options of pipe(name, options), validated; anything else is refused with "invalid-option". */
+function pipeOptions(options: unknown, pipe: string): DeclareOptions {
+	if (options === undefined) return {};
+	if (!isPlainObject(options))
+		throw optionError(pipe, "pipe options must be { version?, migrate? }");
+	const extra = Object.keys(options).filter(
+		(key) => key !== "version" && key !== "migrate",
+	);
+	if (extra.length > 0)
+		throw optionError(pipe, `unknown pipe option ${extra.join(", ")}`);
+	const { version, migrate } = options;
 	if (version !== undefined && (typeof version !== "string" || version === ""))
-		throw bad("version must be a non-empty string");
-	return version;
+		throw optionError(pipe, "version must be a non-empty string");
+	const out: { version?: string; migrate?: Migrations } = {};
+	if (version !== undefined) out.version = version;
+	if (migrate !== undefined) out.migrate = migrateOption(migrate, pipe);
+	return out;
+}
+
+/** Keeps the version and the migrations of options with the compiled tree. */
+function applyOptions(compiled: CompiledPipe, options: DeclareOptions): void {
+	if (options.version !== undefined) pinVersion(compiled, options.version);
+	if (options.migrate === undefined) return;
+	// Checked here, not in pipeOptions: without a manual version, the version is the hash of the stages.
+	const own = versionOf(compiled);
+	if (Object.hasOwn(options.migrate, own))
+		throw optionError(
+			compiled.name,
+			`migrate has a migration from "${own}", the version of the pipe itself`,
+		);
+	setMigrations(compiled, options.migrate);
 }
 
 /**
  * @internal Builds a pipe from its name, mode and stages (any number), with the validation of a declaration;
  * its methods run with use. A manual version, when given, is kept with the compiled tree and replaces its
- * structural hash in snapshots and in the check of resume.
+ * structural hash in snapshots and in the check of resume; migrations are kept with it too, for resume.
+ * @throws EsteiraError "declaration" ("invalid-option") when migrate has a key equal to the version of the pipe.
  */
 export function createPipe(
 	name: string,
 	mode: Mode,
 	stages: readonly unknown[],
 	use: PipeUseCases,
-	version?: string,
+	options: DeclareOptions = {},
 ): UntypedPipe {
 	checkName(name);
 	const def: PipeDef = Object.freeze({
@@ -218,7 +274,7 @@ export function createPipe(
 		),
 	});
 	const compiled = compilePipe(def);
-	if (version !== undefined) pinVersion(compiled, version);
+	applyOptions(compiled, options);
 	const pipe = Object.create(proto, {
 		name: { value: name, enumerable: true },
 		mode: { value: mode, enumerable: true },
@@ -234,12 +290,12 @@ export function createPipe(
  * (src/compose.ts) calls it once; tests call it with use cases of their own.
  */
 export function createPipeFactory(use: PipeUseCases): PipeFactory {
-	const declare: DeclarePipe = (name, mode, stages, version) =>
-		createPipe(name, mode, stages, use, version);
+	const declare: DeclarePipe = (name, mode, stages, options) =>
+		createPipe(name, mode, stages, use, options);
 	const declarator = (name: string, mode: Mode, options: unknown) => {
 		checkName(name);
-		const version = versionOption(options, name);
-		return (...stages: unknown[]) => declare(name, mode, stages, version);
+		const opts = pipeOptions(options, name);
+		return (...stages: unknown[]) => declare(name, mode, stages, opts);
 	};
 	const factory = Object.assign(
 		(name: string, options?: unknown) => declarator(name, "async", options),

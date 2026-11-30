@@ -66,7 +66,7 @@ class Builder {
 			spec.name,
 			mode,
 			spec.stages.map((stage) => this.stage(stage, level)),
-			version,
+			version === undefined ? {} : { version },
 		);
 	}
 

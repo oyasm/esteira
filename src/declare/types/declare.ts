@@ -10,6 +10,7 @@
  * extra instantiations (3%) in tests/type-perf when it was imported. Layer: declare (types only).
  */
 import type { Mode } from "../../domain/node";
+import type { SnapshotData } from "../../domain/snapshot";
 import type { Check } from "./check";
 import type { Pipe, UntypedPipe, WithParent } from "./core";
 import type { PipeSpec, Registry } from "./spec";
@@ -853,15 +854,38 @@ export interface PipeOptions {
 	 * @example pipe<Order>("checkout", { version: "2026-11" })({ total: (s) => s.input.amount });
 	 */
 	readonly version?: string;
+	/**
+	 * Migrations of old snapshots, by the version they migrate from (a manual version, or a structural hash
+	 * "1:…" as old snapshots carry it). resume (and pipe.cancel) runs the migration of a snapshot's version,
+	 * then the one of the version it returned, until the snapshot has the version of this pipe; then it is
+	 * checked as usual. Each migration returns the snapshot with the next version written in it, so one may
+	 * skip versions. Migrations must be synchronous and pure (they may run more than once per resume); what
+	 * one throws rises as it is (failureOf phase "snapshot"). A result that is not a snapshot is
+	 * EsteiraError "snapshot-mismatch" "shape", one of another pipe is "pipe", and a chain that does not move
+	 * forward is "version". Not part of the JSON spec: toJSON leaves it out.
+	 * @example
+	 * pipe<Order>("checkout", {
+	 *   version: "3",
+	 *   migrate: {
+	 *     "1": (s) => ({ ...s, version: "2", state: renameCharge(s.state) }),
+	 *     "2": (s) => ({ ...s, version: "3" }),
+	 *   },
+	 * })(...stages);
+	 */
+	readonly migrate?: {
+		readonly [fromVersion: string]: (snapshot: SnapshotData) => SnapshotData;
+	};
 }
 
 /** The type of `pipe`: declares async pipes, sync pipes (pipe.sync) and pipes from JSON (pipe.fromJSON). */
 export interface PipeFactory {
 	/**
 	 * Declares an async pipe: pipe<Entry, Output, Parent>(name, options?)(stage1, ..., stage12).
-	 * `options.version` replaces the structural hash in snapshots (see the README, "Snapshots").
-	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name") or
-	 * options.version is not a non-empty string ("invalid-option").
+	 * `options.version` replaces the structural hash in snapshots, and `options.migrate` carries old snapshots
+	 * forward (see the README, "Snapshots").
+	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name"), or
+	 * options.version is not a non-empty string or options.migrate is not { [fromVersion]: function } without
+	 * the version of the pipe itself ("invalid-option").
 	 * @example
 	 * const greet = pipe<{ id: number }>("greet", { version: "2" })({ hello: (s) => `hi ${s.input.id}` });
 	 * await greet.run({ id: 1 });
@@ -872,9 +896,10 @@ export interface PipeFactory {
 	): Declarator<E, O, P, "async">;
 	/**
 	 * Declares a sync pipe: run returns the output directly; no timeout, retry delay nor concurrency.
-	 * `options.version` works as in pipe(name, options).
-	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name") or
-	 * options.version is not a non-empty string ("invalid-option").
+	 * `options.version` and `options.migrate` work as in pipe(name, options).
+	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name"), or
+	 * options.version is not a non-empty string or options.migrate is not { [fromVersion]: function } without
+	 * the version of the pipe itself ("invalid-option").
 	 * @example
 	 * const price = pipe.sync<{ base: number }>("price")({ tax: (s) => s.input.base * 0.1 }, { total: (s) => s.input.base + s.tax });
 	 * price.run({ base: 100 }); // 110
