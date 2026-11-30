@@ -108,14 +108,15 @@ type OutOk<X, O> = unknown extends O
 		: OutErr<O>;
 /**
  * never for a key the state S already has (a step of an earlier stage or of an earlier call of a chain, or input):
- * the constraint of a stage does not guard the state (see the header of declare.ts). While the stage or the state
- * is still provisional (a key that is string, a state that is any: rule A1), it passes.
+ * the constraint of a stage does not guard the state (see the header of declare.ts). Keys are compared as the
+ * strings they are at runtime, so a step written `1` in one stage and `"1"` in another is the same name. While
+ * the stage or the state is still provisional (a key that is string, a state that is any: rule A1), it passes.
  */
 type Fresh<K, S> = string extends K
 	? unknown
 	: unknown extends S
 		? unknown
-		: K extends keyof S
+		: `${K & (string | number)}` extends `${Extract<keyof S, string | number>}`
 			? never
 			: unknown;
 type ParCheck<R, S, O> = R extends { parallel: infer B }

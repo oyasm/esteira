@@ -171,6 +171,17 @@ function chainCases() {
 	base.pipe({ parallel: { s8: (s) => 1, z: (s) => 2 } });
 	// @ts-expect-error a key repeated inside the link
 	base.pipe({ a: (s) => 1 }, { a: (s) => 2 });
+	const numbered = pipe<number>("numbered")({ 1: (s) => s.input });
+	// @ts-expect-error a key of the prefix written as a number, again as a string
+	numbered.pipe({ "1": (s) => 2 });
+	// @ts-expect-error a key of the prefix written as a string, again as a number
+	pipe<number>("named")({ "1": (s) => s.input }).pipe({ 1: (s) => 2 });
+	// @ts-expect-error a branch of the prefix written as a number, again as a string
+	pipe<number>("branched")({ parallel: { 1: (s) => s.input } }).pipe({ "1": (s) => 2 });
+	// @ts-expect-error a key of the prefix as a string, again as a number in a branch
+	pipe<number>("keyed")({ "1": (s) => s.input }).pipe({ parallel: { 1: (s) => 2 } });
+	// A different key written as a number is accepted.
+	numbered.pipe({ 2: (s) => s[1] + 1 });
 	// @ts-expect-error a record with two keys (Many)
 	base.pipe({ a: (s) => 1, b: (s) => 2 });
 	// @ts-expect-error an empty record (Empty)

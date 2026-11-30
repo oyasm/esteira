@@ -136,6 +136,14 @@ function typeCases() {
 	pipe<number>("e1")({ a: (s) => 1 }, { a: (s) => 2 });
 	// @ts-expect-error duplicate key inside parallel
 	pipe<number>("e2")({ a: (s) => 1 }, { parallel: { a: (s) => 2, b: (s) => 3 } });
+	// @ts-expect-error a key written as a number, then as a string
+	pipe<number>("e2b")({ 1: (s) => 1 }, { "1": (s) => 2 });
+	// @ts-expect-error a key written as a string, then as a number
+	pipe<number>("e2c")({ "1": (s) => 1 }, { 1: (s) => 2 });
+	// @ts-expect-error a parallel branch written as a number, then a key as a string
+	pipe<number>("e2d")({ parallel: { 1: (s) => 1 } }, { "1": (s) => 2 });
+	// @ts-expect-error a key written as a string, then a parallel branch as a number
+	pipe<number>("e2e")({ "1": (s) => 1 }, { parallel: { 1: (s) => 2 } });
 	// @ts-expect-error reserved name input
 	pipe<number>("e3")({ input: (s) => 1 });
 	// @ts-expect-error name with /
