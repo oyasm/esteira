@@ -16,12 +16,7 @@ import type {
 	UntypedPipe,
 } from "../types";
 import { compilePipe, declarationError } from "./compile";
-import {
-	DEF,
-	isPlainObject,
-	type PipeDef,
-	type StageDef,
-} from "./nodes";
+import { DEF, isPlainObject, type PipeDef, type StageDef } from "./nodes";
 
 const compiled = new WeakMap<object, CompiledPipe>();
 

@@ -6,7 +6,6 @@
  * Layer: declare.
  */
 import { describeNode } from "../domain/describe";
-import { type DeclarationCode, EsteiraError } from "../domain/errors";
 import { kindOf } from "../domain/kinds";
 import type {
 	CompiledNode,
@@ -17,185 +16,28 @@ import type {
 	ParallelNode,
 	PipeNode,
 	StepNode,
-	StepOptions,
-	StrategyNode,
-	WhenNode,
 } from "../domain/node";
-import { type NameRole, nameProblem } from "../domain/path";
-import type { Codec } from "../types";
+import { compileStrategy, compileWhen } from "./compile-branches";
 import {
-	type PipeDef,
-	pipeDefOf,
-	refOf,
-	type StageDef,
-	shapeOf,
-} from "./nodes";
+	type At,
+	compileOptions,
+	declarationError,
+	finish,
+	isNodeFn,
+	isRecord,
+	needFunction,
+	noAsyncInSync,
+	validateName,
+} from "./compile-options";
+import { type PipeDef, pipeDefOf, type StageDef, shapeOf } from "./nodes";
 
-/** @internal Builds the EsteiraError "declaration" thrown where a pipe is declared. */
-export function declarationError(
-	code: DeclarationCode,
-	message: string,
-	info: { pipe?: string; path?: string } = {},
-): EsteiraError<"declaration"> {
-	const pipe = info.pipe ?? "";
-	const path = info.path ?? "";
-	const where = [pipe && `pipe "${pipe}"`, path && `at "${path}"`]
-		.filter(Boolean)
-		.join(" ");
-	return new EsteiraError(
-		"declaration",
-		{ code, pipe, path },
-		`esteira: ${message}${where ? ` (${where})` : ""}`,
-	);
-}
+export { declarationError, validateName };
 
-/** @internal Throws EsteiraError "declaration" for a malformed or reserved name. Case names may be "input" or "parallel". */
-export function validateName(
-	name: unknown,
-	pipe: string,
-	kind: NameRole,
-	path: string = String(name),
-): void {
-	const problem = nameProblem(name, kind);
-	if (problem)
-		throw declarationError(problem.code, problem.message, { pipe, path });
-}
-
-interface At {
-	/** Name of the pipe whose declaration is being compiled (for errors). */
-	readonly pipe: string;
-	readonly name: string;
-	readonly path: string;
-	/** Mode of the enclosing pipe. */
-	readonly mode: Mode;
-}
-
-function isAsyncFunction(fn: unknown): boolean {
-	return typeof fn === "function" && fn.constructor?.name === "AsyncFunction";
-}
-
-function noAsyncInSync(fn: unknown, at: At, what: string): void {
-	if (at.mode === "sync" && isAsyncFunction(fn)) {
-		throw declarationError(
-			"async-in-sync",
-			`a sync pipe cannot have an async ${what}`,
-			at,
-		);
-	}
-}
-
-/** A function value, typed as the node function it becomes: typeof is all JavaScript can check. */
-function isNodeFn<Out = unknown>(value: unknown): value is NodeFn<Out> {
-	return typeof value === "function";
-}
-
-function needFunction<Out = unknown>(
-	value: unknown,
-	at: At,
-	what: string,
-): asserts value is NodeFn<Out> {
-	if (!isNodeFn<Out>(value)) {
-		throw declarationError("invalid-node", `${what} must be a function`, at);
-	}
-}
-
-const isCount = (n: unknown, min: number): n is number =>
-	typeof n === "number" && Number.isInteger(n) && n >= min;
-
-/** Validates the policy of a { run } node and returns it in its compiled form (codec unfolded). */
-function compileOptions(
-	node: Record<string, unknown>,
-	at: At,
-): StepOptions<unknown, unknown> | undefined {
-	const options: StepOptions<unknown, unknown> = {};
-	const bad = (message: string): never => {
-		throw declarationError("invalid-option", message, at);
-	};
-	if (node.retry !== undefined) {
-		const retry = node.retry;
-		if (typeof retry !== "object" || retry === null)
-			bad("retry must be { times, delay?, when? }");
-		const { times, delay, when, ...rest } = retry as Record<string, unknown>;
-		if (Object.keys(rest).length > 0)
-			bad(`unknown retry key ${Object.keys(rest).join(", ")}`);
-		if (!isCount(times, 0)) bad("retry.times must be an integer >= 0");
-		if (delay !== undefined) {
-			if (at.mode === "sync") {
-				throw declarationError(
-					"sync-delay",
-					"a sync pipe retries at once: retry.delay is not accepted",
-					at,
-				);
-			}
-			if (
-				typeof delay !== "function" &&
-				!(typeof delay === "number" && Number.isFinite(delay) && delay >= 0)
-			) {
-				bad("retry.delay must be a number >= 0 or a function");
-			}
-		}
-		if (when !== undefined && typeof when !== "function")
-			bad("retry.when must be a function");
-		options.retry = {
-			times: times as number,
-			...(delay !== undefined
-				? { delay: delay as number | ((attempt: number) => number) }
-				: {}),
-			...(when !== undefined
-				? { when: when as (error: unknown) => boolean }
-				: {}),
-		};
-	}
-	if (node.timeout !== undefined) {
-		if (at.mode === "sync")
-			throw declarationError("sync-timeout", "a sync pipe has no timeout", at);
-		const timeout = node.timeout;
-		if (
-			!(typeof timeout === "number" && Number.isFinite(timeout) && timeout > 0)
-		)
-			bad("timeout must be a number > 0");
-		options.timeout = timeout as number;
-	}
-	if (node.capture !== undefined) {
-		if (node.capture !== false && typeof node.capture !== "function")
-			bad("capture must be false or a redact function");
-		options.capture = node.capture as StepOptions["capture"];
-	}
-	if (node.codec !== undefined) {
-		if (node.encode !== undefined || node.decode !== undefined)
-			bad("use codec or encode/decode, not both");
-		const c = node.codec as Partial<Codec> | null;
-		if (
-			typeof c !== "object" ||
-			c === null ||
-			typeof c.encode !== "function" ||
-			typeof c.decode !== "function"
-		) {
-			bad("codec must be codec(encode, decode)");
-		}
-		options.encode = (c as Codec).encode;
-		options.decode = (c as Codec).decode;
-	} else if (node.encode !== undefined || node.decode !== undefined) {
-		if (
-			typeof node.encode !== "function" ||
-			typeof node.decode !== "function"
-		) {
-			bad("encode and decode go together, both functions");
-		}
-		options.encode = node.encode as (value: unknown) => unknown;
-		options.decode = node.decode as (data: unknown) => unknown;
-	}
-	if (node.snapshot !== undefined) {
-		if (node.snapshot !== false) bad("snapshot accepts only false");
-		options.snapshot = false;
-	}
-	return Object.keys(options).length > 0 ? options : undefined;
-}
-
-/** Freezes a compiled node, with the registry name its value was marked with (JSON), if any. */
-function finish<N extends CompiledNode>(node: N, value: unknown): N {
-	const ref = refOf(value);
-	return Object.freeze(ref === undefined ? node : { ...node, ref });
+/** Throws "invalid-node" unless the value is an object (shapeOf has already told its kind apart). */
+function literalOf(value: unknown, at: At): Record<string, unknown> {
+	if (!isRecord(value))
+		throw declarationError("invalid-node", "a node must be an object", at);
+	return value;
 }
 
 /** A pipe placed at a node: its stages are compiled again under "path/". */
@@ -226,7 +68,7 @@ function compileNested(
 function compileMount(value: unknown, at: At): PipeNode {
 	const direct = pipeDefOf(value);
 	if (direct) return finish(compileNested(direct, at, undefined), value);
-	const node = value as { pipe: unknown; from?: unknown };
+	const node = literalOf(value, at);
 	const def = pipeDefOf(node.pipe);
 	if (!def) throw declarationError("invalid-node", "pipe must be a pipe", at);
 	const from = node.from;
@@ -275,101 +117,6 @@ function compileRun(value: Record<string, unknown>, at: At): StepNode {
 	);
 }
 
-/**
- * The target of a when, as a node value: { when, run } targets run, { when, run, ...policy } targets
- * { run, ...policy } (the shape { when, then: { run, ...policy } } had), and the deprecated { when, then }
- * targets then. Both spellings compile to the same tree, so describe, version and snapshots agree.
- */
-function whenTarget(value: Record<string, unknown>, at: At): unknown {
-	if (Object.hasOwn(value, "then")) {
-		if (value.then === undefined)
-			throw declarationError("invalid-node", "when needs run", at);
-		return value.then;
-	}
-	const { when: _predicate, ...run } = value;
-	if (run.run === undefined)
-		throw declarationError("invalid-node", "when needs run", at);
-	return Object.keys(run).length === 1 ? run.run : run;
-}
-
-function compileWhen(value: Record<string, unknown>, at: At): WhenNode {
-	const predicate = value.when;
-	needFunction<boolean>(predicate, at, "when");
-	noAsyncInSync(predicate, at, "when predicate");
-	const target = compileValue(whenTarget(value, at), at);
-	return finish(
-		{
-			kind: "when",
-			name: at.name,
-			path: at.path,
-			mode: at.mode,
-			predicate,
-			target,
-		},
-		value,
-	);
-}
-
-function compileStrategy(
-	value: { strategy: unknown; cases: unknown; otherwise?: unknown },
-	at: At,
-): StrategyNode {
-	const selector = value.strategy;
-	needFunction<string>(selector, at, "strategy");
-	noAsyncInSync(selector, at, "strategy selector");
-	const declared = value.cases;
-	if (
-		!(typeof declared === "object" && declared !== null) ||
-		Object.keys(declared).length === 0
-	) {
-		throw declarationError(
-			"empty-cases",
-			"a strategy needs at least one case",
-			at,
-		);
-	}
-	const names = Object.keys(declared);
-	if (value.otherwise !== undefined && names.includes("otherwise")) {
-		throw declarationError(
-			"otherwise-conflict",
-			'a case named "otherwise" cannot be used with the otherwise option',
-			at,
-		);
-	}
-	const cases: Record<string, CompiledNode> = Object.create(null);
-	for (const name of names) {
-		const path = `${at.path}:${name}`;
-		validateName(name, at.pipe, "case", path);
-		cases[name] = compileValue((declared as Record<string, unknown>)[name], {
-			...at,
-			name,
-			path,
-		});
-	}
-	const otherwise =
-		value.otherwise === undefined
-			? {}
-			: {
-					otherwise: compileValue(value.otherwise, {
-						...at,
-						name: "otherwise",
-						path: `${at.path}:otherwise`,
-					}),
-				};
-	return finish(
-		{
-			kind: "strategy",
-			name: at.name,
-			path: at.path,
-			mode: at.mode,
-			selector,
-			cases: Object.freeze(cases),
-			...otherwise,
-		},
-		value,
-	);
-}
-
 function compileValue(value: unknown, at: At): CompiledNode {
 	const shape = shapeOf(value);
 	if (typeof shape === "object")
@@ -381,14 +128,11 @@ function compileValue(value: unknown, at: At): CompiledNode {
 		case "mount":
 			return compileMount(value, at);
 		case "run":
-			return compileRun(value as Record<string, unknown>, at);
+			return compileRun(literalOf(value, at), at);
 		case "when":
-			return compileWhen(value as Record<string, unknown>, at);
+			return compileWhen(literalOf(value, at), at, compileValue);
 		case "strategy":
-			return compileStrategy(
-				value as { strategy: unknown; cases: unknown; otherwise?: unknown },
-				at,
-			);
+			return compileStrategy(literalOf(value, at), at, compileValue);
 	}
 }
 

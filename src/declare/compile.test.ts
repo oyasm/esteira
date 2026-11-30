@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { makeCheckout, order, pay } from "../checkout.fixtures";
 import { EsteiraError } from "../domain/errors";
 import type {
-	CompiledNode,
 	FnStep,
 	ParallelNode,
 	PipeNode,
@@ -137,7 +136,7 @@ describe("tree", () => {
 			name: "otherwise",
 			path: "z:otherwise",
 		});
-		expect(c.byPath.get("z:otherwise")).toBe(z.otherwise as CompiledNode);
+		expect(c.byPath.get("z:otherwise")).toBe(z.otherwise);
 	});
 
 	test("a pipe mounted twice is compiled under each prefix", () => {
@@ -262,8 +261,9 @@ describe("tree", () => {
 			pipe<number>("p")({ a: whole }, { b: { pipe: whole } }),
 		);
 		for (const path of ["a", "b"]) {
-			const node = c.byPath.get(path) as CompiledNode;
-			expect(node).toMatchObject({ kind: "pipe", pipe: "whole" });
+			const node = c.byPath.get(path);
+			if (node?.kind !== "pipe") throw new Error(`no pipe node at ${path}`);
+			expect(node).toMatchObject({ pipe: "whole" });
 			expect("select" in node).toBe(false);
 		}
 	});
@@ -279,7 +279,8 @@ describe("tree", () => {
 			{ pipe: pay, from: () => order },
 			{ name: "card", path: "payment:card", mode: "async" },
 		);
-		expect((node as PipeNode).stages?.map((n) => n.path)).toEqual([
+		if (node.kind !== "pipe") throw new Error("expected a pipe node");
+		expect(node.stages?.map((n) => n.path)).toEqual([
 			"payment:card/auth",
 			"payment:card/capture",
 		]);
