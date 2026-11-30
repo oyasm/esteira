@@ -58,7 +58,7 @@ export interface PipeUseCases {
 	prepare(pipe: CompiledPipe, options: Options, extra?: object): object;
 	resume(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
 	cancel(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
-	toJSON(pipe: CompiledPipe): PipeSpec;
+	toJSON(pipe: CompiledPipe, options?: unknown): PipeSpec;
 	fromJSON(
 		spec: unknown,
 		registry: Registry,
@@ -167,9 +167,9 @@ const proto = {
 	describe(this: object) {
 		return entryOf(this).compiled.describe();
 	},
-	toJSON(this: object) {
+	toJSON(this: object, options?: unknown) {
 		const entry = entryOf(this);
-		return entry.use.toJSON(entry.compiled);
+		return entry.use.toJSON(entry.compiled, options);
 	},
 };
 Object.freeze(proto);

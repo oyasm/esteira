@@ -1324,3 +1324,146 @@ describe("version and timeout { ms, settle } in JSON", () => {
 		expect(issues({ ms: 5, settle: true })).toEqual([]);
 	});
 });
+
+describe("toJSON({ registry }): a pipe declared in TypeScript as a spec", () => {
+	type Order = { id: string; total: number };
+	const findOrder = (s: { input: string }): Order => ({
+		id: s.input,
+		total: s.input.length,
+	});
+	const charge = (s: { order: Order }) => `charged ${s.order.total}`;
+	const refund = (charged: string) => `refund of ${charged}`;
+	const refundWithState = (charged: string, s: { order: Order }) =>
+		`${charged} ${s.order.id}`;
+	const approve = (raw: unknown) => raw as { ok: boolean };
+	const isNetwork = (error: unknown) => error instanceof RangeError;
+	const dates = codec(
+		(v: Date) => v.getTime(),
+		(x: number) => new Date(x),
+	);
+	const stamp = () => new Date(5);
+	const registry = {
+		functions: {
+			findOrder,
+			charge,
+			refund,
+			// an undo of (output, state): not a registered function by its type, held here to stay opaque
+			refundWithState: refundWithState as never,
+			approve,
+			stamp,
+		},
+		retryWhen: { isNetwork },
+		codecs: { dates },
+	};
+
+	const flow = pipe<string, Date>("flow")(
+		{ order: findOrder },
+		{
+			charge: {
+				run: charge,
+				retry: { times: 2, when: isNetwork },
+				undo: refund,
+			},
+		},
+		{ parallel: { at: { run: stamp, codec: dates }, again: findOrder } },
+		{ done: { run: stamp, encode: dates.encode, decode: dates.decode } },
+	);
+
+	test("registered functions, retry conditions, codecs and undos are written by name", () => {
+		expect(flow.toJSON({ registry })).toEqual({
+			name: "flow",
+			mode: "async",
+			stages: [
+				{ order: { use: "findOrder" } },
+				{
+					charge: {
+						use: "charge",
+						retry: { times: 2, when: "isNetwork" },
+						undo: { use: "refund" },
+					},
+				},
+				{
+					parallel: {
+						at: { use: "stamp", codec: "dates" },
+						again: { use: "findOrder" },
+					},
+				},
+				{ done: { use: "stamp", codec: "dates" } },
+			],
+		});
+	});
+
+	test("the spec loads over the same registry: same describe, version and output", async () => {
+		const spec = flow.toJSON({ registry });
+		expect(validateSpec(spec, registry)).toEqual([]);
+		const again = fromJSON(spec, registry);
+		expect(again.describe()).toEqual(flow.describe());
+		expect(versionOf(compiledOf(again))).toBe(versionOf(compiledOf(flow)));
+		expect(await again.run("abc")).toEqual(await flow.run("abc"));
+		expect(again.toJSON()).toEqual(spec);
+	});
+
+	test("without a registry, and for JSON.stringify, the nodes stay opaque", () => {
+		const bare = flow.toJSON();
+		expect(bare.stages[0]).toEqual({
+			order: { opaque: "step", path: "order", reason: "function" },
+		});
+		expect(JSON.parse(JSON.stringify(flow))).toEqual(
+			JSON.parse(JSON.stringify(bare)),
+		);
+		expect(JSON.parse(JSON.stringify({ flow })).flow).toEqual(
+			JSON.parse(JSON.stringify(bare)),
+		);
+		expect(flow.toJSON({})).toEqual(bare);
+		expect(flow.toJSON({ registry: {} })).toEqual(bare);
+	});
+
+	test("what the registry does not hold, or JSON cannot say, stays opaque", () => {
+		const p = pipe<string>("p")(
+			{ order: findOrder },
+			{ inline: (s) => s.order.id },
+			{ undone: { run: charge, undo: refundWithState } },
+			{
+				pick: {
+					strategy: (s) => (s.order.total > 1 ? "a" : "b"),
+					cases: { a: charge, b: charge },
+				},
+			},
+			{ ask: { wait: { validate: approve } } },
+			{ maybe: { when: (s) => s.ask.ok, run: charge } },
+		);
+		const stages = p.toJSON({ registry }).stages as unknown as Record<
+			string,
+			Record<string, unknown>
+		>[];
+		expect(stages[0]).toEqual({ order: { use: "findOrder" } });
+		expect(stages[1]?.inline).toMatchObject({
+			opaque: "step",
+			reason: "function",
+		});
+		expect(stages[2]?.undone).toMatchObject({ opaque: "step", reason: "undo" });
+		expect(stages[3]?.pick).toMatchObject({
+			opaque: "strategy",
+			reason: "selector",
+		});
+		expect(stages[4]).toEqual({ ask: { wait: { validate: "approve" } } });
+		expect(stages[5]?.maybe).toMatchObject({
+			opaque: "when",
+			reason: "predicate",
+		});
+	});
+
+	test("a mounted pipe is written inline, with its registered steps", () => {
+		const inner = pipe<{ order: Order }, Date>("inner")({ pay: stamp });
+		const outer = pipe<string>("outer")({ order: findOrder }, { paid: inner });
+		expect(outer.toJSON({ registry }).stages[1]).toEqual({
+			paid: {
+				pipe: {
+					name: "inner",
+					mode: "async",
+					stages: [{ pay: { use: "stamp" } }],
+				},
+			},
+		});
+	});
+});

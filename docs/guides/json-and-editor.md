@@ -45,13 +45,14 @@ A pipe can be written as data: a JSON spec whose nodes name functions registered
 - A `when` node is `{ "when": "$path", "run": node }` (or `{ "when": { "gt": ["$total", 100] }, "run": node }`); the policy goes on the inner node. `"then"` was removed in 0.8: a spec that has it is an `invalid_shape` issue that points at the key; write the target as `"run"`.
 - The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `EsteiraError` with code `"invalid-spec"`, whose `details.issues` lists every problem found. To list the issues without building the pipe, use `validateSpec(spec, registry)` from `esteira/spec`, which returns them (`[]` when the spec is valid).
 - `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node, `{ "opaque": "step", "path": "a", "reason": "function" }`, which `fromJSON` rejects.
+- **A pipe declared in TypeScript as a spec:** `pipe.toJSON({ registry })` writes by its name in the registry every step function, wait `validate`, retry condition (`retry.when`), codec (`codec`, or the same `encode` and `decode`) and undo that the registry holds, by identity. A pipe whose steps are registered functions (not inline lambdas) then becomes a spec that `fromJSON` loads over the same registry, with the same `describe()` and snapshot `version`. What stays opaque: an inline function; the selector of a `strategy`, the predicate of a `when`, the list of a `map` and a `from` written as functions (JSON writes those as paths and expressions); and an undo that declares more than one parameter (JSON calls an undo with `(output, ctx)`, not `(output, state, ctx)`). A mounted pipe is written inline. From the terminal: `esteira json flows.ts --pipe checkout` (see `packages/cli`).
 - A pipe built from JSON has **no static types**: its state, entry and output are `unknown`. It has no 12-stage limit.
 - Pass the parsed object, not the JSON text.
 
 ## Typed declaration or JSON?
 
 - A pipe written in TypeScript has full static types: the state of every step, the entry and the output. A pipe from `fromJSON` has none (all `unknown`), because the spec is data; the checks are the ones of `validateSpec`, at load time.
-- Everything the JSON can say, TypeScript can say; the reverse is not true (an inline function is an opaque node in `toJSON()`).
+- Everything the JSON can say, TypeScript can say; the reverse is not true (an inline function is an opaque node in `toJSON()`; `toJSON({ registry })` names the functions the registry holds).
 - `esteira-codegen` closes the loop: `toTypeScript(spec, { imports, ... })` writes the TypeScript declaration of a spec, with the semantics of `fromJSON`, so a flow drawn in the editor can become reviewed, type-checked code.
 
 ## Validating without building

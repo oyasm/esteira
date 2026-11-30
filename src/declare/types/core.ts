@@ -8,7 +8,7 @@ import type { Description, Mode, NodeKind } from "../../domain/node";
 import type { RunOptions } from "./options";
 import type { CancelOutcome, RunOutcome } from "./outcome";
 import type { Snapshot } from "./snapshot";
-import type { PipeSpec } from "./spec";
+import type { PipeSpec, Registry } from "./spec";
 import type { StateAt, StepsOf } from "./state";
 
 // ---------- basics ----------
@@ -301,8 +301,22 @@ export interface Pipe<
 	): Result<M, CancelOutcome>;
 	/** Static tree of the pipe, without running anything. */
 	describe(): Description;
-	/** The JSON spec of the pipe (0.3); nodes that are not registered references are opaque. */
-	toJSON(): PipeSpec;
+	/**
+	 * The JSON spec of the pipe. A pipe built by pipe.fromJSON gives its spec back. In a pipe declared in
+	 * TypeScript, a node JSON cannot name is opaque ({ opaque, path, reason }, which fromJSON refuses); with
+	 * `registry`, a step function, a wait validate, an undo of one parameter, a retry condition or a codec that
+	 * the registry holds is written by its name there, so such a pipe becomes a spec fromJSON loads over the
+	 * same registry. Selectors, predicates, map lists and `from` functions stay opaque: JSON writes them as
+	 * paths and expressions. JSON.stringify(pipe) calls it without a registry.
+	 * @example
+	 * const registry = { functions: { findUser, charge } };
+	 * const flow = pipe<Order>("flow")({ user: findUser }, { charge: { run: charge, retry: { times: 2 } } });
+	 * flow.toJSON({ registry }); // { name: "flow", mode: "async", stages: [{ user: { use: "findUser" } }, ...] }
+	 */
+	toJSON(options?: {
+		/** The registry whose functions, retry conditions and codecs are written by name. */
+		readonly registry?: Registry;
+	}): PipeSpec;
 }
 
 /** Any pipe, whatever its types. */
