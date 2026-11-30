@@ -21,19 +21,32 @@ interface StageEnv {
 	claim(name: string, pointer: string): boolean;
 }
 
+/** The keys of a pipe spec: the root may also carry a manual version. */
 function checkPipeKeys(
 	w: Walker,
 	spec: Record<string, unknown>,
 	pointer: string,
+	prefix: string,
 ): void {
+	const root = prefix === "";
 	for (const key of Object.keys(spec)) {
+		if (key === "version" && root) continue;
 		if (key !== "name" && key !== "mode" && key !== "stages")
 			w.issue(
 				"invalid_shape",
 				at(pointer, key),
-				`unknown key "${key}" (a pipe spec has name, mode and stages)`,
+				root
+					? `unknown key "${key}" (a pipe spec has name, mode, version and stages)`
+					: `unknown key "${key}" (a pipe spec has name, mode and stages)`,
 			);
 	}
+	if (root && spec.version !== undefined)
+		if (typeof spec.version !== "string" || spec.version === "")
+			w.issue(
+				"invalid_shape",
+				at(pointer, "version"),
+				"the version must be a non-empty string",
+			);
 	if (typeof spec.name !== "string" || spec.name === "")
 		w.issue(
 			"invalid_shape",
@@ -207,7 +220,7 @@ export function checkPipe(
 		w.issue("invalid_shape", pointer, "a pipe spec must be an object");
 		return;
 	}
-	checkPipeKeys(w, spec, pointer);
+	checkPipeKeys(w, spec, pointer, prefix);
 	const mode = checkMode(w, spec, pointer, prefix, enclosing);
 	const stages = spec.stages;
 	if (!Array.isArray(stages) || stages.length === 0) {

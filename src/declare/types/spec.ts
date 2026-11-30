@@ -31,12 +31,23 @@ export interface SpecRetry {
 	readonly when?: string;
 }
 
+/** The object form of a timeout in a spec. */
+export interface SpecTimeout {
+	/** Integer ms > 0. */
+	readonly ms: number;
+	/** A retry after a timeout starts only once the timed-out attempt has settled. */
+	readonly settle?: true;
+}
+
 /** Policy keys a "use", "pipe" or "value" node may carry. */
 export interface SpecPolicy {
 	/** Not on "value". */
 	readonly retry?: SpecRetry;
-	/** Not on "value"; not allowed in "sync". */
-	readonly timeout?: number;
+	/**
+	 * Ms an attempt may take, or { ms, settle: true } (a retry then waits for the timed-out attempt to settle).
+	 * Not on "value"; not allowed in "sync".
+	 */
+	readonly timeout?: number | SpecTimeout;
 	readonly capture?: false;
 	/** Name in registry.codecs. */
 	readonly codec?: string;
@@ -138,6 +149,11 @@ export interface PipeSpec {
 	readonly name: string;
 	/** Default "async"; toJSON() always writes it. */
 	readonly mode?: Mode;
+	/**
+	 * Manual version of the pipe, stored in snapshots in place of the structural hash (as in
+	 * pipe(name, { version })); toJSON() writes it when the pipe has one. Only on the root spec.
+	 */
+	readonly version?: string;
 	/** The stages, in order: one key (the step name) with its node, or a parallel group. */
 	readonly stages: readonly StageSpec[];
 }

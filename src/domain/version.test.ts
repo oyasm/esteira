@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
 import { codec } from "../declare/nodes";
 import { compiledOf } from "../declare/pipe";
+import { EsteiraError } from "./errors";
 import { canonical, fnv1a64, structureOf, versionOf } from "./version";
 
 const v = (p: object) => versionOf(compiledOf(p as never));
@@ -175,5 +176,70 @@ describe("version", () => {
 			const text = await Bun.file(new URL(path, import.meta.url)).text();
 			expect(text).not.toMatch(/from\s+["']node:/);
 		}
+	});
+});
+
+describe("manual version", () => {
+	type Snap = Parameters<ReturnType<typeof three>["resume"]>[0];
+	const three = (version: string, b: (n: number) => number) =>
+		pipe<number, number>("p", { version })(
+			{ a: (s) => s.input },
+			{ b: (s) => b(s.a) },
+			{ c: (s) => s.b + 1 },
+		);
+	/** The snapshot taken after step a of a run of p. */
+	async function afterA(p: ReturnType<typeof three>): Promise<Snap> {
+		const snapshots: Snap[] = [];
+		await p.run(1, { onSnapshot: (s) => void snapshots.push(s) });
+		const first = snapshots[0];
+		if (!first) throw new Error("no snapshot");
+		return first;
+	}
+
+	test("replaces the structural hash in versionOf and in snapshots", async () => {
+		const p = three("2026-11", (n) => n);
+		expect(v(p)).toBe("2026-11");
+		expect((await afterA(p)).version).toBe("2026-11");
+		expect(v(base())).toMatch(/^1:/);
+	});
+
+	test("the same manual version resumes after the body or the order of a step changed", async () => {
+		const snapshot = await afterA(three("v1", (n) => n));
+		const changedBody = three("v1", (n) => n * 10);
+		expect(await changedBody.resume(snapshot)).toBe(11);
+		const reordered = pipe<number, number>("p", { version: "v1" })(
+			{ a: (s) => s.input },
+			{ x: () => 5 },
+			{ b: (s) => s.a + s.x },
+			{ c: (s) => s.b + 1 },
+		);
+		expect(await reordered.resume(snapshot as never)).toBe(7);
+	});
+
+	test("a different manual version is EsteiraError snapshot-mismatch with reason version", async () => {
+		const snapshot = await afterA(three("v1", (n) => n));
+		const error = await three("v2", (n) => n)
+			.resume(snapshot)
+			.catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(EsteiraError);
+		expect(error).toMatchObject({
+			code: "snapshot-mismatch",
+			details: { reason: "version", expected: "v2", actual: "v1" },
+		});
+	});
+
+	test("a snapshot of the hashed pipe does not resume the same pipe with a manual version", async () => {
+		const hashed = pipe.sync<number>("s")(
+			{ a: (s) => s.input },
+			{ b: (s) => s.a },
+		);
+		const snapshots: unknown[] = [];
+		hashed.run(1, { onSnapshot: (s) => void snapshots.push(s) });
+		const manual = pipe.sync<number>("s", { version: "1" })(
+			{ a: (s) => s.input },
+			{ b: (s) => s.a },
+		);
+		expect(() => manual.resume(snapshots[0] as never)).toThrow(EsteiraError);
+		expect(v(manual)).toBe("1");
 	});
 });

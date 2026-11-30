@@ -63,11 +63,16 @@ class Builder {
 		readonly declare: DeclarePipe,
 	) {}
 
-	pipe(spec: PipeSpec | InlinePipeSpec, mode: Mode): UntypedPipe {
+	pipe(
+		spec: PipeSpec | InlinePipeSpec,
+		mode: Mode,
+		version?: string,
+	): UntypedPipe {
 		return this.declare(
 			spec.name,
 			mode,
 			spec.stages.map((stage) => this.stage(stage, mode)),
+			version,
 		);
 	}
 
@@ -294,5 +299,9 @@ export function fromJSON(
 		throw invalidSpec(issues, name);
 	}
 	const s = spec as PipeSpec;
-	return new Builder(registry ?? {}, declare).pipe(s, s.mode ?? "async");
+	return new Builder(registry ?? {}, declare).pipe(
+		s,
+		s.mode ?? "async",
+		s.version,
+	);
 }

@@ -836,21 +836,45 @@ export interface Declarator<E, O, P, M extends Mode> {
 	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12], M>;
 }
 
+/** The options of pipe(name, options) and pipe.sync(name, options); reachable as the second parameter of `pipe`. */
+export interface PipeOptions {
+	/**
+	 * The version stored in snapshots, in place of the hash of the pipe's structure. resume accepts a snapshot
+	 * when its version equals this one, whatever changed in the steps (bodies, order), and throws EsteiraError
+	 * "snapshot-mismatch" with reason "version" otherwise. Change it when old snapshots must no longer resume.
+	 * @example pipe<Order>("checkout", { version: "2026-11" })({ total: (s) => s.input.amount });
+	 */
+	readonly version?: string;
+}
+
 /** The type of `pipe`: declares async pipes, sync pipes (pipe.sync) and pipes from JSON (pipe.fromJSON). */
 export interface PipeFactory {
 	/**
-	 * Declares an async pipe: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12).
-	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name").
+	 * Declares an async pipe: pipe<Entry, Output, Parent>(name, options?)(stage1, ..., stage12).
+	 * `options.version` replaces the structural hash in snapshots (see the README, "Snapshots").
+	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name") or
+	 * options.version is not a non-empty string ("invalid-option").
+	 * @example
+	 * const greet = pipe<{ id: number }>("greet", { version: "2" })({ hello: (s) => `hi ${s.input.id}` });
+	 * await greet.run({ id: 1 });
 	 */
-	<E, O = unknown, P = unknown>(name: string): Declarator<E, O, P, "async">;
+	<E, O = unknown, P = unknown>(
+		name: string,
+		options?: PipeOptions,
+	): Declarator<E, O, P, "async">;
 	/**
 	 * Declares a sync pipe: run returns the output directly; no timeout, retry delay nor concurrency.
-	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name").
+	 * `options.version` works as in pipe(name, options).
+	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name") or
+	 * options.version is not a non-empty string ("invalid-option").
 	 * @example
 	 * const price = pipe.sync<{ base: number }>("price")({ tax: (s) => s.input.base * 0.1 }, { total: (s) => s.input.base + s.tax });
 	 * price.run({ base: 100 }); // 110
 	 */
-	sync<E, O = unknown, P = unknown>(name: string): Declarator<E, O, P, "sync">;
+	sync<E, O = unknown, P = unknown>(
+		name: string,
+		options?: PipeOptions,
+	): Declarator<E, O, P, "sync">;
 	/**
 	 * Builds a pipe from a JSON spec and a registry (0.3): "use", "pipe" and codec names are looked up in the
 	 * registry; "from", "when" and "strategy" are paths into the state ("$orders.method"). The pipe has no

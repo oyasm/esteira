@@ -8,6 +8,7 @@
  * Layer: declare.
  */
 import type { CompiledPipe } from "../domain/node";
+import { pinVersion } from "../domain/version";
 import type {
 	AnyPipe,
 	Mode,
@@ -23,11 +24,15 @@ import { DEF, isPlainObject, type PipeDef, type StageDef } from "./nodes";
 // biome-ignore lint/suspicious/noExplicitAny: the use cases run pipes of any type
 type Options = RunOptions<any>;
 
-/** @internal Declares an untyped pipe from its name, mode and stages: what spec/build.ts builds pipes with. */
+/**
+ * @internal Declares an untyped pipe from its name, mode, stages and manual version (if any): what
+ * spec/build.ts builds pipes with.
+ */
 export type DeclarePipe = (
 	name: string,
 	mode: Mode,
 	stages: readonly unknown[],
+	version?: string,
 ) => UntypedPipe;
 
 /**
@@ -253,15 +258,31 @@ function checkName(name: unknown): void {
 	}
 }
 
+/** The manual version in the options of pipe(name, options), or undefined; anything else is refused. */
+function versionOption(options: unknown, pipe: string): string | undefined {
+	if (options === undefined) return undefined;
+	const bad = (message: string) =>
+		declarationError("invalid-option", message, { pipe });
+	if (!isPlainObject(options)) throw bad("pipe options must be { version? }");
+	const extra = Object.keys(options).filter((key) => key !== "version");
+	if (extra.length > 0) throw bad(`unknown pipe option ${extra.join(", ")}`);
+	const { version } = options;
+	if (version !== undefined && (typeof version !== "string" || version === ""))
+		throw bad("version must be a non-empty string");
+	return version;
+}
+
 /**
  * @internal Builds a pipe from its name, mode and stages (any number), with the validation of a declaration;
- * its methods run with use.
+ * its methods run with use. A manual version, when given, is kept with the compiled tree and replaces its
+ * structural hash in snapshots and in the check of resume.
  */
 export function createPipe(
 	name: string,
 	mode: Mode,
 	stages: readonly unknown[],
 	use: PipeUseCases,
+	version?: string,
 ): UntypedPipe {
 	checkName(name);
 	const def: PipeDef = Object.freeze({
@@ -273,6 +294,7 @@ export function createPipe(
 		),
 	});
 	const compiled = compilePipe(def);
+	if (version !== undefined) pinVersion(compiled, version);
 	const pipe = Object.create(proto, {
 		name: { value: name, enumerable: true },
 		mode: { value: mode, enumerable: true },
@@ -288,17 +310,22 @@ export function createPipe(
  * (src/compose.ts) calls it once; tests call it with use cases of their own.
  */
 export function createPipeFactory(use: PipeUseCases): PipeFactory {
-	const declare: DeclarePipe = (name, mode, stages) =>
-		createPipe(name, mode, stages, use);
-	const declarator = (name: string, mode: Mode) => {
+	const declare: DeclarePipe = (name, mode, stages, version) =>
+		createPipe(name, mode, stages, use, version);
+	const declarator = (name: string, mode: Mode, options: unknown) => {
 		checkName(name);
-		return (...stages: unknown[]) => declare(name, mode, stages);
+		const version = versionOption(options, name);
+		return (...stages: unknown[]) => declare(name, mode, stages, version);
 	};
-	const factory = Object.assign((name: string) => declarator(name, "async"), {
-		sync: (name: string) => declarator(name, "sync"),
-		fromJSON: (spec: unknown, registry: Registry) =>
-			use.fromJSON(spec, registry, declare),
-	});
+	const factory = Object.assign(
+		(name: string, options?: unknown) => declarator(name, "async", options),
+		{
+			sync: (name: string, options?: unknown) =>
+				declarator(name, "sync", options),
+			fromJSON: (spec: unknown, registry: Registry) =>
+				use.fromJSON(spec, registry, declare),
+		},
+	);
 	// The overloads of PipeFactory type the stages; the implementation accepts any.
 	return factory as unknown as PipeFactory;
 }

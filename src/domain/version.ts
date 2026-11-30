@@ -1,6 +1,7 @@
 /**
  * Layer: domain. The version of a pipe, stored in every snapshot: a hash of its structure. resume compares it with the
- * version of the pipe it runs, and throws EsteiraError "snapshot-mismatch" when they differ. Pure and synchronous (it runs
+ * version of the pipe it runs, and throws EsteiraError "snapshot-mismatch" when they differ. A manual version
+ * (pipe(name, { version })) replaces the hash. Pure and synchronous (it runs
  * inside sync pipes), with no node: imports: TextEncoder and BigInt exist in Bun, Node >= 22 and browsers.
  */
 import { kindOf } from "./kinds";
@@ -76,11 +77,24 @@ export function structureOf(pipe: CompiledPipe): unknown {
 }
 
 const versions = new WeakMap<CompiledPipe, string>();
+const manual = new WeakMap<CompiledPipe, string>();
+
+/** Gives a compiled pipe a manual version, which versionOf returns in place of the hash. */
+export function pinVersion(pipe: CompiledPipe, version: string): void {
+	manual.set(pipe, version);
+	versions.set(pipe, version);
+}
+
+/** The manual version of a compiled pipe, or undefined when its version is the hash. */
+export function manualVersionOf(pipe: CompiledPipe): string | undefined {
+	return manual.get(pipe);
+}
 
 /**
- * The version of a pipe: "1:" and the FNV-1a 64 hash of its structure (see structureOf), cached per
- * compiled pipe. Limit: only the structure is hashed. Changing the body of a function, the function
- * registered under a name, or a selector without changing its cases is not detected.
+ * The version of a pipe: its manual version when it has one, else "1:" and the FNV-1a 64 hash of its
+ * structure (see structureOf), cached per compiled pipe. Limit of the hash: only the structure is hashed.
+ * Changing the body of a function, the function registered under a name, or a selector without changing
+ * its cases is not detected; a manual version is how to say that such a change breaks old snapshots.
  */
 export function versionOf(pipe: CompiledPipe): string {
 	let found = versions.get(pipe);

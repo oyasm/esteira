@@ -2,7 +2,8 @@
  * Retry and timeout of a node, for both modes. Retry: { times, delay?, when? }, where times counts the
  * extra attempts (the total is times + 1); no retry after an abort or an error from the checkpoint.
  * Timeout: the attempt gets a child signal that aborts with EsteiraError "timeout", and the node rejects without
- * waiting for it. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
+ * waiting for it; with settle, a retry starts only once the timed-out attempt has settled, so attempts never
+ * overlap. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
  */
 
 import { EsteiraError } from "../domain/errors";
@@ -14,7 +15,7 @@ import { closeScope, dropActive, emitRetry, emitStart } from "./emit";
 import { fail } from "./failure";
 import { childScope, isClosed, type Scope } from "./scope";
 import type { Frame } from "./state";
-import { chain, type Maybe, noop, recover } from "./util";
+import { chain, isThenable, type Maybe, noop, recover } from "./util";
 
 export interface Policy {
 	/** Extra attempts: the total is times + 1. */
@@ -23,6 +24,8 @@ export interface Policy {
 	readonly delay: (attempt: number) => number;
 	readonly when: ((error: unknown) => boolean) | undefined;
 	readonly timeout: number | undefined;
+	/** A retry after a timed-out attempt waits until that attempt settles. */
+	readonly settle: true | undefined;
 }
 
 const policies = new WeakMap<object, Policy | null>();
@@ -35,7 +38,7 @@ export function policyOf(
 	if (!options) return undefined;
 	const cached = policies.get(options);
 	if (cached !== undefined) return cached ?? undefined;
-	const { retry, timeout } = options;
+	const { retry, timeout, settle } = options;
 	let policy: Policy | null = null;
 	if (retry !== undefined || timeout !== undefined) {
 		const delay = retry?.delay;
@@ -49,6 +52,7 @@ export function policyOf(
 						: noDelay,
 			when: retry?.when,
 			timeout,
+			settle,
 		});
 	}
 	policies.set(options, policy);
@@ -110,17 +114,7 @@ export function runWithPolicy(
 	const timeout = d.timeout;
 	const ms = policy.timeout;
 	if (ms !== undefined && timeout === undefined)
-		throw fail(
-			f,
-			new EsteiraError("sync-violation", {
-				path: node.path,
-				reason: "timeout",
-			}),
-			node,
-			1,
-			"step",
-			scope,
-		);
+		throw fail(f, noTimers(node), node, 1, "step", scope);
 	const run = (n: number): Maybe<unknown> => {
 		counter.attempts = n;
 		if (scope.signal.aborted)
@@ -128,24 +122,58 @@ export function runWithPolicy(
 		if (n > 1 || counter.token === undefined)
 			counter.token = emitStart(f, scope, node, n, input);
 		const s = attemptScope(f, node, scope, n);
+		// The work of the attempt, kept so that a settling retry can wait for it after a timeout.
+		let work: Maybe<unknown>;
+		const timed = (inner: Scope) => {
+			work = attempt(n, inner);
+			return work;
+		};
 		return recover(
 			() =>
 				ms === undefined || timeout === undefined
 					? attempt(n, s)
-					: timeout(f, node, s, ms, n, (inner) => attempt(n, inner)),
+					: timeout(f, node, s, ms, n, timed),
 			(error) => {
 				const delay = retryDelay(f, node, scope, policy, n, error);
 				if (delay === undefined) throw error;
-				const wait = timeout === undefined ? 0 : delay;
-				emitRetry(f, scope, node, n, wait, error);
-				dropActive(f, counter.token);
-				counter.token = undefined;
-				if (wait === 0) return run(n + 1);
-				return chain(sleep(f, node, scope, n, wait), () => run(n + 1));
+				const next = () => {
+					const wait = timeout === undefined ? 0 : delay;
+					emitRetry(f, scope, node, n, wait, error);
+					dropActive(f, counter.token);
+					counter.token = undefined;
+					if (wait === 0) return run(n + 1);
+					return chain(sleep(f, node, scope, n, wait), () => run(n + 1));
+				};
+				if (policy.settle && isThenable(work))
+					return chain(settled(work, scope.signal), next);
+				return next();
 			},
 		);
 	};
 	return run(1);
+}
+
+/** The error of a timeout in a mode without timers (sync). */
+const noTimers = (node: CompiledNode) =>
+	new EsteiraError("sync-violation", { path: node.path, reason: "timeout" });
+
+/**
+ * Resolves once work settles (resolved or rejected), or as soon as signal aborts: an abort of the run does not
+ * wait for a hung attempt, and the retry that follows sees the abort.
+ */
+function settled(
+	work: PromiseLike<unknown>,
+	signal: AbortSignal,
+): Promise<void> {
+	return new Promise<void>((resolve) => {
+		if (signal.aborted) return resolve();
+		const done = () => {
+			signal.removeEventListener("abort", done);
+			resolve();
+		};
+		signal.addEventListener("abort", done, { once: true });
+		Promise.resolve(work).then(done, done);
+	});
 }
 
 /** The wait before a retry; an abort during it ends the node with phase "abort". */
