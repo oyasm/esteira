@@ -3,6 +3,9 @@
  * stage: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). The overloads stop at 12 stages; the
  * implementation accepts any number (pipes built from JSON have no limit). Declaring compiles and validates
  * the whole tree at once, so a malformed pipe throws EsteiraError "declaration" where it is declared.
+ * pipe.pipe(...stages) continues a pipe: it declares again, with the same name, mode, use cases and options,
+ * the raw stages of the pipe followed by the new ones, so the result is the pipe declared flat in one call
+ * (same version, same spec, interchangeable snapshots), and the pipe it continues is left as it is.
  * There is no module state: createPipeFactory(useCases) builds the factory, and every pipe it declares keeps
  * those use cases next to its compiled tree, so a pipe runs with the use cases of the factory that made it.
  * Layer: declare.
@@ -81,6 +84,10 @@ export interface PipeUseCases {
 interface Entry {
 	readonly compiled: CompiledPipe;
 	readonly use: PipeUseCases;
+	/** The stages as given to createPipe (frozen), which .pipe(...) declares again with its own after them. */
+	readonly raw: readonly unknown[];
+	/** The options the pipe was declared with, which .pipe(...) keeps: its manual version and migrations. */
+	readonly opts: DeclareOptions;
 }
 
 const entries = new WeakMap<object, Entry>();
@@ -183,6 +190,17 @@ const proto = {
 		const entry = entryOf(this);
 		return entry.use.toJSON(entry.compiled, options);
 	},
+	/** A new pipe: this one's stages, then these; same name, mode, use cases, version and migrations. */
+	pipe(this: object, ...stages: unknown[]): UntypedPipe {
+		const { compiled: c, use, raw, opts } = entryOf(this);
+		if (stages.length === 0)
+			throw declarationError(
+				"empty-pipe",
+				".pipe(...) needs at least one stage",
+				{ pipe: c.name },
+			);
+		return createPipe(c.name, c.mode, [...raw, ...stages], use, opts);
+	},
 };
 Object.freeze(proto);
 
@@ -265,12 +283,13 @@ export function createPipe(
 	options: DeclareOptions = {},
 ): UntypedPipe {
 	checkName(name);
+	const raw = Object.freeze([...stages]);
 	const def: PipeDef = Object.freeze({
 		kind: "pipe",
 		name,
 		mode,
 		stages: Object.freeze(
-			stages.map((stage, index) => stageOf(stage, name, index, mode)),
+			raw.map((stage, index) => stageOf(stage, name, index, mode)),
 		),
 	});
 	const compiled = compilePipe(def);
@@ -281,7 +300,7 @@ export function createPipe(
 		[DEF]: { value: def },
 	});
 	Object.freeze(pipe);
-	entries.set(pipe, { compiled, use });
+	entries.set(pipe, { compiled, use, raw, opts: options });
 	return pipe;
 }
 

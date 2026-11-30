@@ -1,7 +1,7 @@
 /**
  * Type tests of the chained form, checked by `bun check`: `pipe(name)(...stages).pipe(...stages)`, 1 to 12 stages
- * per call, with the Output inferred when it is omitted (docs/plans/prova-encadeamento). Pipe.pipe has no runtime
- * yet (the gate is about the types), so the cases live in a function that never runs.
+ * per call, with the Output inferred when it is omitted (docs/plans/prova-encadeamento). The cases are about the
+ * types and live in a function that never runs; the runtime of .pipe is tested in src/declare/chain.test.ts.
  */
 import { expect, test } from "bun:test";
 import { createEngine } from "./durable";

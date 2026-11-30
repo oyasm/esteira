@@ -85,7 +85,11 @@ export interface Chainable<E, P, St, M extends Mode> {
 	/**
 	 * Continues the pipe with 1 to 12 more stages and gives a new pipe; this one is left as it is. The stages see
 	 * the state after the last stage of this pipe, and the output of the new pipe is the output of its last stage
-	 * (fix it with `satisfies Pipe<Entry, Output>`).
+	 * (fix it with `satisfies Pipe<Entry, Output>`). The new pipe has the name, mode, version and migrations of
+	 * this one, and is the pipe declared with all the stages in one call: same version and JSON, so their
+	 * snapshots are interchangeable.
+	 * @throws EsteiraError "declaration" when a stage is invalid (its path counts the stages of this pipe), when a
+	 * key repeats one of this pipe ("duplicate-name"), or with no stage ("empty-pipe").
 	 * @example
 	 * const order = pipe<{ id: string }>("order")({ user: (s) => findUser(s.input.id) }, { cart: (s) => cartOf(s.user) });
 	 * const checkout = order.pipe({ total: (s) => sum(s.cart) }, { receipt: (s) => issue(s.user, s.total) });

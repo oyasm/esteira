@@ -31,7 +31,7 @@ export const DECLARATION_TYPES: Record<string, string[]> = {
 		"Wait",
 	],
 	"src/declare/types/core.ts": ["Clock", "Codec"],
-	"src/declare/types/declare.ts": ["PipeFactory"],
+	"src/declare/types/declare.ts": ["PipeFactory", "Chainable"],
 	"src/declare/types/options.ts": ["RunOptions"],
 	"src/domain/context.ts": ["TrailEntry"],
 };
