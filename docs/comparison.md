@@ -12,7 +12,7 @@ Read this first; it decides most choices.
 - **At-least-once per step.** A crash after a step's side effect and before its checkpoint runs the step again. Effects must be idempotent; `${ctx.runId}:${ctx.path}` is a stable key. There is no exactly-once.
 - **No server of its own.** There is no service to deploy, no queue, no timers, no database. The durable engine runs in your processes over a `RunStore`, `EventStore` and `Scheduler` that you implement (in-memory references exist for tests only). Reliability of delivery, scheduling and storage is whatever you build or buy.
 - **Concurrency is I/O concurrency.** One thread; `parallel` and `map` overlap waiting, not computation.
-- **Twelve stages per pipe.** The typed overloads stop at 12 stages; you nest pipes beyond that.
+- **Twelve stages per call.** The typed overloads stop at 12 stages; you continue with `.pipe(...)` (1 to 12 more per link) or nest pipes.
 - **Some annotations are required.** The item of a `map` and the output parameter of an `undo` cannot be inferred from the same object literal, so you annotate them. The same holds for `encode` and `decode`.
 - **No dashboard-as-a-service, no multi-tenant control plane, no SDKs for other languages.** The dashboard and editor are React components you embed.
 

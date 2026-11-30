@@ -141,7 +141,7 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
 - **A step is a record key.** `{ user: fn }` declares the step `user`; its output is `s.user` for every later step.
 - **The state `s`** is `{ input }` plus one key per step already completed, fully typed. Reading a step that has not run yet is a type error. `input` is reserved.
 - **A stage** is one argument of the declaration: a record with **exactly one key** (a named step), or a parallel stage `{ parallel: { ... }, concurrency? }`. A record with two keys, a repeated key or a malformed node is a type error and throws `EsteiraError` with code `"declaration"` where the pipe is declared.
-- **The output** of a pipe is the output of its last stage (for a parallel stage, the record of its branches), checked against `Output`.
+- **The output** of a pipe is the output of its last stage (for a parallel stage, the record of its branches). When `pipe<Entry>(name)` omits `Output` (or writes `unknown`), it is inferred from that stage, and `run`, `start` and `resume` give that type; when you write `Output`, the last stage is checked against it. A link of a chain (`.pipe`) never checks the output, so to fix the contract of an inferred pipe write `satisfies Pipe<Entry, Output>` after it.
 - **Paths** name every node, at every level, and do not change when you insert a step:
   - a top-level step: `user`; the root is `""`;
   - a parallel branch: its own key (`profile`); the group itself: `(profile+orders)` (it does not enter the state);
@@ -149,7 +149,19 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
   - a strategy case: `payment:card`, and inside it `payment:card/auth`; `otherwise` is `payment:otherwise`;
   - the target of a `when` shares the path of its step.
 - **Names** cannot be empty, contain `/ : + ( )`, start with `$` or `~`, or be `__proto__`, `constructor` or `prototype`. `input` and `parallel` are reserved step names.
-- **At most 12 stages per pipe** (the typed overloads stop there). For more, nest pipes: a parallel stage and a strategy count as one stage each.
+- **12 stages per call; continue with `.pipe(...)`.** The typed overloads stop at 12 stages, and `.pipe(...stages)` adds 1 to 12 more (a parallel stage and a strategy count as one stage each):
+
+  ```ts
+  const intake = pipe<Order>("fulfillment")(
+  	/* up to 12 stages */
+  	{ order: (s) => load(s.input.id) },
+  );
+  const fulfillment = intake
+  	.pipe({ label: (s) => labelOf(s.order) }, { tracking: (s) => track(s.label) })
+  	.pipe({ done: (s) => s.tracking }) satisfies Pipe<Order, string>;
+  ```
+
+  The chained pipe is the pipe of all the stages declared in one call (same paths, `describe()`, `toJSON()` and snapshot `version`), and the stages of each link see the state after the last stage before it. The pipe it continues is left as it is. `examples/long-flow.ts` chains 24 stages. Nesting pipes still works, and is the way to retry or reuse a group.
 
 
 ## Building pipes
@@ -376,7 +388,7 @@ Each entry exports only what a user needs to name; everything else is an option 
 
 | Entry             | Values                                                                                                                                                    | Types                                                                                                                                         |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@esteira/core` | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON`; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
+| `@esteira/core` | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON` and `.pipe(...stages)` to continue past 12 stages; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
 | `@esteira/core/observe` | `monitor`, `renderTree`, `toMermaid`, `applyEvent`, `createRunView`                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
 | `@esteira/core/spec`    | `validateSpec`, `parseExpr`, `specSchema`                                                                                                                | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
 | `@esteira/core/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
@@ -393,7 +405,7 @@ Types that are not exported by name can still be reached from the ones that are,
 - `Snapshot<P>`: a union discriminated by `at`, with values in their encoded form.
 - `RunOutcome<P>`: what `start()` gives, discriminated by `status`.
 
-Pipes declare at most 12 stages; nest pipes for more.
+A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which gives a new pipe (`Pipe & Chainable`), or nest pipes.
 
 
 ## What Esteira does not do
@@ -402,7 +414,7 @@ Pipes declare at most 12 stages; nest pipes for more.
 - **Steps run at least once.** A crash between a step's effect and its checkpoint runs the step again on resume; make effects idempotent (`${ctx.runId}:${ctx.path}` is a stable key).
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
-- **At most 12 stages per pipe** (typed overloads); nest pipes for more. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
+- **12 stages per call** (typed overloads); `.pipe(...)` continues past that. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
 - Not in this version: going back to an earlier step, a mode that collects errors and schema validation at the edges.
 
 ## License

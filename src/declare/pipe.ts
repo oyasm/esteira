@@ -1,7 +1,8 @@
 /**
  * pipe(), pipe.sync() and the pipe object. A pipe is declared by a variadic call with one argument per
- * stage: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). The overloads stop at 12 stages; the
- * implementation accepts any number (pipes built from JSON have no limit). Declaring compiles and validates
+ * stage: pipe<Entry, Output, Parent>(name)(stage1, ..., stage12). The overloads stop at 12 stages per call and
+ * .pipe(...stages) continues with 12 more; the implementation accepts any number (pipes built from JSON have
+ * no limit). Declaring compiles and validates
  * the whole tree at once, so a malformed pipe throws EsteiraError "declaration" where it is declared.
  * pipe.pipe(...stages) continues a pipe: it declares again, with the same name, mode, use cases and options,
  * the raw stages of the pipe followed by the new ones, so the result is the pipe declared flat in one call

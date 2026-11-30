@@ -941,7 +941,7 @@ export interface PipeOptions {
 /** The type of `pipe`: declares async pipes, sync pipes (pipe.sync) and pipes from JSON (pipe.fromJSON). */
 export interface PipeFactory {
 	/**
-	 * Declares an async pipe: pipe<Entry, Output, Parent>(name, options?)(stage1, ..., stage12).
+	 * Declares an async pipe: pipe<Entry, Output, Parent>(name, options?)(stage1, ..., stage12); continue past 12 with `.pipe(...stages)`.
 	 * `options.version` replaces the structural hash in snapshots, and `options.migrate` carries old snapshots
 	 * forward (see the README, "Snapshots").
 	 * @throws EsteiraError "declaration" when the name is not a non-empty string ("invalid-pipe-name"), or
