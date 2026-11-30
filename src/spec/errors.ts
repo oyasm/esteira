@@ -1,3 +1,7 @@
+/**
+ * The EsteiraError "invalid-spec" for a spec that cannot be loaded.
+ * Layer: spec
+ */
 import { EsteiraError, type SpecIssue } from "../domain/errors";
 
 /** Builds the EsteiraError "invalid-spec" for a spec that cannot be loaded: every issue, in spec order. */

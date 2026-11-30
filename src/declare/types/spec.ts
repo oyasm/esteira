@@ -64,16 +64,23 @@ export type StrategySpec = Not<Exclude<Kinds, "strategy">> & {
 	readonly cases: { readonly [key: string]: NodeSpec };
 	readonly otherwise?: NodeSpec;
 };
-/** { when, run }: runs run when the path is truthy; skipped, the step adds undefined. */
+/**
+ * { when, run }: runs run when the path is truthy; skipped, the step adds undefined.
+ *
+ * The policy of the run target can be written on the when, like in TypeScript
+ * ({ "when": "$p", "run": node, "retry": {...} }), or inside run ({ "when": "$p", "run": { "use": "f", "retry": {...} } });
+ * giving it on both is an issue, and it needs a use, pipe or value in run. toJSON always writes the policy inside run,
+ * which is the canonical JSON form. The deprecated then takes no policy.
+ */
 export type WhenSpec = Not<Exclude<Kinds, "when">> & {
 	/** Truthy runs "run". */
 	readonly when: SpecPath;
 } & (
-		| {
-				/** The node run when the path is truthy; its policy goes on it. */
+		| ({
+				/** The node run when the path is truthy; the policy of the when goes on it. */
 				readonly run: NodeSpec;
 				readonly then?: never;
-		  }
+		  } & SpecPolicy)
 		| {
 				/** @deprecated Use "run": { "when": "$x", "run": {...} }. Still read; toJSON writes it back as it was read. */
 				readonly then: NodeSpec;
