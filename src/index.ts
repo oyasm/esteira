@@ -11,7 +11,6 @@ export {
 	SyncViolation,
 	UnmatchedCase,
 } from "./errors";
-export { InvalidSpec } from "./json";
 export { toMermaid } from "./observe/mermaid";
 export {
 	type Monitor,
@@ -24,6 +23,7 @@ export {
 } from "./observe/monitor";
 export { renderTree } from "./observe/render";
 export { SnapshotMismatch, type SnapshotMismatchReason } from "./resume";
+export { InvalidSpec } from "./spec";
 export type {
 	AnyPipe,
 	Clock,
@@ -76,4 +76,4 @@ import "./run-sync";
 import "./events";
 import "./snapshot";
 import "./resume";
-import "./json";
+import "./spec";
