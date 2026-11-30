@@ -326,16 +326,20 @@ export type Guard<S> = {
 	readonly ""?: never;
 	readonly parallel?: never;
 };
-export type Keyed<S, M extends Mode> = {
+/**
+ * The record of a named step. G is the state whose keys Guard refuses; the declarator passes unknown (malformed
+ * keys only) and refuses repeated keys in Check, which is cheaper and keeps the declaration of Chain linear.
+ */
+export type Keyed<S, M extends Mode, G = S> = {
 	readonly [k: string]: NodeV<S, M>;
-} & Guard<S>;
+} & Guard<G>;
 /** { parallel: { ...branches }, concurrency?, settle? }: steps that run at the same time and all add to the state. */
-export type ParallelStage<S, M extends Mode> = {
+export type ParallelStage<S, M extends Mode, G = S> = {
 	/**
 	 * The branches, by step name; each sees the state before the group. The first branch to fail fails the
 	 * group and aborts the others. In a sync pipe the branches run one after the other.
 	 */
-	parallel: { readonly [k: string]: NodeV<S, M> } & Guard<S>;
+	parallel: { readonly [k: string]: NodeV<S, M> } & Guard<G>;
 	/** How many branches may run at once (async only); all of them by default. */
 	concurrency?: M extends "sync" ? never : number;
 	/**
@@ -351,7 +355,9 @@ export type ParallelStage<S, M extends Mode> = {
 /** The outcome of a branch of a group with settle (or of an item of a map with settle). */
 export type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 /** A stage: a record with exactly one key (a named step), or { parallel: { ...branches }, concurrency? }. */
-export type Stage<S, M extends Mode> = Keyed<S, M> | ParallelStage<S, M>;
+export type Stage<S, M extends Mode, G = S> =
+	| Keyed<S, M, G>
+	| ParallelStage<S, M, G>;
 
 // ---------- outputs ----------
 

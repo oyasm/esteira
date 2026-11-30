@@ -1,17 +1,22 @@
 /**
- * The declarator: `pipe<Entry, Output, Parent>(name)(stage1, ..., stage12)`, the factory that hands it out,
- * and `Added`, the state each stage adds (rule A1: `any` while a stage is still its provisional constraint).
- * The twelve overloads of Declarator stay together in this one file, above the ~400-line target, because they
- * are one signature written twelve times (a variadic tuple does not infer later stages; see
- * docs/plans/prova-tipos) and must change together. Each overload threads the state with `Added` and
- * validates each parameter with `Check` (rule A2, check.ts).
- * `Added` is declared here and not in stage.ts on purpose: a generic alias referenced through an import gets
- * its own instantiation cache entry, and the overloads reference `Added` 78 times, which cost about 900
- * extra instantiations (3%) in tests/type-perf when it was imported. Layer: declare (types only).
+ * The declarator: `pipe<Entry, Output, Parent>(name)(stage1, ..., stage12)` and `.pipe(stage1, ..., stage12)`,
+ * both the same twelve overloads (Chain, over a base state B), the factory that hands them out, and `Added`, the
+ * state each stage adds (rule A1: `any` while a stage is still its provisional constraint). The overloads stay
+ * together in this one file, above the ~400-line target, because they are one signature written twelve times (a
+ * variadic tuple does not infer later stages; see docs/plans/prova-tipos) and must change together. Each
+ * overload threads the state with `Added` and validates each parameter with `Check` (rule A2, check.ts); the
+ * constraint of a stage guards only malformed keys (Stage<S, M, unknown>), and Check refuses repeated ones: a
+ * guard over the generic base B made the declaration of Chain exponential in TS 5.9 (docs/plans/prova-encadeamento).
+ * The output is inferred from the last stage when Output is omitted (`Out`). `.pipe` lives in Chainable,
+ * intersected with Pipe (`Chained`), and not in Pipe: as a member it entered the variance of Pipe.
+ * `Added`, `Out` and the fold of a chain's base are declared here and not in stage.ts on purpose: a generic
+ * alias referenced through an import gets its own instantiation cache entry, and the overloads reference `Added`
+ * 78 times, which cost about 900 extra instantiations (3%) in tests/type-perf when it was imported.
+ * Layer: declare (types only).
  */
 import type { Mode } from "../../domain/node";
 import type { Check } from "./check";
-import type { Pipe, UntypedPipe, WithParent } from "./core";
+import type { Pipe, WithParent } from "./core";
 import type { PipeSpec, Registry } from "./spec";
 import type { OutOf, Stage } from "./stage";
 
@@ -44,130 +49,168 @@ export type S0<E, P> = {
 	input: E;
 } & WithParent<P>;
 
-/** The call that receives the stages of a pipe: from 1 to 12; above that, nest pipes. */
-export interface Declarator<E, O, P, M extends Mode> {
-	<const R1 extends Stage<S0<E, P>, M>>(
-		r1: R1 & Check<R1, S0<E, P>, O>,
-	): Pipe<E, O, P, [R1], M>;
+/**
+ * The output a pipe declares: O when given, otherwise the output of its last stage R (an explicit unknown
+ * infers too). Mirrors check.ts: a group gives the record of its branch outputs (their outcomes with settle),
+ * a keyed stage the output of its only key.
+ */
+export type Out<O, R> = unknown extends O ? LastOut<R> : O;
+type LastOut<R> = R extends { parallel: infer B; settle?: infer T }
+	? {
+			[K in keyof B]: [T] extends [true]
+				? { ok: true; value: OutOf<B[K]> } | { ok: false; error: unknown }
+				: OutOf<B[K]>;
+		}
+	: OutOf<R[keyof R]>;
+/** The stages of a chained pipe: the earlier ones, then the new ones; unknown stays unknown (an untyped pipe). */
+type Join<Pre, R extends readonly unknown[]> = Pre extends readonly unknown[]
+	? [...Pre, ...R]
+	: unknown;
+type Fold<St, Acc> = St extends readonly [infer H, ...infer T]
+	? Fold<T, Acc & Added<H>>
+	: Acc;
+/** The state after the stages St of a pipe: S0 plus what each stage adds; the base of the stages of pipe.pipe(...). */
+export type BaseOf<E, P, St> = Fold<St, S0<E, P>>;
+
+/** A pipe that can be continued: what pipe(name)(...stages), .pipe(...stages) and pipe.fromJSON give. */
+export type Chained<E, O, P, St, M extends Mode> = Pipe<E, O, P, St, M> &
+	Chainable<E, P, St, M>;
+/**
+ * The .pipe(...) of a pipe. It is intersected with Pipe instead of being a member of it: as a member, its twelve
+ * overloads entered the variance of Pipe, and the first assignment to AnyPipe or `satisfies Pipe<E, O>` in a
+ * program cost ~45,000 instantiations (docs/plans/prova-encadeamento).
+ */
+export interface Chainable<E, P, St, M extends Mode> {
+	/**
+	 * Continues the pipe with 1 to 12 more stages and gives a new pipe; this one is left as it is. The stages see
+	 * the state after the last stage of this pipe, and the output of the new pipe is the output of its last stage
+	 * (fix it with `satisfies Pipe<Entry, Output>`).
+	 * @example
+	 * const order = pipe<{ id: string }>("order")({ user: (s) => findUser(s.input.id) }, { cart: (s) => cartOf(s.user) });
+	 * const checkout = order.pipe({ total: (s) => sum(s.cart) }, { receipt: (s) => issue(s.user, s.total) });
+	 */
+	readonly pipe: Chain<BaseOf<E, P, St>, E, unknown, P, St, M>;
+}
+
+/**
+ * The call that receives 1 to 12 stages over the state B, after the stages Pre: pipe(name)(...) (Pre = []) and
+ * pipe.pipe(...) (Pre = its stages). The last stage is checked against O; the output is O, or inferred when O
+ * is unknown.
+ */
+export interface Chain<B, E, O, P, Pre, M extends Mode> {
+	<const R1 extends Stage<B, M, unknown>>(
+		r1: R1 & Check<R1, B, O>,
+	): Chained<E, Out<O, R1>, P, Join<Pre, [R1]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, O>,
-	): Pipe<E, O, P, [R1, R2], M>;
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, O>,
+	): Chained<E, Out<O, R2>, P, Join<Pre, [R1, R2]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, O>,
-	): Pipe<E, O, P, [R1, R2, R3], M>;
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, O>,
+	): Chained<E, Out<O, R3>, P, Join<Pre, [R1, R2, R3]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, O>,
-	): Pipe<E, O, P, [R1, R2, R3, R4], M>;
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, O>,
+	): Chained<E, Out<O, R4>, P, Join<Pre, [R1, R2, R3, R4]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
-		r5: R5 &
-			Check<R5, S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>, O>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5], M>;
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r5: R5 & Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, O>,
+	): Chained<E, Out<O, R5>, P, Join<Pre, [R1, R2, R3, R4, R5]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6], M>;
+	): Chained<E, Out<O, R6>, P, Join<Pre, [R1, R2, R3, R4, R5, R6]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 		const R7 extends Stage<
-			S0<E, P> &
-				Added<R1> &
-				Added<R2> &
-				Added<R3> &
-				Added<R4> &
-				Added<R5> &
-				Added<R6>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5> & Added<R6>,
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				unknown
 			>,
 		r7: R7 &
 			Check<
 				R7,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -176,32 +219,29 @@ export interface Declarator<E, O, P, M extends Mode> {
 					Added<R6>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7], M>;
+	): Chained<E, Out<O, R7>, P, Join<Pre, [R1, R2, R3, R4, R5, R6, R7]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 		const R7 extends Stage<
-			S0<E, P> &
-				Added<R1> &
-				Added<R2> &
-				Added<R3> &
-				Added<R4> &
-				Added<R5> &
-				Added<R6>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5> & Added<R6>,
+			M,
+			unknown
 		>,
 		const R8 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -209,29 +249,26 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R5> &
 				Added<R6> &
 				Added<R7>,
-			M
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				unknown
 			>,
 		r7: R7 &
 			Check<
 				R7,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -243,7 +280,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r8: R8 &
 			Check<
 				R8,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -253,32 +290,29 @@ export interface Declarator<E, O, P, M extends Mode> {
 					Added<R7>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8], M>;
+	): Chained<E, Out<O, R8>, P, Join<Pre, [R1, R2, R3, R4, R5, R6, R7, R8]>, M>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 		const R7 extends Stage<
-			S0<E, P> &
-				Added<R1> &
-				Added<R2> &
-				Added<R3> &
-				Added<R4> &
-				Added<R5> &
-				Added<R6>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5> & Added<R6>,
+			M,
+			unknown
 		>,
 		const R8 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -286,10 +320,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R5> &
 				Added<R6> &
 				Added<R7>,
-			M
+			M,
+			unknown
 		>,
 		const R9 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -298,29 +333,26 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R6> &
 				Added<R7> &
 				Added<R8>,
-			M
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				unknown
 			>,
 		r7: R7 &
 			Check<
 				R7,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -332,7 +364,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r8: R8 &
 			Check<
 				R8,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -345,7 +377,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r9: R9 &
 			Check<
 				R9,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -356,32 +388,35 @@ export interface Declarator<E, O, P, M extends Mode> {
 					Added<R8>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9], M>;
+	): Chained<
+		E,
+		Out<O, R9>,
+		P,
+		Join<Pre, [R1, R2, R3, R4, R5, R6, R7, R8, R9]>,
+		M
+	>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 		const R7 extends Stage<
-			S0<E, P> &
-				Added<R1> &
-				Added<R2> &
-				Added<R3> &
-				Added<R4> &
-				Added<R5> &
-				Added<R6>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5> & Added<R6>,
+			M,
+			unknown
 		>,
 		const R8 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -389,10 +424,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R5> &
 				Added<R6> &
 				Added<R7>,
-			M
+			M,
+			unknown
 		>,
 		const R9 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -401,10 +437,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R6> &
 				Added<R7> &
 				Added<R8>,
-			M
+			M,
+			unknown
 		>,
 		const R10 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -414,29 +451,26 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R7> &
 				Added<R8> &
 				Added<R9>,
-			M
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				unknown
 			>,
 		r7: R7 &
 			Check<
 				R7,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -448,7 +482,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r8: R8 &
 			Check<
 				R8,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -461,7 +495,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r9: R9 &
 			Check<
 				R9,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -475,7 +509,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r10: R10 &
 			Check<
 				R10,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -487,32 +521,35 @@ export interface Declarator<E, O, P, M extends Mode> {
 					Added<R9>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10], M>;
+	): Chained<
+		E,
+		Out<O, R10>,
+		P,
+		Join<Pre, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10]>,
+		M
+	>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 		const R7 extends Stage<
-			S0<E, P> &
-				Added<R1> &
-				Added<R2> &
-				Added<R3> &
-				Added<R4> &
-				Added<R5> &
-				Added<R6>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5> & Added<R6>,
+			M,
+			unknown
 		>,
 		const R8 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -520,10 +557,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R5> &
 				Added<R6> &
 				Added<R7>,
-			M
+			M,
+			unknown
 		>,
 		const R9 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -532,10 +570,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R6> &
 				Added<R7> &
 				Added<R8>,
-			M
+			M,
+			unknown
 		>,
 		const R10 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -545,10 +584,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R7> &
 				Added<R8> &
 				Added<R9>,
-			M
+			M,
+			unknown
 		>,
 		const R11 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -559,29 +599,26 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R8> &
 				Added<R9> &
 				Added<R10>,
-			M
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				unknown
 			>,
 		r7: R7 &
 			Check<
 				R7,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -593,7 +630,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r8: R8 &
 			Check<
 				R8,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -606,7 +643,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r9: R9 &
 			Check<
 				R9,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -620,7 +657,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r10: R10 &
 			Check<
 				R10,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -635,7 +672,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r11: R11 &
 			Check<
 				R11,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -648,32 +685,35 @@ export interface Declarator<E, O, P, M extends Mode> {
 					Added<R10>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11], M>;
+	): Chained<
+		E,
+		Out<O, R11>,
+		P,
+		Join<Pre, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11]>,
+		M
+	>;
 	<
-		const R1 extends Stage<S0<E, P>, M>,
-		const R2 extends Stage<S0<E, P> & Added<R1>, M>,
-		const R3 extends Stage<S0<E, P> & Added<R1> & Added<R2>, M>,
-		const R4 extends Stage<S0<E, P> & Added<R1> & Added<R2> & Added<R3>, M>,
+		const R1 extends Stage<B, M, unknown>,
+		const R2 extends Stage<B & Added<R1>, M, unknown>,
+		const R3 extends Stage<B & Added<R1> & Added<R2>, M, unknown>,
+		const R4 extends Stage<B & Added<R1> & Added<R2> & Added<R3>, M, unknown>,
 		const R5 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
+			M,
+			unknown
 		>,
 		const R6 extends Stage<
-			S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+			M,
+			unknown
 		>,
 		const R7 extends Stage<
-			S0<E, P> &
-				Added<R1> &
-				Added<R2> &
-				Added<R3> &
-				Added<R4> &
-				Added<R5> &
-				Added<R6>,
-			M
+			B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5> & Added<R6>,
+			M,
+			unknown
 		>,
 		const R8 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -681,10 +721,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R5> &
 				Added<R6> &
 				Added<R7>,
-			M
+			M,
+			unknown
 		>,
 		const R9 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -693,10 +734,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R6> &
 				Added<R7> &
 				Added<R8>,
-			M
+			M,
+			unknown
 		>,
 		const R10 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -706,10 +748,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R7> &
 				Added<R8> &
 				Added<R9>,
-			M
+			M,
+			unknown
 		>,
 		const R11 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -720,10 +763,11 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R8> &
 				Added<R9> &
 				Added<R10>,
-			M
+			M,
+			unknown
 		>,
 		const R12 extends Stage<
-			S0<E, P> &
+			B &
 				Added<R1> &
 				Added<R2> &
 				Added<R3> &
@@ -735,29 +779,26 @@ export interface Declarator<E, O, P, M extends Mode> {
 				Added<R9> &
 				Added<R10> &
 				Added<R11>,
-			M
+			M,
+			unknown
 		>,
 	>(
-		r1: R1 & Check<R1, S0<E, P>, unknown>,
-		r2: R2 & Check<R2, S0<E, P> & Added<R1>, unknown>,
-		r3: R3 & Check<R3, S0<E, P> & Added<R1> & Added<R2>, unknown>,
-		r4: R4 & Check<R4, S0<E, P> & Added<R1> & Added<R2> & Added<R3>, unknown>,
+		r1: R1 & Check<R1, B, unknown>,
+		r2: R2 & Check<R2, B & Added<R1>, unknown>,
+		r3: R3 & Check<R3, B & Added<R1> & Added<R2>, unknown>,
+		r4: R4 & Check<R4, B & Added<R1> & Added<R2> & Added<R3>, unknown>,
 		r5: R5 &
-			Check<
-				R5,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4>,
-				unknown
-			>,
+			Check<R5, B & Added<R1> & Added<R2> & Added<R3> & Added<R4>, unknown>,
 		r6: R6 &
 			Check<
 				R6,
-				S0<E, P> & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
+				B & Added<R1> & Added<R2> & Added<R3> & Added<R4> & Added<R5>,
 				unknown
 			>,
 		r7: R7 &
 			Check<
 				R7,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -769,7 +810,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r8: R8 &
 			Check<
 				R8,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -782,7 +823,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r9: R9 &
 			Check<
 				R9,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -796,7 +837,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r10: R10 &
 			Check<
 				R10,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -811,7 +852,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r11: R11 &
 			Check<
 				R11,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -827,7 +868,7 @@ export interface Declarator<E, O, P, M extends Mode> {
 		r12: R12 &
 			Check<
 				R12,
-				S0<E, P> &
+				B &
 					Added<R1> &
 					Added<R2> &
 					Added<R3> &
@@ -841,8 +882,24 @@ export interface Declarator<E, O, P, M extends Mode> {
 					Added<R11>,
 				O
 			>,
-	): Pipe<E, O, P, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12], M>;
+	): Chained<
+		E,
+		Out<O, R12>,
+		P,
+		Join<Pre, [R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12]>,
+		M
+	>;
 }
+
+/** The call that receives the stages of a pipe: from 1 to 12; above that, continue with .pipe(...) or nest pipes. */
+export type Declarator<E, O, P, M extends Mode> = Chain<
+	S0<E, P>,
+	E,
+	O,
+	P,
+	[],
+	M
+>;
 
 /** The options of pipe(name, options) and pipe.sync(name, options); reachable as the second parameter of `pipe`. */
 export interface PipeOptions {
@@ -898,10 +955,13 @@ export interface PipeFactory {
 	fromJSON(
 		spec: PipeSpec & { readonly mode: "sync" },
 		registry: Registry,
-	): UntypedPipe<"sync">;
+	): Chained<unknown, unknown, unknown, unknown, "sync">;
 	fromJSON(
 		spec: PipeSpec & { readonly mode?: "async" },
 		registry: Registry,
-	): UntypedPipe<"async">;
-	fromJSON(spec: PipeSpec, registry: Registry): UntypedPipe<Mode>;
+	): Chained<unknown, unknown, unknown, unknown, "async">;
+	fromJSON(
+		spec: PipeSpec,
+		registry: Registry,
+	): Chained<unknown, unknown, unknown, unknown, Mode>;
 }

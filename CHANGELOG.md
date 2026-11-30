@@ -2,6 +2,10 @@
 
 ## Unreleased (0.9)
 
+- **Breaking (types):** the Output of a pipe is inferred from its last stage when `pipe<Entry>(name)` omits it (an explicit `unknown` infers too): `run`, `start` and `resume` give that type instead of `unknown`, and a pipe mounted as a node adds it to the state. A group gives the record of its branch outputs (their outcomes with `settle`). `pipe<Entry, Output>` still checks its last stage; to fix the contract of an inferred pipe, write `satisfies Pipe<Entry, Output>`. A codec or an undo written against `unknown` for a mounted pipe now sees its real output.
+- Types for `.pipe(...stages)` (1 to 12 stages per call, the same overloads as `pipe(name)(...)`; the stages see the state after the last stage of the pipe, the output is inferred): the declarator returns `Pipe & Chainable`, and `pipe.fromJSON` too (its stages see `{ input: unknown }`). The runtime of `.pipe` is not there yet (docs/plans/prova-encadeamento).
+- Cheaper declaration types: a repeated key is refused by the check of the stage instead of by its constraint (a mapped type over the whole state, in every stage). Twelve mixed stages cost 20,645 instantiations as a consumer of the `.d.ts` (27,533 before) and 28,611 checking the source (54,710); the error of a repeated key no longer comes with "`s` implicitly has an `any` type".
+
 ## 0.8.0 (2026-11-30)
 
 The first published version. The sections below it (0.7 and earlier) record the development before publishing: none of them was released.
