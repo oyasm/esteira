@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (0.8)
+
+- Documentation for opening the project (nothing published, the package stays private): the README is reorganized (what it is, install by path, a short quick start, concepts, node reference, index of guides and packages, what Esteira does not do); new guides in `docs/guides/` (first flow, JSON and the editor, human approval, saga, durable ports with a `RunStore` implementation, observability, testing); `docs/comparison.md` (Effect, Temporal, XState, Inngest); `SECURITY.md` and `CONTRIBUTING.md`. No code change.
+
 ## Unreleased (0.7)
 
 - New private package `esteira-dashboard` (`packages/dashboard`, script `test:dashboard`; peers `esteira`, `react` and `react-dom` ^19; no other UI library, own CSS with a light and a dark theme): React components that talk only to a `Transport` of `esteira/durable` (`httpTransport` from `esteira-http`, or any adapter over `engine.handle` and `engine.subscribe`). `<RunList transport filters? pageSize? onSelect? />` (filters by pipe and status, paging by cursor, follows runs that start and end), `<RunTree transport runId />` (the description of the pipe plus the events folded by `applyEvent`: the same symbols as `renderTree`, attempts, chosen case, `done/total` of a map, durations, errors and the captured values) and `<RunTimeline transport runId />`, `<RunActions transport runId schemas? approvePayload? rejectPayload? onChange? />` (Approve and Reject send a signal to each wait, with a form made from a JSON Schema of the answer when one is given by wait path, otherwise a JSON textarea; Retry for a failed run; Cancel with a confirmation, which compensates), with the hooks `useRuns`, `useRunRecord` and `useRunView` and `<DashboardStyles />`. The tree and the timeline need an `EventStore` in the engine. `bun run dashboard:dev` serves a standalone app (in-memory engine with three example pipes, `fetchHandler` under `/api`) with `Bun.serve` routes.
