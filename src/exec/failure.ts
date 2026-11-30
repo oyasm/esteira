@@ -12,13 +12,15 @@ import {
 import type { CompiledNode } from "../domain/node";
 import { isClosed, type Scope } from "./scope";
 import type { Frame } from "./state";
+import { isSuspension } from "./suspension";
 
 /** The status a node ends with when it fails with error. */
 export function statusOf(
 	error: unknown,
 	node: CompiledNode,
 	signal: AbortSignal,
-): "error" | "aborted" | "timeout" {
+): "error" | "aborted" | "timeout" | "suspended" {
+	if (isSuspension(error)) return "suspended";
 	if (
 		error instanceof EsteiraError &&
 		error.code === "timeout" &&

@@ -20,6 +20,7 @@ import { type Attempt, type Attempts, policyOf, runWithPolicy } from "./policy";
 import { isRestored, restoreNode } from "./restore";
 import { isClosed, type Scope } from "./scope";
 import { type Frame, type Level, resolveNode } from "./state";
+import { isSuspension } from "./suspension";
 import { chain, type Maybe, type Settled, tryChain } from "./util";
 
 const runners: Runners = {
@@ -73,8 +74,8 @@ function runStage(
 /**
  * A node whose outcome enters a state (a branch of a group with settle): { ok: true, value } when it ends
  * ok or skipped, { ok: false, error } when it fails, in both cases checkpointed. The node still ends
- * "error" in the trail and the events; its siblings go on. An abort of the run and an error of the
- * checkpoint are not outcomes: they still fail the run.
+ * "error" in the trail and the events; its siblings go on. An abort of the run, an error of the checkpoint and
+ * a suspension (a wait inside the branch) are not outcomes: they still stop the run.
  */
 function runSettled(
 	d: Driver,
@@ -97,7 +98,12 @@ function runSettled(
 		() => runNode(d, f, node, level, scope, counter),
 		(value) => keep({ ok: true, value }),
 		(error) => {
-			if (scope.signal.aborted || isClosed(scope) || f.fatal.has(error))
+			if (
+				scope.signal.aborted ||
+				isClosed(scope) ||
+				f.fatal.has(error) ||
+				isSuspension(error)
+			)
 				throw error;
 			return keep({ ok: false, error });
 		},
@@ -168,7 +174,7 @@ function endNode(
 	scope: Scope,
 	node: CompiledNode,
 	counter: NodeRun,
-	status: "ok" | "error" | "aborted" | "timeout",
+	status: "ok" | "error" | "aborted" | "timeout" | "suspended",
 	start: number,
 	output: unknown,
 	error?: unknown,

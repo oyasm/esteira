@@ -187,6 +187,10 @@ Without `settle`, the first failing item cancels the running ones (they end `abo
 
 Snapshots keep one record per finished item (`state["charges/~3"]`), and `state["charges"]` holds the length of the list while the items run (the list of results once the map ends). On resume `map` is called again: finished items are restored, the others run, and a list of another length is `EsteiraError` `"snapshot-mismatch"` with reason `"items"`. `replace` accepts the template path (`"charges/~/step"` replaces that step in every item) or the path of one item (`"charges/~2/step"`). In JSON a map is `{ "map": "$orders" | Expr, "run": node, "concurrency"?, "settle"?, ...policy }`; inside `run`, `"$input"` is the item and `"$parent"` the state around the map, and a `"pipe"` without `"from"` gets the item.
 
+### Wait
+
+`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [Waiting for a signal (human approval)](#waiting-for-a-signal-human-approval).
+
 ### Nested pipes and the parent state
 
 `{ pipe: sub, from: (s) => entry }` mounts a pipe inside another; without `from`, a pipe is accepted directly when its entry accepts the whole state. The third generic of `pipe<Entry, Output, Parent>` declares the state the pipe requires from the pipe that mounts it; inside, `ctx.parent` has that type, and mounting it where the parent state does not match is a type error. Running such a pipe alone needs `run(input, { parent })`, which is handy in tests.
@@ -255,13 +259,13 @@ As in async mode, the first error ends the run.
 
 Pass observers in `run(input, { observers })`. An observer is a function that receives each event:
 
-| Event                     | When                                                                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run:start` / `run:end`   | start and end of the run; `run:end` has the final status (`ok`, `error`, `aborted`); `run:start` says whether it is a resumed run and carries `description` (the pipe's `describe()`) |
-| `node:start` / `node:end` | per node; `node:start` at each attempt, one `node:end` with status `ok`, `error`, `aborted`, `timeout`, `skipped` or `restored`, the attempt and the duration                         |
-| `node:retry`              | an attempt failed and another one will start                                                                                                                                          |
-| `node:choice`             | a strategy chose a case                                                                                                                                                               |
-| `node:items`              | a map has its list: `count` items will run (or be restored) at `path/~0` ... `path/~(count-1)`                                                                                             |
+| Event                     | When                                                                                                                                                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run:start` / `run:end`   | start and end of the run; `run:end` has the final status (`ok`, `error`, `aborted`, `suspended`); `run:start` says whether it is a resumed run and carries `description` (the pipe's `describe()`) |
+| `node:start` / `node:end` | per node; `node:start` at each attempt, one `node:end` with status `ok`, `error`, `aborted`, `timeout`, `skipped`, `restored` or `suspended`, the attempt and the duration                         |
+| `node:retry`              | an attempt failed and another one will start                                                                                                                                                       |
+| `node:choice`             | a strategy chose a case                                                                                                                                                                            |
+| `node:items`              | a map has its list: `count` items will run (or be restored) at `path/~0` ... `path/~(count-1)`                                                                                                     |
 
 **Values are off by default:** no event carries an input or an output. Turn capture on per run:
 
@@ -345,7 +349,7 @@ Both are pure functions with no dependencies. `pipe.describe()` is the static tr
 
 ## Snapshots and resume (0.2)
 
-A snapshot is plain data: `{ pipe, version, runId, input, at, state, trail }`. `state` holds the output of every completed node by path, at every level; `at` is the top-level stage to resume from (`null` when the run finished).
+A snapshot is plain data: `{ format, pipe, version, runId, input, at, state, trail }` (plus `suspended` when the run stopped at a wait). `format` is `"esteira-snapshot/2"` since 0.5; snapshots without it (taken before) still resume. `state` holds the output of every completed node by path, at every level; `at` is the top-level stage to resume from (`null` when the run finished).
 
 > **Warning:** snapshots store step outputs in clear text, even when `capture` is off. `capture` only governs events. Use `encode` to mask or drop sensitive fields, or `snapshot: false` to keep a step out of the snapshot.
 
@@ -373,9 +377,52 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot. `resume(snapshot, { rerun: [path] })` runs the given paths again (and everything below them) although the snapshot holds them; an unknown path is a `TypeError`.
-- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false` and each `settle`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path) or `"items"` (the list of a map it stopped in has another length now). Changing the body of a function without changing the structure is **not** detected.
+- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false` and each `settle`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path), `"items"` (the list of a map it stopped in has another length now) or `"signal"` (a signal for a path or token that is not waiting in it). Changing the body of a function without changing the structure is **not** detected.
 - **Manual version:** `pipe(name, { version: "2026-11" })` (or `pipe.sync(name, { version })`, or `"version"` at the root of a JSON spec) stores that string as the snapshot `version` in place of the hash, and `resume` compares with it. Snapshots then resume across any change of the steps (bodies, order, new steps), and a different version throws `"snapshot-mismatch"` with reason `"version"`: change it when old snapshots must stop resuming. `toJSON()` writes it back. Without it, nothing changes.
 - Storing snapshots (file, database) is up to you.
+
+## Waiting for a signal (human approval)
+
+A `wait` node stops the run until somebody answers it: an approval, a reply from another system, a callback. Like the other nodes it is an object literal, with no helper:
+
+```ts
+type Decision = { approved: boolean; by: string };
+
+const refunds = pipe<{ orderId: string; amount: number }, string>("refunds")(
+	{ order: (s) => loadOrder(s.input.orderId) },
+	{
+		approval: {
+			wait: {
+				data: (s) => ({ orderId: s.order.id, amount: s.input.amount }), // what the host is told
+				validate: (raw) => parseDecision(raw), // the payload, checked: its return type is the type of the step
+				deadline: 24 * 60 * 60 * 1000, // ms; only data for the host
+			},
+		},
+	},
+	{ refund: (s) => (s.approval.approved ? issueRefund(s.order) : "refused") }, // s.approval: Decision
+);
+```
+
+- **Without a signal** the wait ends `"suspended"` (`node:end`, `⏸` in `renderTree`). What does not depend on it goes on: the other branches of a `parallel` and the other items of a `map` run to their end (or suspend too); the next stages of the same level do not run. Then the run stops, with `run:end` `"suspended"`.
+- **`run()`** rejects with `EsteiraError` `"suspended"`; `details.snapshot` is the snapshot to resume from and `details.waits` lists `{ path, token, data?, deadline? }` per wait (`token` is random, `deadline` is the time of the suspension on the run clock plus the declared ms). The snapshot is built even without `onSnapshot` (and handed to `onSnapshot` too, as the last one), with the waits in `snapshot.suspended`.
+- **`pipe.start(input, options)`** runs like `run` but never rejects (a sync pipe never throws): it gives a `RunOutcome`, `{ status: "ok", output }`, `{ status: "suspended", snapshot, waits }` or `{ status: "error", error, snapshot? }`, for hosts that keep control flow out of exceptions.
+- **`pipe.resume(snapshot, { signals })`** answers waits by path or by token: `{ signals: { approval: payload } }` or `{ signals: { [token]: payload } }`. The payload goes through `validate` (without it the payload is the output, typed `unknown`); an error of `validate` is the error of the wait (`failureOf(error).path` is its path). A wait still without a signal suspends again with the same token, data and deadline; a signal for a path or token that is not waiting is `EsteiraError` `"snapshot-mismatch"` with reason `"signal"`.
+- Inside a map, each item has its own wait (`"lines/~2/check"`); answer the ones you have and resume again for the rest.
+- A wait is allowed in `pipe.sync` (it suspends without a promise; `data` and `validate` must be sync). It has no policy keys; retries never repeat a suspension, and a branch of a group with `settle` that suspends is not an outcome.
+- The library never sleeps on `deadline`: scheduling a reminder or an expiry is up to the host.
+
+```ts
+const outcome = await refunds.start({ orderId: "o1", amount: 30 });
+if (outcome.status === "suspended") {
+	await store.save(outcome.snapshot, outcome.waits); // plain data
+	// later, when somebody decides:
+	const answer = await refunds.resume(await store.load("o1"), {
+		signals: { approval: { approved: true, by: "ana" } },
+	});
+}
+```
+
+In JSON a wait is `{ "wait": { "data"?: Template, "validate"?: "<name in registry.functions>", "deadline"?: number } }`.
 
 ## JSON definitions (0.3)
 
@@ -498,14 +545,14 @@ raw.resolve(value);
 
 Each entry exports only what a user needs to name; everything else is an option or a method of what it exports. The hover of every export, of every `RunOptions` option and of every key of a node (`retry`, `timeout`, `capture`, `codec`, `when`, `strategy`, `parallel`, ...) documents it.
 
-| Entry             | Values                                                                                                                                           | Types                                                                                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `runFrom`, `resume`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `Context`, `PipeEvent`, `Observer`, `FailureInfo`, `EsteiraErrorCode` |
-| `esteira/observe` | `monitor`, `renderTree`, `toMermaid`                                                                                                             | `RunView`, `MonitorNode`, `Description`                                                                                                             |
-| `esteira/spec`    | `validateSpec`, `parseExpr`                                                                                                                      | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                         |
-| `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                              | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                          |
+| Entry             | Values                                                                                                                                                    | Types                                                                                                                                         |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
+| `esteira/observe` | `monitor`, `renderTree`, `toMermaid`                                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
+| `esteira/spec`    | `validateSpec`, `parseExpr`                                                                                                                               | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
+| `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
 
-Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`.
+Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`, and `EsteiraError["code"]` for the union of the error codes.
 
 ### Types
 
@@ -514,12 +561,13 @@ Types that are not exported by name can still be reached from the ones that are,
 - `StepsOf<P>`: the union of the top-level step names.
 - `PathsOf<P>`: the union of the paths, nested ones included.
 - `Snapshot<P>` (0.2): a union discriminated by `at`, with values in their encoded form.
+- `RunOutcome<P>` (0.5): what `start()` gives, discriminated by `status`.
 
 Pipes declare at most 12 stages; nest pipes for more.
 
 ## Out of scope / roadmap
 
-Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres), suspension for human approval, compensation (undo), iteration over a collection, a parallel stage that returns partial results, a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
+Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres), compensation (undo), iteration over a collection, a parallel stage that returns partial results, a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
 
 Later: `esteira-otel`, an OpenTelemetry observer with one span per node, which never exports values.
 

@@ -68,6 +68,7 @@ export const PERSIST_KINDS: {
 		choice: noChoice,
 		partial: (value) => typeof value === "number",
 	},
+	wait: { stored: true, choice: noChoice },
 };
 
 /** The persist definition of a node's kind, typed for that node (`persistOf(node).choice(node, done)`). */

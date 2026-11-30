@@ -20,6 +20,7 @@ import type {
 } from "../types";
 import { compilePipe, declarationError } from "./compile";
 import { DEF, isPlainObject, type PipeDef, type StageDef } from "./nodes";
+import { ok, outcomeOf } from "./outcome";
 
 // biome-ignore lint/suspicious/noExplicitAny: the use cases run pipes of any type
 type Options = RunOptions<any>;
@@ -113,6 +114,24 @@ const proto = {
 			options,
 			entry.use.prepare(entry.compiled, options),
 		);
+	},
+	/** run, with how it ended as a value: never throws nor rejects. */
+	start(this: object, input: unknown, options: Options = {}): unknown {
+		const entry = entryOf(this);
+		const go = () =>
+			start(entry, input, options, entry.use.prepare(entry.compiled, options));
+		if (entry.compiled.mode === "sync") {
+			try {
+				return ok(go());
+			} catch (error) {
+				return outcomeOf(error);
+			}
+		}
+		try {
+			return Promise.resolve(go()).then(ok, outcomeOf);
+		} catch (error) {
+			return Promise.resolve(outcomeOf(error));
+		}
 	},
 	runFrom(
 		this: object,

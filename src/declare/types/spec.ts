@@ -55,7 +55,15 @@ export interface SpecPolicy {
 }
 
 type Not<K extends string> = { readonly [P in K]?: never };
-type Kinds = "use" | "pipe" | "strategy" | "when" | "value" | "map" | "opaque";
+type Kinds =
+	| "use"
+	| "pipe"
+	| "strategy"
+	| "when"
+	| "value"
+	| "map"
+	| "wait"
+	| "opaque";
 
 export type UseSpec = SpecPolicy &
 	Not<Exclude<Kinds, "use">> & {
@@ -121,6 +129,20 @@ export type MapSpec = Pick<SpecPolicy, "retry" | "timeout" | "capture"> &
 		/** Each item enters the list as { ok, value } or { ok: false, error }; a failure does not stop the others. */
 		readonly settle?: true;
 	};
+/**
+ * { wait: { data?, validate?, deadline? } }: suspends the run until resume gives a signal for its path or its
+ * token; the output is the payload, passed through validate.
+ */
+export type WaitSpec = Not<Exclude<Kinds, "wait">> & {
+	readonly wait: {
+		/** What the host is told about the wait (the waits of a suspension), resolved like a value. */
+		readonly data?: Template;
+		/** Name in registry.functions: gets the payload of the signal and gives the output (or throws). */
+		readonly validate?: string;
+		/** Ms after the suspension by which the host should act (data for the host; the run never sleeps). */
+		readonly deadline?: number;
+	};
+};
 /** Produced by toJSON() only; fromJSON() rejects it. */
 export type OpaqueSpec = Not<Exclude<Kinds, "opaque">> & {
 	readonly opaque: NodeKind;
@@ -136,7 +158,8 @@ export type OpaqueReason =
 	| "retry.when"
 	| "retry.delay"
 	| "capture"
-	| "map";
+	| "map"
+	| "wait";
 
 export type NodeSpec =
 	| UseSpec
@@ -145,6 +168,7 @@ export type NodeSpec =
 	| WhenSpec
 	| ValueSpec
 	| MapSpec
+	| WaitSpec
 	| OpaqueSpec;
 
 export interface ParallelSpec {

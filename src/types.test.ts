@@ -448,6 +448,73 @@ function typeCases() {
 		{ items: { map: (s) => s.input, run: (s: { input: number }, ctx) => s.input } },
 	);
 	pipe.sync<number[], number[]>("map-sync")({ items: { map: (s) => s.input, run: (s: { input: number }) => s.input + 1 } });
+
+	// ---- wait ----
+	const approvals = pipe<{ id: string }, string>("approvals")(
+		{ user: (s) => findUser(s.input.id) },
+		{
+			// s and ctx are inferred in data; P comes from the return of validate
+			approval: { wait: { data: (s, ctx) => ({ tenant: s.user.tenant, at: ctx.path }), validate: (raw) => raw as Review, deadline: 1000 } },
+		},
+		{ parallel: { legal: { wait: {} }, finance: { wait: { validate: async (raw) => Number(raw) } } } },
+		{
+			out: (s) => {
+				const approval: Equal<typeof s.approval, Review> = true;
+				const legal: Equal<typeof s.legal, unknown> = true;
+				const finance: Equal<typeof s.finance, number> = true;
+				return s.approval.by;
+			},
+		},
+	);
+	const approvalState: Equal<StateOf<typeof approvals>["approval"], Review> = true;
+	const beforeOut: Equal<StateAt<typeof approvals, "out">["finance"], number> = true;
+	const approvalPaths: Equal<PathsOf<typeof approvals>, "user" | "approval" | "legal" | "finance" | `(${string})` | "out"> = true;
+	const approvalSnap = value<Snapshot<typeof approvals>>();
+	if (approvalSnap.at === "out") {
+		const stored: Equal<typeof approvalSnap.state.approval, Review> = true;
+	}
+	const token: string | undefined = approvalSnap.suspended?.approval?.token;
+	approvals.resume(approvalSnap, { signals: { approval: { by: "ana" }, "some-token": true } });
+	const started = approvals.start({ id: "u1" });
+	const startedType: Equal<
+		Awaited<typeof started>["status"],
+		"ok" | "suspended" | "error"
+	> = true;
+	started.then((outcome) => {
+		if (outcome.status === "ok") {
+			const output: Equal<typeof outcome.output, string> = true;
+		}
+		if (outcome.status === "suspended") {
+			approvals.resume(outcome.snapshot, { signals: { [outcome.waits[0]?.token ?? ""]: { by: "bo" } } });
+			const waitPath: string = outcome.waits[0]?.path ?? "";
+		}
+		if (outcome.status === "error") {
+			const snap: Snapshot<typeof approvals> | undefined = outcome.snapshot;
+		}
+	});
+	const syncWait = pipe.sync<number, number>("sync-wait")({ factor: { wait: { validate: (raw) => Number(raw) } } }, { out: (s) => s.factor * 2 });
+	const syncOutcome = syncWait.start(1);
+	const syncStatus: Equal<typeof syncOutcome.status, "ok" | "suspended" | "error"> = true;
+	pipe<number>("e-wait-validate")(
+		// @ts-expect-error validate receives unknown: it cannot demand a narrower payload
+		{ w: { wait: { validate: (raw: { by: string }) => raw.by } } },
+	);
+	pipe<number>("e-wait-deadline")(
+		// @ts-expect-error deadline is a number of ms
+		{ w: { wait: { deadline: "1h" } } },
+	);
+	pipe<number>("e-wait-key")(
+		// @ts-expect-error data reads only the state so far
+		{ w: { wait: { data: (s) => s.missing } } },
+	);
+	pipe.sync<number>("e-wait-sync")(
+		// @ts-expect-error data of a sync pipe cannot return a promise
+		{ w: { wait: { data: async (s) => s.input } } },
+	);
+	pipe<number, string>("e-wait-output")(
+		// @ts-expect-error the output of a wait is the return of validate
+		{ w: { wait: { validate: (raw) => Number(raw) } } },
+	);
 }
 
 test("type cases are checked by bun check", () => {

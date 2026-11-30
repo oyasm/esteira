@@ -78,6 +78,15 @@ export interface RunOptions<P> {
 	 */
 	rerun?: readonly PathsOf<P>[];
 	/**
+	 * Only for resume: the answers to the waits the snapshot stopped at, by the path of the wait or by its
+	 * token (`snapshot.suspended`, the `waits` of a suspension). Each payload goes through the `validate`
+	 * of its wait, and is the wait's output. A wait still without a signal suspends again, with the same token.
+	 * Ignored by run and runFrom.
+	 * @throws EsteiraError "snapshot-mismatch" with reason "signal" for a key that is not waiting in the snapshot.
+	 * @example await flow.resume(snapshot, { signals: { approval: { approved: true, by: "ana" } } });
+	 */
+	signals?: { readonly [pathOrToken: string]: unknown };
+	/**
 	 * Called with a snapshot after each completed step, and awaited before the next one (0.2);
 	 * synchronous in a sync pipe. Save it to resume the run later with resume(snapshot).
 	 */

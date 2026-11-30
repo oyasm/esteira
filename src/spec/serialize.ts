@@ -11,6 +11,7 @@ import type {
 	PipeNode,
 	StepNode,
 	StrategyNode,
+	WaitNode,
 	WhenNode,
 } from "../domain/node";
 import { manualVersionOf } from "../domain/version";
@@ -21,6 +22,7 @@ import type {
 	OpaqueSpec,
 	PipeSpec,
 	StageSpec,
+	Template,
 } from "../types";
 import { tags } from "./tags";
 
@@ -123,6 +125,26 @@ function mapOf(node: MapNode): NodeSpec {
 	return withPolicy(node, base as NodeSpec);
 }
 
+/**
+ * { wait: { data?, validate?, deadline? } }: data from its template, validate by its registry name. A wait whose
+ * data or validate is a TypeScript function is opaque.
+ */
+function waitOf(node: WaitNode): NodeSpec {
+	const body: { data?: Template; validate?: string; deadline?: number } = {};
+	if (node.data) {
+		const tag = tags.get(node.data);
+		if (tag?.kind !== "value") return opaque(node, "wait");
+		body.data = tag.value;
+	}
+	if (node.validate) {
+		const tag = tags.get(node.validate);
+		if (tag?.kind !== "use") return opaque(node, "wait");
+		body.validate = tag.name;
+	}
+	if (node.deadline !== undefined) body.deadline = node.deadline;
+	return { wait: body };
+}
+
 function whenOf(node: WhenNode): NodeSpec {
 	const tag = tags.get(node.predicate);
 	if (tag?.kind !== "predicate") return opaque(node, "predicate");
@@ -144,6 +166,7 @@ const SERIALIZE: {
 	strategy: strategyOf,
 	when: whenOf,
 	map: mapOf,
+	wait: waitOf,
 	parallel: (node) => opaque(node, "function"),
 };
 

@@ -1,15 +1,39 @@
 /**
  * Records the golden files: v1 snapshots in snapshots/ and the specs in specs/ are written here once and
  * committed. Run it only when a NEW golden is wanted (bun tests/golden/generate.ts): regenerating an
- * existing file would hide a compatibility break instead of catching it.
+ * existing file would hide a compatibility break instead of catching it. GOLDEN_ONLY=<name> writes only the files
+ * whose path contains name (GOLDEN_ONLY=approval-suspended bun tests/golden/generate.ts).
  */
-import { failureOf } from "../../src/index";
+import { EsteiraError, failureOf } from "../../src/index";
 import type { PipeSpec } from "../../src/spec";
-import { fanout, fanoutInput, ledger, makeCheckout, nested } from "./pipes";
+import {
+	approvals,
+	approvalsInput,
+	fanout,
+	fanoutInput,
+	ledger,
+	makeCheckout,
+	nested,
+} from "./pipes";
 
 const dir = new URL("./", import.meta.url);
-const save = (path: string, value: unknown) =>
-	Bun.write(new URL(path, dir), `${JSON.stringify(value, null, "\t")}\n`);
+const only = process.env.GOLDEN_ONLY;
+const save = async (path: string, value: unknown) => {
+	if (only !== undefined && !path.includes(only)) return;
+	await Bun.write(new URL(path, dir), `${JSON.stringify(value, null, "\t")}\n`);
+};
+
+/** Runs until it suspends and returns the snapshot of the suspension (format 2). */
+async function suspendedSnapshot(run: Promise<unknown>): Promise<unknown> {
+	try {
+		await run;
+	} catch (error) {
+		if (error instanceof EsteiraError && error.code === "suspended")
+			return error.details.snapshot;
+		throw error;
+	}
+	throw new Error("expected the run to suspend");
+}
 
 /** Runs until it throws and returns the snapshot the failure carries. */
 async function failedSnapshot(run: Promise<unknown>): Promise<unknown> {
@@ -97,6 +121,11 @@ await save(
 	await snapshotBefore("sum", (onSnapshot) =>
 		fanout({ fraud: true }).run(fanoutInput, { onSnapshot }),
 	),
+);
+// 0.5: snapshot format 2, a run suspended at a wait in a parallel group (a sibling branch done).
+await save(
+	"snapshots/approval-suspended.json",
+	await suspendedSnapshot(approvals().run(approvalsInput)),
 );
 console.log("snapshots written");
 

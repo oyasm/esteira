@@ -20,6 +20,7 @@ import type { Scope } from "./scope";
 import { runSequence, type StageRunner } from "./sequence";
 import type { Frame, Level } from "./state";
 import { chain, type Maybe } from "./util";
+import { runWait } from "./wait";
 
 /** The runners of the engine that the work of a node calls back; passed in, so the modules stay acyclic. */
 export interface Runners {
@@ -55,6 +56,7 @@ const WORK: { readonly [K in NodeKind]: Work<NodeMap[K]> } = {
 	strategy: runStrategy,
 	parallel: runParallel,
 	map: runMap,
+	wait: runWait,
 };
 
 function workOf<K extends NodeKind>(

@@ -10,6 +10,7 @@
  * - state.ts: step names, states and paths by type;
  * - snapshot.ts: typed snapshots and their runtime form;
  * - options.ts: run options;
+ * - outcome.ts: the outcome of start();
  * - spec.ts: the JSON spec and the registry.
  * Types that belong to the domain (Mode, NodeKind, Context, ...) are only re-exported, never redeclared.
  *
@@ -51,6 +52,7 @@ export type {
 	S0,
 } from "./declare/types/declare";
 export type { Replacement, RunOptions } from "./declare/types/options";
+export type { RunOutcome } from "./declare/types/outcome";
 export type {
 	NestedState,
 	Snapshot,
@@ -96,6 +98,7 @@ export type {
 	Stage,
 	Strategy,
 	Target,
+	Wait,
 	When,
 } from "./declare/types/stage";
 export type { PathsOf, StateAt, StateOf, StepsOf } from "./declare/types/state";
@@ -108,3 +111,4 @@ export type {
 	RetryOptions,
 	StepOptions,
 } from "./domain/node";
+export type { SuspendedWait, WaitInfo } from "./domain/snapshot";

@@ -1,7 +1,8 @@
 /**
  * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
  * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, run, ...policy } (or the deprecated
- * { when, then }); { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy }.
+ * { when, then }); { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy };
+ * { wait: { data?, validate?, deadline? } }.
  * A stage is a record with one key, or { parallel: { ...branches }, concurrency?, settle? }.
  * Layer: declare.
  */
@@ -36,7 +37,8 @@ export type NodeShape =
 	| "run"
 	| "when"
 	| "strategy"
-	| "map";
+	| "map"
+	| "wait";
 
 /** @internal A shape written as an object literal, told apart by one key. */
 export type LiteralShape = Exclude<NodeShape, "function" | "pipe">;
@@ -80,6 +82,7 @@ export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
 			"capture",
 		],
 	},
+	wait: { key: "wait", accepts: ["wait"] },
 };
 const WHEN_THEN_KEYS: readonly string[] = ["when", "then"];
 

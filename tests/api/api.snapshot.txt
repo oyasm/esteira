@@ -1,12 +1,12 @@
 # esteira
 type Context
-type EsteiraErrorCode
 type FailureInfo
 type Observer
 type PathsOf
 type Pipe
 type PipeEvent
 type RunOptions
+type RunOutcome
 type Snapshot
 type StateAt
 type StateOf

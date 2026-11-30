@@ -3,6 +3,11 @@
  * Layer: declare (types only).
  */
 import type { TrailEntry } from "../../domain/context";
+import type {
+	SNAPSHOT_FORMAT,
+	SnapshotData,
+	SuspendedWait,
+} from "../../domain/snapshot";
 import type { pipeTypes } from "./core";
 import type { EncOf } from "./stage";
 import type { StageKeys } from "./state";
@@ -40,6 +45,8 @@ export type Snapshot<Pp> = Pp extends {
 	readonly [pipeTypes]: { entry: infer E; stages: infer St };
 }
 	? {
+			/** "esteira-snapshot/2"; absent in snapshots taken before 0.5, which resume still reads. */
+			format?: typeof SNAPSHOT_FORMAT;
 			/** Name of the pipe it belongs to. */
 			pipe: string;
 			/** Hash of the pipe structure; resume rejects a snapshot whose version differs. */
@@ -48,18 +55,14 @@ export type Snapshot<Pp> = Pp extends {
 			runId: string;
 			/** The entry the run was given. */
 			input: E;
-			/** Nodes already finished, in order. */
+			/** Nodes already finished, in order (a suspended run also lists the nodes that ended "suspended"). */
 			trail: readonly TrailEntry[];
+			/**
+			 * The waits a suspended run stopped at, by path, with their token, data and deadline: only in the
+			 * snapshot of a suspended run. resume(snapshot, { signals }) answers them.
+			 */
+			suspended?: { readonly [path: string]: SuspendedWait };
 		} & SnapWalk<St, unknown>
 	: never;
 
-/** The runtime form of every Snapshot<P>: plain data. */
-export interface SnapshotData {
-	readonly pipe: string;
-	readonly version: string;
-	readonly runId: string;
-	readonly input: unknown;
-	readonly at: string | null;
-	readonly state: { readonly [path: string]: unknown };
-	readonly trail: readonly TrailEntry[];
-}
+export type { SnapshotData };

@@ -9,6 +9,7 @@ const EXAMPLE_REQUIRED = ["pipe", "monitor"];
 const MEMBER_EXAMPLE_REQUIRED = [
 	"esteira:Pipe.run",
 	"esteira:Pipe.resume",
+	"esteira:Pipe.start",
 	"src/declare/types/declare.ts:PipeFactory.fromJSON",
 ];
 

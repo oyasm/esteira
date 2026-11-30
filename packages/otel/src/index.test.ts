@@ -391,6 +391,26 @@ describe("otelObserver", () => {
 		expect(byName(spans, "map items").attributes["esteira.items"]).toBe(2);
 	});
 
+	test("a suspended run ends its spans with outcome suspended and no error status", async () => {
+		const { exporter, observer } = setup();
+		const p = pipe<number>("approve")(
+			{ a: (s) => s.input },
+			{ approval: { wait: {} } },
+		);
+		await p.run(1, { observers: [observer] }).catch(() => {});
+		const spans = exporter.getFinishedSpans();
+		expect(tree(spans)).toEqual([
+			"pipe approve",
+			"step a < pipe approve",
+			"wait approval < pipe approve",
+		]);
+		for (const name of ["pipe approve", "wait approval"]) {
+			const span = byName(spans, name);
+			expect(span.attributes["esteira.outcome"]).toBe("suspended");
+			expect(span.status.code).toBe(SpanStatusCode.UNSET);
+		}
+	});
+
 	test("an observer fed a broken sequence never throws", () => {
 		const { observer } = setup();
 		expect(() =>

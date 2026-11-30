@@ -6,6 +6,8 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
 /**
  * Section 2b budget per entry: values and the types the user must name. A new export needs a line in its
  * commit saying why it cannot be an option of an export that already exists.
+ * 0.5: RunOutcome (what start() gives) took the place of EsteiraErrorCode in the root, which is
+ * `EsteiraError["code"]` for whoever needs to name it.
  */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },

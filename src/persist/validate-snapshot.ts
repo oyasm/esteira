@@ -9,8 +9,9 @@ import { EsteiraError, type EsteiraErrorDetails } from "../domain/errors";
 import { kindOf } from "../domain/kinds";
 import type { CompiledPipe } from "../domain/node";
 import { normalizePath } from "../domain/path";
+import { SNAPSHOT_FORMAT, type SnapshotData } from "../domain/snapshot";
 import { versionOf } from "../domain/version";
-import type { SnapshotData, TrailEntry } from "../types";
+import type { TrailEntry } from "../types";
 import { persistOf } from "./kinds";
 import { settledPaths } from "./snapshot";
 
@@ -58,10 +59,31 @@ const isTrailEntry = (entry: unknown): entry is TrailEntry =>
 	typeof entry.path === "string" &&
 	typeof entry.status === "string";
 
+/** A wait of snapshot.suspended: { token, data?, deadline? }. */
+const isSuspendedWait = (value: unknown): boolean =>
+	isRecord(value) &&
+	typeof value.token === "string" &&
+	(value.deadline === undefined || typeof value.deadline === "number");
+
+/**
+ * format and suspended: a snapshot without format is of the first format and has no suspended; one of
+ * "esteira-snapshot/2" may have suspended, a plain object of waits.
+ */
+function isFormatted(snapshot: Record<string, unknown>): boolean {
+	if (snapshot.format === undefined) return snapshot.suspended === undefined;
+	if (snapshot.format !== SNAPSHOT_FORMAT) return false;
+	const suspended = snapshot.suspended;
+	return (
+		suspended === undefined ||
+		(isPlain(suspended) && Object.values(suspended).every(isSuspendedWait))
+	);
+}
+
 /** Type guard for the plain shape of a snapshot (the pipe is not consulted). */
 function isSnapshotData(snapshot: unknown): snapshot is SnapshotData {
 	return (
 		isRecord(snapshot) &&
+		isFormatted(snapshot) &&
 		typeof snapshot.pipe === "string" &&
 		typeof snapshot.version === "string" &&
 		typeof snapshot.runId === "string" &&
@@ -83,6 +105,14 @@ function shapeError(snapshot: unknown): EsteiraError<"snapshot-mismatch"> {
 		return shape("snapshot.at must be a string or null");
 	if (!isPlain(snapshot.state))
 		return shape("snapshot.state must be a plain object");
+	if (snapshot.format !== undefined && snapshot.format !== SNAPSHOT_FORMAT)
+		return shape(`snapshot.format must be "${SNAPSHOT_FORMAT}" (or absent)`);
+	if (snapshot.format === undefined && snapshot.suspended !== undefined)
+		return shape(`snapshot.suspended needs format "${SNAPSHOT_FORMAT}"`);
+	if (snapshot.suspended !== undefined && !isFormatted(snapshot))
+		return shape(
+			"snapshot.suspended must map paths to { token, data?, deadline? }",
+		);
 	return shape("snapshot.trail must be an array of { path, status }");
 }
 
@@ -120,6 +150,13 @@ function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
 			throw mismatch(
 				{ reason: "shape", path },
 				`esteira: snapshot.state "${path}" must be the item count or the list of results of the map`,
+			);
+	}
+	for (const path of Object.keys(data.suspended ?? {})) {
+		if (pipe.byPath.get(normalizePath(path))?.kind !== "wait")
+			throw mismatch(
+				{ reason: "path", path },
+				`esteira: snapshot.suspended has "${path}", which is not a wait of pipe "${pipe.name}"`,
 			);
 	}
 	if (data.at !== null && !isStageKey(pipe, data.at)) {

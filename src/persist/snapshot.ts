@@ -15,10 +15,16 @@ import {
 	optionsOf,
 } from "../domain/node";
 import { normalizePath } from "../domain/path";
+import {
+	SNAPSHOT_FORMAT,
+	type SnapshotData,
+	type SuspendedWait,
+} from "../domain/snapshot";
 import { versionOf } from "../domain/version";
 import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
+import { analyze } from "../exec/state";
 import { isThenable } from "../exec/util";
-import type { SnapshotData, TrailEntry } from "../types";
+import type { TrailEntry } from "../types";
 import { persistOf } from "./kinds";
 
 /** What resume hands to the next run: restored values with their encoded form, so they are not encoded again. */
@@ -148,8 +154,25 @@ export function atOf(
 	return null;
 }
 
+/** What a snapshot is built from: a checkpoint point, or the end of a suspended run (with its waits). */
+type SnapshotPoint = Pick<
+	Checkpoint,
+	"runId" | "input" | "outputs" | "trail"
+> & {
+	readonly suspended?: ReadonlyMap<string, SuspendedWait>;
+};
+
+/** snapshot.suspended: the waits by path, as plain records. */
+function suspendedOf(
+	waits: ReadonlyMap<string, SuspendedWait>,
+): Record<string, SuspendedWait> {
+	const out: Record<string, SuspendedWait> = {};
+	for (const [path, wait] of waits) out[path] = Object.freeze({ ...wait });
+	return Object.freeze(out);
+}
+
 /**
- * Builds one snapshot from a checkpoint point. state: the output of every node in point.outputs, by path,
+ * Builds one snapshot from a checkpoint point (or the end of a suspended run, whose waits go in suspended). state: the output of every node in point.outputs, by path,
  * encoded with the encode of its step, except nodes with snapshot: false (and what is below them) and
  * outputs whose encoded value is undefined (so a snapshot equals itself after JSON.stringify/parse).
  * trail: point.trail without the ok/skipped/restored entries of nodes not in outputs (unchosen cases,
@@ -157,7 +180,7 @@ export function atOf(
  */
 export function buildSnapshot(
 	pipe: CompiledPipe,
-	point: Checkpoint,
+	point: SnapshotPoint,
 	cache: EncodeCache,
 	version: string = versionOf(pipe),
 ): SnapshotData {
@@ -189,7 +212,8 @@ export function buildSnapshot(
 	for (const entry of point.trail)
 		if (!DONE.has(entry.status) || outputs.has(entry.path))
 			trail.push({ ...entry });
-	return Object.freeze({
+	const snapshot: SnapshotData = {
+		format: SNAPSHOT_FORMAT,
 		pipe: pipe.name,
 		version,
 		runId: point.runId,
@@ -197,12 +221,31 @@ export function buildSnapshot(
 		at: atOf(pipe, outputs),
 		state: Object.freeze(state),
 		trail: Object.freeze(trail),
-	});
+	};
+	return Object.freeze(
+		point.suspended
+			? { ...snapshot, suspended: suspendedOf(point.suspended) }
+			: snapshot,
+	);
+}
+
+/** The checkpoint of a pipe that has a wait and no onSnapshot: the outputs are recorded, no snapshot is built. */
+const recordOnly: Checkpointer = () => undefined;
+
+/** options.onSnapshot, when it is a function. */
+export function onSnapshotOf(
+	options: AnyRunOptions | undefined,
+): ((snapshot: SnapshotData) => unknown) | undefined {
+	const onSnapshot = options?.onSnapshot as
+		| ((snapshot: SnapshotData) => unknown)
+		| undefined;
+	return typeof onSnapshot === "function" ? onSnapshot : undefined;
 }
 
 /**
  * The checkpoint hook of one run, or undefined without options.onSnapshot (then no snapshot is built, and
- * failureOf(error).snapshot is absent). Snapshots hold plain values even when capture is off: capture governs
+ * failureOf(error).snapshot is absent). A pipe that has a wait gets one anyway, which only lets the executor
+ * record the outputs, so that a suspension can build its snapshot. Snapshots hold plain values even when capture is off: capture governs
  * events only. Use encode on a step to mask or drop fields, or snapshot: false to leave it out.
  * In a sync pipe, onSnapshot must be synchronous: a returned thenable throws EsteiraError "sync-violation".
  */
@@ -211,10 +254,8 @@ export function createCheckpoint(
 	options: AnyRunOptions | undefined,
 	seed?: Seed,
 ): Checkpointer | undefined {
-	const onSnapshot = options?.onSnapshot as
-		| ((snapshot: SnapshotData) => unknown)
-		| undefined;
-	if (typeof onSnapshot !== "function") return undefined;
+	const onSnapshot = onSnapshotOf(options);
+	if (!onSnapshot) return analyze(pipe).waits ? recordOnly : undefined;
 	const version = versionOf(pipe);
 	const cache: EncodeCache = new Map(seed);
 	const sync = pipe.mode === "sync";

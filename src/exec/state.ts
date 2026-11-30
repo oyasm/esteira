@@ -8,6 +8,7 @@ import { compileNode } from "../declare/compile";
 import { kindOf } from "../domain/kinds";
 import type { CompiledNode, CompiledPipe } from "../domain/node";
 import { lastSegment, normalizePath } from "../domain/path";
+import type { SuspendedWait } from "../domain/snapshot";
 import type { Clock, Context, Mode, TrailEntry } from "../types";
 import { systemClock } from "./clock";
 import type { AnyRunOptions, Internal, Sink } from "./hooks";
@@ -57,10 +58,18 @@ export interface Frame {
 	/** RunOptions.retry is false: no node retries. */
 	readonly noRetry: boolean;
 	readonly checkpoint: Internal["checkpoint"];
+	/** Builds the snapshot of a suspended run: set for pipes that have a wait. */
+	readonly suspend: Internal["suspend"];
 	readonly restored: ReadonlyMap<string, unknown> | undefined;
 	readonly choices: ReadonlyMap<string, string> | undefined;
 	/** resume: map path -> length of the list the snapshot saw. */
 	readonly counts: ReadonlyMap<string, number> | undefined;
+	/** resume: payload of each signal by the path of its wait. */
+	readonly signals: ReadonlyMap<string, unknown> | undefined;
+	/** resume: the waits the snapshot stopped at, by path (a wait still without a signal keeps its token). */
+	readonly waiting: ReadonlyMap<string, SuspendedWait> | undefined;
+	/** The waits that suspended in this run, by path, in the order they suspended; created by the first one. */
+	suspended: Map<string, SuspendedWait> | undefined;
 	readonly replace: ReadonlyMap<string, Replacing> | undefined;
 	/** Ended nodes, in order: with a sink, gate or checkpoint, or when a function declares ctx. */
 	readonly trail: TrailEntry[] | undefined;
@@ -113,9 +122,13 @@ export function createFrame(
 		around: options.around,
 		noRetry: options.retry === false,
 		checkpoint: internal?.checkpoint,
+		suspend: internal?.suspend,
 		restored: internal?.restored,
 		choices: internal?.choices,
 		counts: internal?.counts,
+		signals: internal?.signals,
+		waiting: internal?.waiting,
+		suspended: undefined,
 		replace,
 		trail,
 		outputs: internal?.checkpoint ? new Map() : undefined,
@@ -133,7 +146,10 @@ export function createFrame(
 	};
 }
 
-/** The trail is recorded when somebody observes the run (sink, gate, checkpoint) or reads ctx.trail. */
+/**
+ * The trail is recorded when somebody observes the run (sink, gate, checkpoint), reads ctx.trail, or may
+ * suspend (the snapshot of a suspended run carries it).
+ */
 function needsTrail(
 	pipe: CompiledPipe,
 	internal: Internal | undefined,
@@ -143,7 +159,8 @@ function needsTrail(
 		internal?.sink !== undefined ||
 		internal?.gate !== undefined ||
 		internal?.checkpoint !== undefined ||
-		usesCtx(pipe, replace)
+		usesCtx(pipe, replace) ||
+		analyze(pipe).waits
 	);
 }
 
@@ -163,7 +180,9 @@ function resuming(internal: Internal | undefined): boolean {
 	return (
 		internal?.restored !== undefined ||
 		internal?.choices !== undefined ||
-		internal?.counts !== undefined
+		internal?.counts !== undefined ||
+		internal?.signals !== undefined ||
+		internal?.waiting !== undefined
 	);
 }
 
@@ -228,7 +247,13 @@ function compileReplace(
 			template.path === path
 				? template
 				: { ...template, name: lastSegment(path), path };
-		out.set(path, replacing(pipe, value, original));
+		const found = replacing(pipe, value, original);
+		// A wait needs the hooks a pipe gets only when it declares one (the trail, the outputs, the snapshot).
+		if (hasWait(found.node) && !analyze(pipe).waits)
+			throw new TypeError(
+				`esteira: replace cannot put a wait at "${path}" in a pipe that has none`,
+			);
+		out.set(path, found);
 	}
 	return out.size > 0 ? out : undefined;
 }
@@ -237,6 +262,8 @@ function compileReplace(
 export interface Analysis {
 	/** Some function declares the ctx parameter, so ctx.trail must be recorded. */
 	readonly usesCtx: boolean;
+	/** Some node is a wait: the run may suspend, so its trail is recorded. */
+	readonly waits: boolean;
 }
 
 const analyses = new WeakMap<CompiledPipe, Analysis>();
@@ -245,7 +272,10 @@ const analyses = new WeakMap<CompiledPipe, Analysis>();
 export function analyze(pipe: CompiledPipe): Analysis {
 	let found = analyses.get(pipe);
 	if (!found) {
-		found = Object.freeze({ usesCtx: declaresCtx(pipe.root) });
+		found = Object.freeze({
+			usesCtx: declaresCtx(pipe.root),
+			waits: hasWait(pipe.root),
+		});
 		analyses.set(pipe, found);
 	}
 	return found;
@@ -253,6 +283,11 @@ export function analyze(pipe: CompiledPipe): Analysis {
 
 const takesCtx = (fn: ((...args: never[]) => unknown) | undefined): boolean =>
 	fn !== undefined && fn.length >= 2;
+
+/** @internal True when the node is a wait or holds one (map templates included). */
+export function hasWait(node: CompiledNode): boolean {
+	return node.kind === "wait" || kindOf(node).children(node).some(hasWait);
+}
 
 function declaresCtx(node: CompiledNode): boolean {
 	const kind = kindOf(node);

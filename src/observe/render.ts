@@ -18,6 +18,7 @@ const SYMBOLS: Record<NodeStatus, string> = {
 	timeout: "⏱",
 	skipped: "–",
 	restored: "↺",
+	suspended: "⏸",
 };
 
 const MAX_ERROR = 80;

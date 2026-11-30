@@ -6,6 +6,7 @@
 import type { Context, NodeStatus } from "../../domain/context";
 import type { Description, Mode, NodeKind } from "../../domain/node";
 import type { RunOptions } from "./options";
+import type { RunOutcome } from "./outcome";
 import type { Snapshot } from "./snapshot";
 import type { PipeSpec } from "./spec";
 import type { StateAt, StepsOf } from "./state";
@@ -51,8 +52,8 @@ export type PipeEvent =
 			runId: string;
 			/** Name of the pipe. */
 			pipe: string;
-			/** How the run ended. */
-			status: "ok" | "error" | "aborted";
+			/** How the run ended; "suspended": it stopped at a wait without its signal (EsteiraError "suspended"). */
+			status: "ok" | "error" | "aborted" | "suspended";
 			/** Ms from run:start. */
 			duration: number;
 			/** The error the run failed with. */
@@ -119,7 +120,7 @@ export type PipeEvent =
 			at: number;
 	  }
 	| {
-			/** A node ended: ok, error, aborted, timeout, skipped or restored. */
+			/** A node ended: ok, error, aborted, timeout, skipped, restored or suspended. */
 			type: "node:end";
 			/** Id of the run. */
 			runId: string;
@@ -206,7 +207,8 @@ export interface Pipe<
 	 * Runs the pipe with input and returns its output (the value of the last stage); a sync pipe returns it
 	 * directly. Errors of your steps rise unwrapped; failureOf(error) tells where the run failed.
 	 * @throws EsteiraError "timeout" when a step runs out of time, "unmatched-case" when a strategy has no
-	 * case for its key, "sync-violation" when something async reaches a sync pipe.
+	 * case for its key, "sync-violation" when something async reaches a sync pipe, "suspended" when the run
+	 * reaches a wait without its signal (details.snapshot and details.waits; start() gives it as an outcome).
 	 * @example
 	 * const receipt = await checkout.run(
 	 *   { userId: "u1" },
@@ -217,6 +219,20 @@ export interface Pipe<
 		input: Entry,
 		...options: RunArgs<Pipe<Entry, Output, Parent, Stages, M>, Parent>
 	): Result<M, Output>;
+	/**
+	 * Runs the pipe like run, but never rejects (a sync pipe never throws): gives how the run ended, as
+	 * { status: "ok", output }, { status: "suspended", snapshot, waits } (a wait without its signal), or
+	 * { status: "error", error, snapshot? }. For hosts that keep suspension out of exceptions.
+	 * @example
+	 * const outcome = await approvals.start({ orderId: "o1" });
+	 * if (outcome.status === "suspended") {
+	 *   await store.save(outcome.snapshot); // later: approvals.resume(snapshot, { signals: { approval: answer } })
+	 * }
+	 */
+	start(
+		input: Entry,
+		...options: RunArgs<Pipe<Entry, Output, Parent, Stages, M>, Parent>
+	): Result<M, RunOutcome<Pipe<Entry, Output, Parent, Stages, M>>>;
 	/** Starts at a top-level step with the state it would receive (for tests): no snapshot, version or codec. */
 	runFrom<K extends StepsOf<Pipe<Entry, Output, Parent, Stages, M>>>(
 		path: K,
@@ -226,14 +242,16 @@ export interface Pipe<
 	/**
 	 * Resumes a run from a snapshot taken by onSnapshot (0.2): the steps it holds are restored, not run again,
 	 * and the run keeps its runId. The pipe must have the same structure as when the snapshot was taken.
-	 * @throws EsteiraError "snapshot-mismatch" for a malformed snapshot, one of another pipe, or one taken
-	 * before the structure of the pipe changed; and whatever run throws.
+	 * @throws EsteiraError "snapshot-mismatch" for a malformed snapshot, one of another pipe, one taken
+	 * before the structure of the pipe changed, or a signal for nothing waiting (reason "signal"); and whatever
+	 * run throws ("suspended" again when a wait still has no signal).
 	 * @example
 	 * try {
 	 *   await checkout.run(input, { onSnapshot: (s) => store.save(s) });
 	 * } catch {
 	 *   await checkout.resume(store.last()); // runs only what had not finished
 	 * }
+	 * await approvals.resume(snapshot, { signals: { approval: { approved: true } } }); // answers a wait
 	 */
 	resume(
 		snapshot: Snapshot<Pipe<Entry, Output, Parent, Stages, M>>,

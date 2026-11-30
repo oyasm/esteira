@@ -21,6 +21,7 @@ import type {
 	UntypedPipe,
 } from "../types";
 import { listOf, predicateOf, selectorOf } from "./build-sources";
+import { waitOf } from "./build-wait";
 import { invalidSpec } from "./errors";
 import { compileTemplate, type State } from "./paths";
 import { writtenWithThen } from "./serialize";
@@ -273,6 +274,7 @@ const BUILD: { readonly [S in SpecShape]: BuildFn } = {
 	strategy: (b, s, path, mode, item) => b.strategy(s, path, mode, item),
 	when: (b, s, path, mode, item) => b.when(s, path, mode, item),
 	map: (b, s, path, mode) => b.map(s, path, mode),
+	wait: (b, s) => waitOf(b.registry, s),
 };
 
 /** The shape of a validated spec node, which has exactly one shape key (when, as the last branch was before). */

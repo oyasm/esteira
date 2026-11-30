@@ -1,0 +1,61 @@
+{
+	"format": "esteira-snapshot/2",
+	"pipe": "approvals",
+	"version": "1:f702289fc93472f9",
+	"runId": "03869326-364e-463a-a2b4-cf272074760b",
+	"input": {
+		"id": "o-1",
+		"lines": [
+			{
+				"sku": "a",
+				"qty": 1
+			},
+			{
+				"sku": "bb",
+				"qty": 2
+			}
+		]
+	},
+	"at": "approval",
+	"state": {
+		"order": {
+			"id": "o-1"
+		},
+		"stock": 2
+	},
+	"trail": [
+		{
+			"path": "order",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "approval",
+			"status": "suspended",
+			"duration": 1,
+			"attempts": 1
+		},
+		{
+			"path": "stock",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "(approval+stock)",
+			"status": "suspended",
+			"duration": 1,
+			"attempts": 1
+		}
+	],
+	"suspended": {
+		"approval": {
+			"token": "144cae4f-5b23-49b6-bf51-1924582c14e0",
+			"data": {
+				"order": "o-1"
+			},
+			"deadline": 1796130287989
+		}
+	}
+}

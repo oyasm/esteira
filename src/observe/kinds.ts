@@ -41,4 +41,5 @@ export const OBSERVE_KINDS: {
 	strategy: { render: { tag: "strategy" }, mermaid: { shape: "choice" } },
 	when: { render: { tag: "when" }, mermaid: { shape: "gate" } },
 	map: { render: { tag: "map" }, mermaid: { shape: "box" } },
+	wait: { render: { tag: "wait" }, mermaid: { shape: "box" } },
 };

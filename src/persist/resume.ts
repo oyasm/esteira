@@ -14,7 +14,9 @@ import { executeSync } from "../exec/driver-sync";
 import type { AnyRunOptions, Internal, Prepare } from "../exec/hooks";
 import type { SnapshotData } from "../types";
 import { restorePlan } from "./restore-plan";
+import { signalsOf, waitingOf } from "./signals";
 import { createCheckpoint } from "./snapshot";
+import { createSuspend } from "./suspend";
 import { validateSnapshot } from "./validate-snapshot";
 
 /**
@@ -35,10 +37,18 @@ export function createResume(prepare: Prepare): Resume {
 		resumeWith(prepare, pipe, snapshot, options, extra);
 }
 
-/** Validates the snapshot; a mismatch is marked phase "snapshot" before it is thrown. */
-function validateMarked(pipe: CompiledPipe, snapshot: unknown): SnapshotData {
+/**
+ * Validates the snapshot and resolves the signals against its waits; a mismatch is marked phase "snapshot"
+ * before it is thrown.
+ */
+function validateMarked(
+	pipe: CompiledPipe,
+	snapshot: unknown,
+	signals: unknown,
+): { data: SnapshotData; signals: ReadonlyMap<string, unknown> | undefined } {
 	try {
-		return validateSnapshot(pipe, snapshot);
+		const data = validateSnapshot(pipe, snapshot);
+		return { data, signals: signalsOf(data, signals) };
 	} catch (error) {
 		const path =
 			error instanceof EsteiraError && error.code === "snapshot-mismatch"
@@ -59,6 +69,7 @@ function runRest(
 	prepare: Prepare,
 	pipe: CompiledPipe,
 	data: SnapshotData,
+	signals: ReadonlyMap<string, unknown> | undefined,
 	options: AnyRunOptions,
 	extra: Internal | undefined,
 ): unknown {
@@ -73,12 +84,18 @@ function runRest(
 		resumed: true,
 	};
 	if (plan.counts.size > 0) hooks.counts = plan.counts;
+	if (signals) hooks.signals = signals;
+	const waiting = waitingOf(data);
+	if (waiting) hooks.waiting = waiting;
 	const checkpoint = createCheckpoint(pipe, runOptions, plan.seed);
 	if (checkpoint) hooks.checkpoint = checkpoint;
+	const suspend = createSuspend(pipe, runOptions, plan.seed);
+	if (suspend) hooks.suspend = suspend;
 	const internal = prepare(pipe, runOptions, { ...hooks, ...extra });
+	const snapshots = typeof options.onSnapshot === "function";
 	const keep = (error: unknown): never => {
 		const info = failureOf(error);
-		if (internal.checkpoint && info && info.snapshot === undefined)
+		if (snapshots && info && info.snapshot === undefined)
 			markFailure(error, { ...info, snapshot: data });
 		throw error;
 	};
@@ -99,8 +116,10 @@ function resumeWith(
 	options: AnyRunOptions,
 	extra?: Internal,
 ): unknown {
-	const go = (): unknown =>
-		runRest(prepare, pipe, validateMarked(pipe, snapshot), options, extra);
+	const go = (): unknown => {
+		const { data, signals } = validateMarked(pipe, snapshot, options.signals);
+		return runRest(prepare, pipe, data, signals, options, extra);
+	};
 	if (pipe.mode === "sync") return go();
 	try {
 		return go();

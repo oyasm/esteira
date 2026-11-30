@@ -13,19 +13,29 @@ export function checkUse(
 	pointer: string,
 	path: string,
 ): void {
+	checkFunctionName(c, node.use, at(pointer, "use"), path, "use");
+}
+
+/** A name that must be a function of registry.functions (use, the validate of a wait); pointer is the name's. */
+export function checkFunctionName(
+	c: Sink,
+	name: unknown,
+	pointer: string,
+	path: string,
+	what: string,
+): void {
 	const registry = c.registry;
-	const name = node.use;
 	if (typeof name !== "string") {
 		c.issue(
 			"invalid_shape",
-			at(pointer, "use"),
-			"use must be the name of a registered function",
+			pointer,
+			`${what} must be the name of a registered function`,
 			path,
 		);
 	} else if (!hasOwnKey(registry.functions, name)) {
 		c.issue(
 			"unknown_function",
-			at(pointer, "use"),
+			pointer,
 			`no function "${name}" in registry.functions`,
 			path,
 		);

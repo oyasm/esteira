@@ -12,11 +12,12 @@ import { makePrepare } from "./exec/prepare";
 import { createSink } from "./observe/events";
 import { createResume } from "./persist/resume";
 import { createCheckpoint } from "./persist/snapshot";
+import { createSuspend } from "./persist/suspend";
 import { fromJSON } from "./spec/build";
 import { toJSON } from "./spec/serialize";
 
 /** @internal Builds the hooks of a run (sink and checkpoint included): run, runFrom, resume and the test walker use it. */
-export const prepare = makePrepare(createSink, createCheckpoint);
+export const prepare = makePrepare(createSink, createCheckpoint, createSuspend);
 
 /** @internal The use cases every pipe of `pipe` runs with. */
 export const useCases: PipeUseCases = {

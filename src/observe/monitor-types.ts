@@ -4,8 +4,8 @@
 import type { Description } from "../domain/node";
 import type { Mode, NodeKind, NodeStatus, Observer, PipeEvent } from "../types";
 
-/** The status of a run in a monitor. */
-export type RunStatus = "running" | "ok" | "error" | "aborted";
+/** The status of a run in a monitor; "suspended": it stopped at a wait without its signal. */
+export type RunStatus = "running" | "ok" | "error" | "aborted" | "suspended";
 
 /** A node of a run as the monitor sees it: the static tree, filled in from the events. */
 export interface MonitorNode {

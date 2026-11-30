@@ -3,7 +3,10 @@
  * function receives. Layer: domain (types only, no runtime value).
  */
 
-/** The status of a node in a run: pending, running, or how it ended (restored: taken from a snapshot). */
+/**
+ * The status of a node in a run: pending, running, or how it ended (restored: taken from a snapshot;
+ * suspended: a wait without its signal, or a node holding one).
+ */
 export type NodeStatus =
 	| "pending"
 	| "running"
@@ -12,7 +15,8 @@ export type NodeStatus =
 	| "aborted"
 	| "timeout"
 	| "skipped"
-	| "restored";
+	| "restored"
+	| "suspended";
 
 /** A node that finished in a run, in the order they finished. */
 export interface TrailEntry {

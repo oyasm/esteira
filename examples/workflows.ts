@@ -332,6 +332,40 @@ const billing = pipe<{ month: string }, { month: string; sent: number }>(
 	},
 );
 
+// ---------- 7. refunds: a manager approval (wait) next to a fraud check, resumed with the answer ----------
+
+const parseDecision = (raw: unknown): Decision => {
+	const answer = raw as Partial<Decision> | null;
+	if (typeof answer?.approved !== "boolean" || typeof answer.by !== "string")
+		throw new TypeError("a decision is { approved, by }");
+	return { approved: answer.approved, by: answer.by };
+};
+
+const refunds = pipe<{ order: string; amount: number }, string>("refunds")(
+	{ order: (s) => ({ id: s.input.order, amount: s.input.amount }) },
+	{
+		parallel: {
+			fraud: async (s) => {
+				await wait(5);
+				return s.order.amount > 1000 ? "review" : "clear";
+			},
+			approval: {
+				wait: {
+					data: (s) => ({ order: s.order.id, amount: s.order.amount }),
+					validate: parseDecision,
+					deadline: 24 * 60 * 60 * 1000,
+				},
+			},
+		},
+	},
+	{
+		refund: (s) =>
+			s.approval.approved && s.fraud === "clear"
+				? `refunded ${s.order.amount} (approved by ${s.approval.by})`
+				: `refused by ${s.approval.by}`,
+	},
+);
+
 // ---------- running and drawing ----------
 
 interface Shot {
@@ -482,6 +516,41 @@ await shoot(
 	"every invoice is sent",
 	billing.describe(),
 	(o) => billing.run({ month: "2026-11" }, o),
+);
+
+const refundsAbout =
+	"A wait for a manager next to a fraud check: without an answer the wait ends suspended, the fraud check still runs, and start() hands back the snapshot and the waits instead of throwing; resume answers the wait by its token.";
+let parked: Awaited<ReturnType<typeof refunds.start>> | undefined;
+await shoot(
+	"refunds",
+	refundsAbout,
+	"waiting for the manager: the run suspends",
+	refunds.describe(),
+	async (o) => {
+		parked = await refunds.start({ order: "r-7", amount: 120 }, o);
+		return parked.status === "suspended"
+			? { status: parked.status, waits: parked.waits.map((w) => w.data) }
+			: parked;
+	},
+);
+await shoot(
+	"refunds",
+	refundsAbout,
+	"the manager approves: resume with the signal",
+	refunds.describe(),
+	(o) => {
+		if (parked?.status !== "suspended")
+			throw new Error("expected a suspension");
+		const [waiting] = parked.waits;
+		return refunds.resume(
+			JSON.parse(JSON.stringify(parked.snapshot)) as typeof parked.snapshot,
+			// The runId of the shot (each shot is its own view in the monitor) replaces the snapshot's.
+			{
+				...o,
+				signals: { [waiting?.token ?? ""]: { approved: true, by: "ana" } },
+			},
+		);
+	},
 );
 
 // ---------- output ----------

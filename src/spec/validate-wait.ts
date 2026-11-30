@@ -1,0 +1,69 @@
+/**
+ * Validation of the body of a wait spec: { "wait": { "data"?: Template, "validate"?: name, "deadline"?: ms } }.
+ * Layer: spec
+ */
+import { isPlainObject } from "../declare/nodes";
+import { checkFunctionName } from "./validate-refs";
+import { at, type Walker } from "./validate-shared";
+import { checkTemplate } from "./validate-template";
+
+/** Where the wait sits: its JSON pointer, its path and the steps its data can read. */
+interface Site {
+	readonly pointer: string;
+	readonly path: string;
+	readonly avail: ReadonlySet<string>;
+}
+
+const WAIT_KEYS: readonly string[] = ["data", "validate", "deadline"];
+
+/** { wait: { data?, validate?, deadline? } }: a template, a registered function, a number of ms >= 0. */
+export function checkWaitNode(
+	w: Walker,
+	node: Record<string, unknown>,
+	site: Site,
+): void {
+	const where = at(site.pointer, "wait");
+	const body = node.wait;
+	if (!isPlainObject(body)) {
+		w.issue(
+			"invalid_shape",
+			where,
+			"wait must be an object { data?, validate?, deadline? }",
+			site.path,
+		);
+		return;
+	}
+	for (const key of Object.keys(body))
+		if (!WAIT_KEYS.includes(key))
+			w.issue(
+				"invalid_shape",
+				at(where, key),
+				`unknown key "${key}" (wait accepts ${WAIT_KEYS.join(", ")})`,
+				site.path,
+			);
+	if (Object.hasOwn(body, "data"))
+		checkTemplate(w, body.data, at(where, "data"), site.path, site.avail);
+	if (Object.hasOwn(body, "validate"))
+		checkFunctionName(
+			w,
+			body.validate,
+			at(where, "validate"),
+			site.path,
+			"validate",
+		);
+	const { deadline } = body;
+	if (
+		deadline !== undefined &&
+		!(
+			typeof deadline === "number" &&
+			Number.isFinite(deadline) &&
+			deadline >= 0
+		)
+	)
+		w.issue(
+			"invalid_shape",
+			at(where, "deadline"),
+			"deadline must be a number of ms >= 0",
+			site.path,
+		);
+}

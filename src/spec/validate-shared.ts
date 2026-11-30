@@ -41,6 +41,7 @@ export const SPEC_SHAPES = [
 	"when",
 	"value",
 	"map",
+	"wait",
 ] as const;
 export type SpecShape = (typeof SPEC_SHAPES)[number];
 /** The shape keys plus opaque, which toJSON writes and validation rejects. */
@@ -81,6 +82,7 @@ export const SHAPE_DEFS: { readonly [S in SpecShape]: ShapeDef } = {
 		],
 		takesWhenPolicy: false,
 	},
+	wait: { accepts: ["wait"], takesWhenPolicy: false },
 };
 
 /** "a, b or c": the keys of a message, joined with the last word given. */

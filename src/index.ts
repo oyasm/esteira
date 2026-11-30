@@ -7,7 +7,6 @@ export { pipe } from "./compose";
 export { codec } from "./declare/nodes";
 export {
 	EsteiraError,
-	type EsteiraErrorCode,
 	type FailureInfo,
 	failureOf,
 } from "./domain/errors";
@@ -18,6 +17,7 @@ export type {
 	Pipe,
 	PipeEvent,
 	RunOptions,
+	RunOutcome,
 	Snapshot,
 	StateAt,
 	StateOf,

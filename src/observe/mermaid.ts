@@ -17,6 +17,7 @@ const ORDER: readonly NodeStatus[] = [
 	"timeout",
 	"skipped",
 	"restored",
+	"suspended",
 ];
 
 const STYLES: Record<NodeStatus, string> = {
@@ -28,6 +29,7 @@ const STYLES: Record<NodeStatus, string> = {
 	timeout: "fill:#fff8e1,stroke:#f9a825",
 	skipped: "fill:#fafafa,stroke:#bdbdbd,stroke-dasharray:4 2,color:#9e9e9e",
 	restored: "fill:#ede7f6,stroke:#5e35b1",
+	suspended: "fill:#e0f7fa,stroke:#00838f,stroke-dasharray:6 3",
 };
 
 /** One classDef per status in use, the class assignments, and the thicker edges to chosen cases. */

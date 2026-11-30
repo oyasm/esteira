@@ -6,6 +6,8 @@
  * Layer: domain.
  */
 
+import type { SnapshotData, WaitInfo } from "./snapshot";
+
 /** Where a failure started. */
 export type FailurePhase =
 	/** The function of a step threw, or a step failed with EsteiraError "timeout" or "sync-violation". */
@@ -53,14 +55,16 @@ export type DeclarationCode =
 /**
  * Why a snapshot cannot be resumed (EsteiraError "snapshot-mismatch", in details.reason): it is malformed
  * ("shape"), belongs to another pipe ("pipe"), the structure of the pipe changed ("version"), it names
- * a path the pipe does not have ("path"), or the list of a map it stopped in has another length now ("items").
+ * a path the pipe does not have ("path"), the list of a map it stopped in has another length now ("items"),
+ * or resume got a signal for a path or token that is not waiting in it ("signal").
  */
 export type SnapshotMismatchReason =
 	| "shape"
 	| "pipe"
 	| "version"
 	| "path"
-	| "items";
+	| "items"
+	| "signal";
 
 /** Why something async reached a sync pipe (EsteiraError "sync-violation", in details.reason). */
 export type SyncViolationReason = "promise" | "timeout" | "async-node";
@@ -142,8 +146,22 @@ export interface EsteiraErrorDetails {
 		readonly expected?: string;
 		/** For "pipe" and "version": what the snapshot has; for "items": the length of the list now. */
 		readonly actual?: string;
-		/** For "path" (and "shape" of a state entry): the offending path; for "items": the path of the map. */
+		/**
+		 * For "path" (and "shape" of a state entry): the offending path; for "items": the path of the map; for
+		 * "signal": the path or token the signal was given for.
+		 */
 		readonly path?: string;
+	};
+	/**
+	 * run() or resume() reached a wait without its signal: the run stopped after everything that did not depend
+	 * on it ended. Resume it with pipe.resume(details.snapshot, { signals }); pipe.start() gives the same as
+	 * an outcome instead of a rejection.
+	 */
+	suspended: {
+		/** The snapshot to resume from, with the waits in snapshot.suspended (built even without onSnapshot). */
+		readonly snapshot: SnapshotData;
+		/** The waits the run stopped at, in the order they suspended. */
+		readonly waits: readonly WaitInfo[];
 	};
 }
 
@@ -175,6 +193,8 @@ const MESSAGES: {
 	},
 	"snapshot-mismatch": (d) =>
 		`esteira: snapshot cannot be resumed (${d.reason})`,
+	suspended: (d) =>
+		`esteira: the run is suspended, waiting at ${d.waits.map((w) => `"${w.path}"`).join(", ")}`,
 };
 
 function messageOf<C extends EsteiraErrorCode>(
@@ -203,7 +223,8 @@ interface EsteiraErrorOf<C extends EsteiraErrorCode> extends Error {
  * - "sync-violation": something async reached a sync pipe (`details.path`, `details.reason`);
  * - "declaration": a pipe declaration cannot run (`details.code`, `details.pipe`, `details.path`);
  * - "invalid-spec": pipe.fromJSON got a spec it cannot load (`details.issues`);
- * - "snapshot-mismatch": resume got a snapshot this pipe cannot resume (`details.reason`).
+ * - "snapshot-mismatch": resume got a snapshot this pipe cannot resume (`details.reason`);
+ * - "suspended": the run reached a wait without its signal (`details.snapshot`, `details.waits`).
  *
  * @example
  * try {

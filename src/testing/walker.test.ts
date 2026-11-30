@@ -270,4 +270,21 @@ describe("walker (sync)", () => {
 		await w.next();
 		expect(rec.of("run:end")).toHaveLength(1);
 	});
+
+	test("a wait without its signal: the walk stops with EsteiraError suspended", async () => {
+		const flow = pipe<number, number>("waits")(
+			{ a: (s) => s.input },
+			{ b: { wait: { validate: (raw) => Number(raw) } } },
+			{ c: (s) => s.a + s.b },
+		);
+		const w = walker(flow, 1);
+		await expect(w.next()).resolves.toMatchObject({ path: "a" });
+		const error = await w.next().catch((e: unknown) => e);
+		expect(error).toMatchObject({ name: "EsteiraError", code: "suspended" });
+		expect(w.done).toBe(true);
+		expect(w.trail.map((e) => `${e.path} ${e.status}`)).toEqual([
+			"a ok",
+			"b suspended",
+		]);
+	});
 });

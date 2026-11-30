@@ -163,6 +163,71 @@ export const fanoutInput = {
 	],
 };
 
+// ---------- 0.5: waits (snapshot format 2) ----------
+
+type Line = { sku: string; qty: number };
+
+/** The payload of the approval: checked by validate, so its type is the type of the step. */
+function decision(raw: unknown): { by: string } {
+	const by = (raw as { by?: unknown } | null)?.by;
+	if (typeof by !== "string") throw new TypeError("a decision needs by");
+	return { by };
+}
+
+/**
+ * An approval in a parallel group next to a plain branch, then a map whose items wait for a check each: the
+ * first run suspends at the approval, the resume with its signal suspends again at the items.
+ */
+export function approvals() {
+	const line = pipe<Line, number>("approval-line")(
+		{ price: (s) => s.input.qty * 10 },
+		{
+			check: {
+				wait: {
+					data: (s) => ({ sku: s.input.sku }),
+					validate: (raw) => raw === true,
+				},
+			},
+		},
+		{ total: (s) => (s.check ? s.price : 0) },
+	);
+	return pipe<
+		{ id: string; lines: Line[] },
+		{ id: string; by: string; total: number; stock: number }
+	>("approvals")(
+		{ order: (s) => ({ id: s.input.id }) },
+		{
+			parallel: {
+				approval: {
+					wait: {
+						data: (s) => ({ order: s.order.id }),
+						validate: decision,
+						deadline: 86_400_000,
+					},
+				},
+				stock: (s) => s.input.lines.length,
+			},
+		},
+		{ lines: { map: (s) => s.input.lines, run: line } },
+		{
+			result: (s) => ({
+				id: s.order.id,
+				by: s.approval.by,
+				total: s.lines.reduce((a, b) => a + b, 0),
+				stock: s.stock,
+			}),
+		},
+	);
+}
+
+export const approvalsInput = {
+	id: "o-1",
+	lines: [
+		{ sku: "a", qty: 1 },
+		{ sku: "bb", qty: 2 },
+	],
+};
+
 // ---------- JSON specs ----------
 
 export const specRegistry = (() => {

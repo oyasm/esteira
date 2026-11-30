@@ -3,8 +3,10 @@
  * gets its own scope under the group. Async: members start in order, at most limit at a time; the first
  * failure aborts the siblings (child AbortController, reason = the member error), ends them "aborted", skips
  * the queued ones, drops late results and rejects at once with the original error. Sync: members run in
- * order. A member that settles (settle) never fails, so nothing is cancelled. The function that runs a member
- * comes from the engine, so this module does not import it. Layer: exec.
+ * order. A member that settles (settle) never fails, so nothing is cancelled. A member that suspends (a wait
+ * without its signal) cancels nothing either: the others run to their end (or suspend too), and then the group
+ * passes the suspension on, unless a member failed, which fails the group as usual. The function that runs a
+ * member comes from the engine, so this module does not import it. Layer: exec.
  */
 import type { CompiledNode } from "../domain/node";
 import type { MemberRunner } from "./driver";
@@ -13,6 +15,7 @@ import { fail } from "./failure";
 import { isRestored, restoreNode } from "./restore";
 import { childScope, type Scope } from "./scope";
 import type { Frame, State } from "./state";
+import { isSuspension, type WaitSuspension } from "./suspension";
 
 /** What a group runs: its owner (where an abort is marked), its members in order, and how many at once. */
 export interface Group {
@@ -65,6 +68,7 @@ export function runGroup(
 			running: new Map(),
 			pending: queue[Symbol.iterator](),
 			failed: false,
+			suspension: undefined,
 			left: queue.length,
 			resolve,
 			reject,
@@ -95,6 +99,8 @@ interface GroupRun {
 	readonly running: Map<number, Scope>;
 	readonly pending: Iterator<[number, CompiledNode]>;
 	failed: boolean;
+	/** The first suspension of a member: the group passes it on once every member is done. */
+	suspension: WaitSuspension | undefined;
 	left: number;
 	readonly resolve: (results: unknown[]) => void;
 	readonly reject: (error: unknown) => void;
@@ -145,20 +151,31 @@ function startMember(g: GroupRun, i: number, member: CompiledNode): void {
 	started.then(
 		(value) => memberDone(g, i, value),
 		(error) => {
-			if (settle(g, i)) failGroup(g, error);
+			if (!settle(g, i)) return;
+			if (isSuspension(error)) {
+				g.suspension ??= error;
+				next(g);
+			} else failGroup(g, error);
 		},
 	);
 }
 
-/** A member that resolved: stores its output, then resolves the group or starts the next member. */
+/** A member that resolved: stores its output, then ends the group or starts the next member. */
 function memberDone(g: GroupRun, i: number, value: unknown): void {
 	if (!settle(g, i)) return;
 	g.results[i] = value;
-	if (--g.left > 0) launch(g);
-	else {
-		g.detach();
-		g.resolve(g.results);
+	next(g);
+}
+
+/** One member less: starts the next one, or ends the group (suspended when a member suspended). */
+function next(g: GroupRun): void {
+	if (--g.left > 0) {
+		launch(g);
+		return;
 	}
+	g.detach();
+	if (g.suspension) g.reject(g.suspension);
+	else g.resolve(g.results);
 }
 
 /** Forgets a settled member; false when the group already failed (late results are dropped). */
@@ -182,7 +199,10 @@ function failGroup(g: GroupRun, error: unknown): void {
 	g.reject(error);
 }
 
-/** Sync group: members run in order; the first failure skips the remaining ones. */
+/**
+ * Sync group: members run in order; the first failure skips the remaining ones. A suspended member skips
+ * nothing: the group throws the suspension after the last member.
+ */
 export function runGroupSync(
 	f: Frame,
 	group: Group,
@@ -191,6 +211,7 @@ export function runGroupSync(
 ): unknown[] {
 	const members = group.members;
 	const results: unknown[] = new Array(members.length);
+	let suspension: WaitSuspension | undefined;
 	for (const [i, member] of members.entries()) {
 		if (isRestored(f, scope, member)) {
 			results[i] = restoreNode(f, scope, member);
@@ -201,11 +222,16 @@ export function runGroupSync(
 				throw fail(f, scope.signal.reason, member, 1, "abort", scope);
 			results[i] = run(member, i, scope);
 		} catch (error) {
+			if (isSuspension(error)) {
+				suspension ??= error;
+				continue;
+			}
 			for (const rest of members.slice(i + 1)) {
 				if (!isRestored(f, scope, rest)) emitSkipped(f, scope, rest);
 			}
 			throw error;
 		}
 	}
+	if (suspension) throw suspension;
 	return results;
 }

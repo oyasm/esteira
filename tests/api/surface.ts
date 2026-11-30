@@ -28,6 +28,7 @@ export const DECLARATION_TYPES: Record<string, string[]> = {
 		"Mount",
 		"Retry",
 		"ParallelStage",
+		"Wait",
 	],
 	"src/declare/types/core.ts": ["Clock", "Codec"],
 	"src/declare/types/declare.ts": ["PipeFactory"],

@@ -9,6 +9,7 @@ import { parallelKind } from "./parallel";
 import { pipeKind } from "./pipe";
 import { stepKind } from "./step";
 import { strategyKind } from "./strategy";
+import { waitKind } from "./wait";
 import { whenKind } from "./when";
 
 export type {
@@ -24,6 +25,7 @@ export const KINDS: { readonly [K in NodeKind]: KindDef<NodeMap[K]> } = {
 	strategy: strategyKind,
 	when: whenKind,
 	map: mapKind,
+	wait: waitKind,
 };
 
 /** The definition of a node's kind, typed for that node (`kindOf(node).children(node)`). */

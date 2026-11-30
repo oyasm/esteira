@@ -3,6 +3,7 @@
  * to the pipes. Types only: no value of this module exists at runtime. Layer: exec.
  */
 import type { CompiledNode, CompiledPipe } from "../domain/node";
+import type { SnapshotData, SuspendedWait } from "../domain/snapshot";
 import type { Observer, PipeEvent, RunOptions, TrailEntry } from "../types";
 
 /** The run options of any pipe, as the executors see them. */
@@ -30,6 +31,17 @@ export interface Checkpoint {
 	trail: readonly TrailEntry[];
 }
 
+/** The end of a suspended run: what its snapshot is built from, with the waits that have no signal. */
+export interface SuspendPoint {
+	runId: string;
+	input: unknown;
+	/** Every output that entered a state, as at a checkpoint. */
+	outputs: ReadonlyMap<string, unknown>;
+	trail: readonly TrailEntry[];
+	/** The waits without their signal, by path, in the order they suspended. */
+	suspended: ReadonlyMap<string, SuspendedWait>;
+}
+
 /** Hooks of a run, built by prepare() and by the entry points of the other parts. */
 export interface Internal {
 	sink?: Sink;
@@ -42,10 +54,19 @@ export interface Internal {
 	choices?: ReadonlyMap<string, string>;
 	/** resume: map path -> length of the list the snapshot saw; a list of another length is a mismatch. */
 	counts?: ReadonlyMap<string, number>;
+	/** resume: the payload of each signal, by the path of the wait it answers (tokens already resolved). */
+	signals?: ReadonlyMap<string, unknown>;
+	/** resume: the waits the snapshot stopped at, by path; one still without a signal suspends with the same token. */
+	waiting?: ReadonlyMap<string, SuspendedWait>;
 	/** Called before node:start of every node but the root; awaited in async mode. */
 	gate?: (node: CompiledNode, state: unknown) => void | Promise<void>;
 	/** Snapshot point, awaited before the next node; returns the snapshot it built (kept for failureOf). */
 	checkpoint?: (point: Checkpoint) => unknown | Promise<unknown>;
+	/**
+	 * Builds the snapshot of a suspended run (and hands it to onSnapshot): set for pipes that have a wait.
+	 * The checkpoint is set for them too, so that outputs are recorded even without onSnapshot.
+	 */
+	suspend?: (point: SuspendPoint) => SnapshotData | Promise<SnapshotData>;
 }
 
 export type Execute = (
@@ -78,3 +99,8 @@ export type CreateCheckpoint = (
 	pipe: CompiledPipe,
 	options: AnyRunOptions | undefined,
 ) => Internal["checkpoint"] | undefined;
+
+export type CreateSuspend = (
+	pipe: CompiledPipe,
+	options: AnyRunOptions | undefined,
+) => Internal["suspend"] | undefined;

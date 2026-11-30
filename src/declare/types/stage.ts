@@ -253,6 +253,38 @@ export type MapItems<S, M extends Mode> = {
 	capture?: false | Redact;
 };
 
+// ---------- wait ----------
+
+/**
+ * { wait: { data?, validate?, deadline? } }: suspends the run until a signal arrives. Without one the node
+ * ends "suspended": what does not depend on it (sibling branches, other map items) runs to its end, then
+ * run() rejects with EsteiraError "suspended" and start() gives { status: "suspended", snapshot, waits }.
+ * pipe.resume(snapshot, { signals: { [path or token]: payload } }) answers it: the payload, through validate,
+ * is the step output (unknown without validate).
+ * @example { approval: { wait: { data: (s) => ({ amount: s.order.total }), validate: (raw) => parseDecision(raw), deadline: 86_400_000 } } }
+ */
+export type Wait<S, M extends Mode> = {
+	/** The wait: what the host is told, how the payload is checked, and by when the host should act. */
+	wait: {
+		/**
+		 * What the host is told about the wait (in the waits of the suspension and in snapshot.suspended): plain
+		 * data, such as what to approve. Called once, when the wait suspends.
+		 */
+		data?: (state: S, ctx: Ctx<S>) => Ret<M>;
+		/**
+		 * Checks the payload of the signal and gives the step output, whose type is the type of the step; throwing
+		 * fails the wait (failureOf(error).path is the path of the wait). Without it the payload is the output, as
+		 * unknown.
+		 */
+		validate?: (raw: unknown) => unknown;
+		/**
+		 * Ms after the suspension by which the host should act; the waits carry it as a time of the run clock
+		 * (suspension time + deadline). Only data for the host: the run never sleeps.
+		 */
+		deadline?: number;
+	};
+};
+
 /** Anything that can be the value of a step key in a pipe whose state is S. */
 export type NodeV<S, M extends Mode> =
 	| Target<S, M>
@@ -260,7 +292,8 @@ export type NodeV<S, M extends Mode> =
 	| When<S, M>
 	| WhenThen<S, M>
 	| Strategy<S, M>
-	| MapItems<S, M>;
+	| MapItems<S, M>
+	| Wait<S, M>;
 
 type Forbidden = "/" | ":" | "+" | "(" | ")";
 /** Keys already in the state (including "input"), "parallel" and malformed keys must be never. */
@@ -321,7 +354,11 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 						? OutOf<T> | Skipped<V>
 						: V extends { pipe: infer Pp }
 							? OutOf<Pp>
-							: never;
+							: V extends { wait: { validate: (raw: never) => infer P } }
+								? Awaited<P>
+								: V extends { wait: unknown }
+									? unknown
+									: never;
 
 /** undefined for a { when, run } node, which adds undefined when it is skipped. */
 type Skipped<V> = V extends { when: unknown } ? undefined : never;

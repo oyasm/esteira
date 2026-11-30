@@ -1,13 +1,14 @@
 /**
- * Golden files: v1 snapshots and JSON specs recorded by generate.ts. Each snapshot must still parse, resume
+ * Golden files: v1 snapshots, format 2 snapshots (0.5: waits) and JSON specs recorded by generate.ts. Each snapshot must still parse, resume
  * and give the recorded output with the recorded statuses; each spec must still load, run and serialize
  * back to itself. A refactor that breaks one of these breaks files that users already stored.
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { type PipeEvent, pipe } from "../../src/index";
+import { EsteiraError, type PipeEvent, pipe } from "../../src/index";
 import type { NodeStatus } from "../../src/types";
 import {
+	approvals,
 	fanout,
 	ledger,
 	makeCheckout,
@@ -163,13 +164,18 @@ const resumable: ResumableCase[] = [
 	},
 ];
 
+/** Format 2 snapshots of suspended runs (resumed in their own describe below). */
+const suspended = ["approval-suspended"];
+
 describe("snapshots v1", () => {
 	test("every snapshot file has a case, and every case a file", () => {
 		const files = readdirSync(new URL("snapshots/", import.meta.url))
 			.filter((name) => name.endsWith(".json"))
 			.map((name) => name.replace(/\.json$/, ""))
 			.sort();
-		expect(files).toEqual(resumable.map((c) => c.file).sort());
+		expect(files).toEqual(
+			[...resumable.map((c) => c.file), ...suspended].sort(),
+		);
 	});
 
 	for (const golden of resumable) {
@@ -211,6 +217,66 @@ describe("snapshots v1", () => {
 		await expect(
 			ledger({ entry: true }).resume(snapshot as never),
 		).rejects.toThrow("ledger offline");
+	});
+});
+
+describe("snapshots v2 (suspended runs)", () => {
+	const suspension = async (run: Promise<unknown>) => {
+		try {
+			await run;
+		} catch (error) {
+			if (error instanceof EsteiraError && error.code === "suspended")
+				return error.details;
+			throw error;
+		}
+		throw new Error("expected a suspension");
+	};
+
+	test("approval-suspended answers its wait by token, suspends again at the items, then finishes", async () => {
+		const snapshot = (await read("snapshots/approval-suspended.json")) as {
+			suspended: { approval: { token: string } };
+		};
+		const ended: [string, NodeStatus][] = [];
+		const observer = (event: PipeEvent) => {
+			if (event.type === "node:end") ended.push([event.path, event.status]);
+		};
+		const flow = approvals();
+		const second = await suspension(
+			flow.resume(snapshot as never, {
+				signals: { [snapshot.suspended.approval.token]: { by: "ana" } },
+				observers: [observer],
+			}),
+		);
+		expect(Object.fromEntries(ended)).toEqual({
+			order: "restored",
+			stock: "restored",
+			approval: "ok",
+			"(approval+stock)": "ok",
+			"lines/~0/price": "ok",
+			"lines/~0/check": "suspended",
+			"lines/~0": "suspended",
+			"lines/~1/price": "ok",
+			"lines/~1/check": "suspended",
+			"lines/~1": "suspended",
+			lines: "suspended",
+		});
+		expect(second.waits.map((w) => [w.path, w.data])).toEqual([
+			["lines/~0/check", { sku: "a" }],
+			["lines/~1/check", { sku: "bb" }],
+		]);
+		expect(
+			await flow.resume(second.snapshot as never, {
+				signals: { "lines/~0/check": true, "lines/~1/check": false },
+			}),
+		).toEqual({ id: "o-1", by: "ana", total: 10, stock: 2 });
+	});
+
+	test("approval-suspended without its signal suspends again with the recorded token and deadline", async () => {
+		const snapshot = (await read("snapshots/approval-suspended.json")) as {
+			suspended: Record<string, unknown>;
+		};
+		const again = await suspension(approvals().resume(snapshot as never));
+		expect(again.snapshot.suspended).toEqual(snapshot.suspended as never);
 	});
 });
 

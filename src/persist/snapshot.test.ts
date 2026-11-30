@@ -75,6 +75,7 @@ describe("createCheckpoint", () => {
 		).toBe(5);
 		expect(snapshots.map((s) => s.at)).toEqual(["b", "c", null]);
 		expect(snapshots[2]).toEqual({
+			format: "esteira-snapshot/2",
 			pipe: "p",
 			version: versionOf(compiledOf(p)),
 			runId: "r-1",

@@ -210,14 +210,14 @@ export function emitRunStart(f: Frame): void {
 
 export function emitRunEnd(
 	f: Frame,
-	status: "ok" | "error" | "aborted",
+	status: "ok" | "error" | "aborted" | "suspended",
 	start: number,
 	error?: unknown,
 ): void {
 	if (!f.sink) return;
 	const at = f.clock.now();
 	f.sink.emit(
-		status === "ok"
+		status === "ok" || status === "suspended"
 			? {
 					type: "run:end",
 					runId: f.runId,

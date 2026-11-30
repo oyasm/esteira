@@ -14,7 +14,8 @@ export type NodeKind =
 	| "parallel"
 	| "strategy"
 	| "when"
-	| "map";
+	| "map"
+	| "wait";
 
 /** Gives the value an event carries in place of an input or output (capture). */
 export type Redact = (
@@ -129,6 +130,20 @@ export interface MapNode extends NodeBase<"map"> {
 	readonly options?: StepOptions<unknown, unknown>;
 }
 
+/**
+ * @internal { wait: { data?, validate?, deadline? } }: a node that suspends the run until a signal arrives.
+ * Without a signal it ends "suspended" (the run stops and hands back a snapshot); resumed with a signal for
+ * its path or token, its output is the payload, passed through validate when there is one.
+ */
+export interface WaitNode extends NodeBase<"wait"> {
+	/** Gives what the host is told about the wait (the waits of the outcome, snapshot.suspended). */
+	readonly data?: NodeFn;
+	/** Checks the payload of the signal and gives the output; what it throws is the error of the node. */
+	readonly validate?: (raw: unknown) => unknown;
+	/** Ms after the suspension by which the host should act; data for the host, the run never sleeps. */
+	readonly deadline?: number;
+}
+
 /** @internal Each kind and its node type: the table the kind definitions are typed against. */
 export interface NodeMap {
 	step: StepNode;
@@ -137,6 +152,7 @@ export interface NodeMap {
 	strategy: StrategyNode;
 	when: WhenNode;
 	map: MapNode;
+	wait: WaitNode;
 }
 
 /** @internal */

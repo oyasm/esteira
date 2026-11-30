@@ -1,6 +1,7 @@
 /**
  * Retry and timeout of a node, for both modes. Retry: { times, delay?, when? }, where times counts the
- * extra attempts (the total is times + 1); no retry after an abort or an error from the checkpoint.
+ * extra attempts (the total is times + 1); no retry after an abort, an error from the checkpoint or a
+ * suspension (a wait without its signal).
  * Timeout: the attempt gets a child signal that aborts with EsteiraError "timeout", and the node rejects without
  * waiting for it; with settle, a retry starts only once the timed-out attempt has settled, so attempts never
  * overlap. A driver without timers (sync) refuses a timeout and retries at once. Layer: exec.
@@ -15,6 +16,7 @@ import { closeScope, dropActive, emitRetry, emitStart } from "./emit";
 import { fail } from "./failure";
 import { childScope, isClosed, type Scope } from "./scope";
 import type { Frame } from "./state";
+import { isSuspension } from "./suspension";
 import { chain, isThenable, type Maybe, noop, recover } from "./util";
 
 export interface Policy {
@@ -84,7 +86,12 @@ function retryDelay(
 	n: number,
 	error: unknown,
 ): number | undefined {
-	if (scope.signal.aborted || isClosed(scope) || f.fatal.has(error))
+	if (
+		scope.signal.aborted ||
+		isClosed(scope) ||
+		f.fatal.has(error) ||
+		isSuspension(error)
+	)
 		return undefined;
 	if (n > policy.times) return undefined;
 	try {
