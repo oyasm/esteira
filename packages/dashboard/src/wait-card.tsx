@@ -27,6 +27,8 @@ export interface WaitCardProps {
 	rejectPayload: unknown;
 	/** True while a request is in flight. */
 	busy: boolean;
+	/** Why the server refused the last answer (the validate of the wait threw); the run is still suspended. */
+	refusal?: string;
 	/** Sends the answer. */
 	answer(wait: Wait, payload: unknown): void;
 }
@@ -58,15 +60,9 @@ function overlay(top: unknown, bottom: unknown): Record<string, unknown> {
 	return { ...(isRecord(bottom) ? bottom : {}), ...(isRecord(top) ? top : {}) };
 }
 
-/** A wait, with what it carries (path, data) and the controls to answer it. */
-export function WaitCard({
-	wait,
-	schema,
-	approvePayload,
-	rejectPayload,
-	busy,
-	answer,
-}: WaitCardProps) {
+/** The answer being written: form values or JSON text, and how Approve and Reject turn it into a payload. */
+function useAnswer(props: WaitCardProps) {
+	const { wait, schema, approvePayload, rejectPayload, answer } = props;
 	const asForm = schema !== undefined && isFormSchema(schema);
 	const [values, setValues] = useState<FormValues>(() =>
 		asForm ? initialValues(schema) : {},
@@ -80,31 +76,61 @@ export function WaitCard({
 		setProblem(undefined);
 		answer(wait, asForm ? combine(parsed.payload) : parsed.payload);
 	};
+	return {
+		form: asForm ? schema : undefined,
+		values,
+		setValues,
+		text,
+		setText,
+		problem,
+		approve: () =>
+			submit(approvePayload, (form) => overlay(form, approvePayload)),
+		reject: () => submit(rejectPayload, (form) => overlay(rejectPayload, form)),
+	};
+}
+
+type Answer = ReturnType<typeof useAnswer>;
+
+/** The form made from the schema, or the JSON textarea when there is none. */
+function AnswerField({ draft, token }: { draft: Answer; token: string }) {
+	if (draft.form)
+		return (
+			<SchemaForm
+				schema={draft.form}
+				values={draft.values}
+				onChange={draft.setValues}
+				idPrefix={token}
+			/>
+		);
+	return (
+		<div className="ed-field">
+			<label htmlFor={`${token}-json`}>Answer (JSON)</label>
+			<textarea
+				id={`${token}-json`}
+				rows={3}
+				value={draft.text}
+				onChange={(e) => draft.setText(e.target.value)}
+			/>
+		</div>
+	);
+}
+
+/**
+ * A wait, with what it carries (path, data) and the controls to answer it. A problem found here (a missing
+ * field, bad JSON) or the refusal of the server shows under the field, and the answer is kept for a new try.
+ */
+export function WaitCard(props: WaitCardProps) {
+	const { wait, busy, refusal } = props;
+	const draft = useAnswer(props);
+	const message = draft.problem ?? refusal;
 	return (
 		<div className="ed-wait">
 			<strong>{wait.path}</strong>
 			{wait.data !== undefined && <pre>{show(wait.data)}</pre>}
-			{asForm ? (
-				<SchemaForm
-					schema={schema}
-					values={values}
-					onChange={setValues}
-					idPrefix={wait.token}
-				/>
-			) : (
-				<div className="ed-field">
-					<label htmlFor={`${wait.token}-json`}>Answer (JSON)</label>
-					<textarea
-						id={`${wait.token}-json`}
-						rows={3}
-						value={text}
-						onChange={(e) => setText(e.target.value)}
-					/>
-				</div>
-			)}
-			{problem && (
+			<AnswerField draft={draft} token={wait.token} />
+			{message && (
 				<p className="ed-error" role="alert">
-					{problem}
+					{message}
 				</p>
 			)}
 			<div className="ed-buttons">
@@ -112,19 +138,11 @@ export function WaitCard({
 					type="button"
 					className="ed-primary"
 					disabled={busy}
-					onClick={() =>
-						submit(approvePayload, (form) => overlay(form, approvePayload))
-					}
+					onClick={draft.approve}
 				>
 					Approve
 				</button>
-				<button
-					type="button"
-					disabled={busy}
-					onClick={() =>
-						submit(rejectPayload, (form) => overlay(rejectPayload, form))
-					}
-				>
+				<button type="button" disabled={busy} onClick={draft.reject}>
 					Reject
 				</button>
 			</div>

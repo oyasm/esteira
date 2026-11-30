@@ -88,11 +88,43 @@ describe("RunActions", () => {
 		);
 		await waitFor(() => need(root, "textarea"));
 		await click(button(root, "Approve")); // the default answer has no reviewer
+		// A core that refuses the signal keeps the run suspended (the card shows it); an older one fails the run.
 		await waitFor(() =>
-			expect(need(root, ".ed-actions .ed-error").textContent).toContain(
-				"reviewer",
+			expect(
+				root.querySelector(".ed-wait [role=alert], .ed-actions .ed-error")
+					?.textContent,
+			).toContain("reviewer"),
+		);
+	});
+
+	test("a refused answer shows on its card and keeps the form", async () => {
+		const { transport, runId } = await suspended();
+		const refusing = {
+			...transport,
+			request: async (command: Parameters<typeof transport.request>[0]) =>
+				command.type === "signal"
+					? {
+							type: "error" as const,
+							error: { name: "TypeError", message: "reviewer is required" },
+						}
+					: transport.request(command),
+		};
+		const root = await render(
+			<RunActions transport={refusing} runId={runId} schemas={{ approval }} />,
+		);
+		await waitFor(() => need(root, ".ed-wait"));
+		await change(need<HTMLInputElement>(root, 'input[id$="-note"]'), "kept");
+		await change(need<HTMLInputElement>(root, 'input[id$="-reviewer"]'), "x");
+		await click(button(root, "Approve"));
+		await waitFor(() =>
+			expect(need(root, ".ed-wait [role=alert]").textContent).toBe(
+				"reviewer is required",
 			),
 		);
+		expect(need<HTMLInputElement>(root, 'input[id$="-note"]').value).toBe(
+			"kept",
+		);
+		expect(need(root, ".ed-badge").textContent).toBe("suspended");
 	});
 
 	test("retries a failed run and cancels after a confirmation", async () => {

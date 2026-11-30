@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { fixture } from "./engine-fixture";
+import { fixture, fixtureWithoutEvents } from "./engine-fixture";
 import { RunTimeline } from "./run-timeline";
 import { RunTree } from "./run-tree";
 import { cleanup, need, render, waitFor } from "./test-support";
@@ -27,7 +27,8 @@ describe("RunTree", () => {
 			{ approved: true, reviewer: "ana" },
 		);
 		await waitFor(() => expect(statusOf(root, "pay")).toBe("ok"));
-		expect(text(root)).toContain("refund ok");
+		// run:end may reach the history one pull after the last node:end
+		await waitFor(() => expect(text(root)).toContain("refund ok"));
 	});
 
 	test("shows map items as done/total, with one child per item", async () => {
@@ -60,6 +61,67 @@ describe("RunTree", () => {
 		await waitFor(() =>
 			expect(need(root, "[role=alert]").textContent).toContain("not found"),
 		);
+	});
+});
+
+describe("RunTree without an EventStore", () => {
+	test("draws a suspended run from the trail of its snapshot, with a notice", async () => {
+		const { engine, transport } = fixtureWithoutEvents();
+		const run = await engine.start("refund", { orderId: "o-1", amount: 5 });
+		await waitFor(
+			async () => (await engine.get(run.runId))?.status === "suspended",
+		);
+		const root = await render(
+			<RunTree transport={transport} runId={run.runId} />,
+		);
+		await waitFor(() => expect(statusOf(root, "approval")).toBe("suspended"));
+		expect(statusOf(root, "load")).toBe("ok");
+		expect(statusOf(root, "pay")).toBe("pending");
+		expect(text(root)).toContain("refund suspended");
+		expect(need(root, "[data-notice=no-history]").textContent).toContain(
+			"no EventStore",
+		);
+	});
+
+	test("follows the record: after the signal the tree is the finished run", async () => {
+		const { engine, transport } = fixtureWithoutEvents();
+		const run = await engine.start("refund", { orderId: "o-1", amount: 5 });
+		await waitFor(
+			async () => (await engine.get(run.runId))?.status === "suspended",
+		);
+		const root = await render(
+			<RunTree transport={transport} runId={run.runId} />,
+		);
+		await waitFor(() => expect(statusOf(root, "approval")).toBe("suspended"));
+		await engine.signal(
+			{ runId: run.runId, path: "approval" },
+			{ approved: true, reviewer: "ana" },
+		);
+		await waitFor(() => expect(text(root)).toContain("refund ok"));
+	});
+});
+
+describe("RunTree errors", () => {
+	test("shows a failed description instead of loading forever", async () => {
+		const { engine, transport } = fixture();
+		const run = await engine.start("refund", { orderId: "o-1", amount: 5 });
+		const refusing = {
+			...transport,
+			request: async (command: Parameters<typeof transport.request>[0]) =>
+				command.type === "describe"
+					? {
+							type: "error" as const,
+							error: { name: "Error", message: "no such pipe" },
+						}
+					: transport.request(command),
+		};
+		const root = await render(
+			<RunTree transport={refusing} runId={run.runId} />,
+		);
+		await waitFor(() =>
+			expect(need(root, "[role=alert]").textContent).toBe("no such pipe"),
+		);
+		expect(text(root)).not.toContain("Loading");
 	});
 });
 

@@ -11,7 +11,11 @@ const transport: Transport = {
 };
 ```
 
-The tree and the timeline are built from the recorded events, so the engine needs an `EventStore` (`memoryEvents()` from `esteira/testing` in development).
+The tree and the timeline are built from the recorded events, so they want an `EventStore` in the engine (`memoryEvents()` from `esteira/testing` in development). Without one the history is empty: the timeline is empty, and the tree of a stopped run (suspended, failed, finished, cancelled) is drawn from the trail of the last snapshot of its record (status, attempts, duration and chosen case of each finished node, and its waits), under a notice that says so; map items and captured values are not shown then.
+
+## One stream per transport
+
+The components share their live state: every component and hook on one `Transport` object listens to a single unfiltered `transport.subscribe` (opened with the first one, closed after the last one leaves) and routes the events by run on the client, and every component on one run reads one shared feed, refreshed by a single pull per change (`get`, `history` after the events already held, and `describe` once). A page with the run list and a selected run (actions, tree, timeline) keeps one SSE connection, so over HTTP/1.1 (6 connections per host) the commands are never queued behind streams. Pass the same `Transport` object to every component to share it; each new event is folded onto the last tree, not the whole history again.
 
 ## Components
 
@@ -31,7 +35,7 @@ const transport = httpTransport("/api");
 - `RunList`: runs in a table, with a pipe filter and a status filter (`filters` sets the initial ones), paging by cursor (`pageSize`, default 25; "Load more"), and live: runs that start or end update their row. `onSelect(runId)` on a row click.
 - `RunTree`: the tree of the run, live. The description comes from the `describe` command and the events from `history` plus `subscribe`, folded by `applyEvent` (`esteira/observe`), so it equals what `monitor()` shows. Each node has the status symbol of `renderTree` (`✓ ✗ ▶ ⏸ ↶ ...`), its kind, the attempt when it retried, the case a strategy chose, `done/total` for a map, its duration, its error and, in a `values` disclosure, the input and output the engine captured (already redacted by the server: `createEngine({ capture, redact })`).
 - `RunTimeline`: one line per recorded event, with the time since the first.
-- `RunActions`: for a suspended run, each wait with **Approve** and **Reject**; for a failed run, **Retry**; for a suspended or failed run, **Cancel run** (runs the undo steps, after a confirmation). The answer of a wait is a form when `schemas` has a JSON Schema for its path (an object of string, number, integer, boolean or enum fields; `~` stands for any map index: `"items/~/ok"`), otherwise a JSON textarea. Approve sends `{ approved: true, ...form }` and Reject `{ ...form, approved: false }`; change them with `approvePayload` and `rejectPayload`. The wait validates the answer on the server; a refusal is shown. `onChange(run)` after each action that worked.
+- `RunActions`: for a suspended run, each wait with **Approve** and **Reject**; for a failed run, **Retry**; for a suspended or failed run, **Cancel run** (runs the undo steps, after a confirmation). The answer of a wait is a form when `schemas` has a JSON Schema for its path (an object of string, number, integer, boolean or enum fields; `~` stands for any map index: `"items/~/ok"`), otherwise a JSON textarea. Approve sends `{ approved: true, ...form }` and Reject `{ ...form, approved: false }`; change them with `approvePayload` and `rejectPayload`. The wait validates the answer on the server: when its `validate` throws, the engine refuses the signal (`engine.signal` rejects with that error and the run stays suspended), and the card of the wait shows the message and keeps the form for a new try. `onChange(run)` after each action that worked.
 
 The hooks behind them are exported too: `useRuns`, `useRunRecord` and `useRunView`.
 
@@ -47,4 +51,4 @@ There is no authentication: put yours in front of `/api` (see `esteira-http`).
 
 ## Tests
 
-`bun run test:dashboard`: `bun:test` with happy-dom (preloaded by `bunfig.toml`) and `react-dom/client` inside `act`; the list runs over a scripted fake transport, the tree, timeline and actions over a real engine through the local adapter.
+`bun run test:dashboard`: `bun:test` with happy-dom (preloaded by `bunfig.toml`) and `react-dom/client` inside `act`; the list runs over a scripted fake transport, the tree, timeline and actions over a real engine through the local adapter (with and without an `EventStore`); a page test counts the `subscribe` calls of a list with a selected run (at most one), and a contract test checks the status symbols against `renderTree`.

@@ -1,6 +1,7 @@
 /**
  * Small pure helpers of the views: the node symbols (the same as renderTree), durations, times and safe JSON.
- * Layer: dashboard
+ * The symbols, duration and itemProgress repeat src/observe/format.ts on purpose (the core does not export
+ * them); format.test.ts checks them against the output of renderTree. Layer: dashboard
  */
 import type { RunView } from "esteira/observe";
 

@@ -97,6 +97,21 @@ describe("RunList", () => {
 		expect(need(root, "tbody tr .ed-badge").textContent).toBe("ok");
 	});
 
+	test("Load more keeps the one live stream", async () => {
+		const transport = fakeTransport(runs());
+		let subscribes = 0;
+		const subscribe = transport.subscribe;
+		transport.subscribe = (filter, on) => {
+			subscribes++;
+			return subscribe(filter, on);
+		};
+		const root = await render(<RunList transport={transport} pageSize={2} />);
+		await waitFor(() => expect(rows(root)).toEqual(["r1", "r2"]));
+		await click(button(root, "Load more"));
+		await waitFor(() => expect(rows(root)).toHaveLength(4));
+		expect(subscribes).toBe(1);
+	});
+
 	test("shows the message of a failed request", async () => {
 		const transport = fakeTransport([]);
 		transport.request = async () => ({
