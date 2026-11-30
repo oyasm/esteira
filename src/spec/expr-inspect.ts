@@ -2,7 +2,7 @@
  * Inspection of an expression of a spec: the structural checks of the domain plus the two rules a spec adds
  * (the domain evaluator stays total, so it accepts what these refuse). Layer: spec
  */
-import { type ExprReport, inspectExpr } from "../domain/expr";
+import { type ExprReport, inspectExpr } from "../domain/expr-inspect";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
