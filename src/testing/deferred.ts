@@ -1,3 +1,8 @@
+/**
+ * deferred(): a promise with its resolve and reject exposed, for tests that stop a step mid-run.
+ * Layer: testing.
+ */
+
 /** A promise with its resolve and reject exposed, for stopping a step mid-run and answering "where is it?". */
 export interface Deferred<T> {
 	/** The promise to return from a step. */
