@@ -1,0 +1,226 @@
+/**
+ * Equivalence of toTypeScript and fromJSON: for every golden spec (tests/golden/specs) and the example specs,
+ * the generated module is written to .tmp, type-checked with the tsc of the repository, imported, and run
+ * with the inputs, signals and registry of the spec next to the pipe fromJSON builds; output, status, waits,
+ * failure path, the calls the registry recorded and the path of every event must be the same.
+ */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { EsteiraError, failureOf, pipe } from "esteira";
+import { recordEvents } from "esteira/testing";
+import { CASES, type Run, registryOf, sourceOf } from "./fixtures/cases";
+import * as examples from "./fixtures/examples";
+
+/** What both pipes are used through. */
+interface Runnable {
+	run(input: unknown, options?: object): unknown;
+	resume(snapshot: unknown, options?: object): unknown;
+}
+
+const DIR = new URL("../.tmp/equivalence/", import.meta.url).pathname;
+const TSCONFIG = {
+	extends: "../../tsconfig.json",
+	compilerOptions: {
+		paths: {
+			esteira: ["../../../../src/index.ts"],
+			"esteira/spec": ["../../../../src/spec/index.ts"],
+			"esteira/testing": ["../../../../src/testing/index.ts"],
+		},
+	},
+	include: ["*.ts"],
+	exclude: [],
+};
+
+let typecheck = { exitCode: 0, output: "" };
+
+beforeAll(async () => {
+	Bun.spawnSync(["rm", "-rf", DIR]);
+	for (const c of CASES) await Bun.write(`${DIR}${c.name}.ts`, sourceOf(c));
+	await Bun.write(`${DIR}tsconfig.json`, JSON.stringify(TSCONFIG, null, "\t"));
+	const tsc = Bun.spawnSync([
+		process.execPath,
+		"x",
+		"tsc",
+		"--noEmit",
+		"-p",
+		DIR,
+	]);
+	typecheck = {
+		exitCode: tsc.exitCode,
+		output: `${tsc.stdout.toString()}${tsc.stderr.toString()}`,
+	};
+});
+
+afterAll(() => {
+	Bun.spawnSync(["rm", "-rf", DIR]);
+});
+
+/** A fixed now (deadlines of waits are compared) and real sleeps (retry delays, timeouts). */
+const clock = {
+	now: () => 10,
+	sleep: (ms: number) =>
+		new Promise<void>((resolve) => setTimeout(resolve, ms)),
+};
+
+/** Paths of a split pipe as the spec has them: no part nodes, no "partN/" prefix. */
+const unpart = (text: string): string => text.replace(/\bpart\d+\//g, "");
+const isPartNode = (path: string): boolean =>
+	/^part\d+(\/carry_*)?$/.test(path);
+
+function eventsOf(recorder: ReturnType<typeof recordEvents>): string[] {
+	return recorder.events
+		.map((event) => ({
+			type: event.type,
+			path: "path" in event ? String(event.path) : "",
+			status: "status" in event ? String(event.status) : "",
+		}))
+		.filter((event) => !isPartNode(event.path))
+		.map((event) => `${event.type} ${unpart(event.path)} ${event.status}`);
+}
+
+interface Ending {
+	status: string;
+	output?: unknown;
+	error?: string;
+	failedAt?: string;
+	waits?: unknown[];
+	tokens: string[];
+	snapshot?: unknown;
+}
+
+function endingOf(
+	settled: { ok: true; value: unknown } | { ok: false; error: unknown },
+): Ending {
+	if (settled.ok) return { status: "ok", output: settled.value, tokens: [] };
+	const error = settled.error;
+	if (error instanceof EsteiraError && error.code === "suspended") {
+		const waits = error.details.waits;
+		return {
+			status: "suspended",
+			waits: waits.map(({ path, data, deadline }) => ({
+				path: unpart(path),
+				data,
+				deadline,
+			})),
+			tokens: waits.map((wait) => wait.token),
+			snapshot: error.details.snapshot,
+		};
+	}
+	const failedAt = failureOf(error)?.path;
+	return {
+		status: "error",
+		error: String(error),
+		...(failedAt !== undefined ? { failedAt: unpart(failedAt) } : {}),
+		tokens: [],
+	};
+}
+
+async function settle(work: () => unknown) {
+	try {
+		return { ok: true as const, value: await work() };
+	} catch (error) {
+		return { ok: false as const, error };
+	}
+}
+
+/** The events of a resume, without those of the nodes that ended in before. */
+function afterResume(events: string[], before: readonly string[]): string[] {
+	const ended = new Set(
+		before.filter((e) => e.startsWith("node:end ")).map((e) => e.split(" ")[1]),
+	);
+	return events.filter(
+		(e) => !e.startsWith("node:") || !ended.has(e.split(" ")[1]),
+	);
+}
+
+/**
+ * Runs once, and resumes a suspension when the run has a signal: the endings, calls and events. In a split
+ * pipe a resumed part is restored as one node (its own nodes send no event), so for a split spec the events
+ * of the resume leave out the nodes that had ended before the suspension.
+ */
+async function play(target: Runnable, run: Run, split: boolean) {
+	examples.reset();
+	const recorder = recordEvents();
+	const options = {
+		observers: [recorder],
+		clock,
+		...(run.parent !== undefined ? { parent: run.parent } : {}),
+	};
+	const first = endingOf(await settle(() => target.run(run.input, options)));
+	const endings = [first];
+	const events = eventsOf(recorder);
+	recorder.clear();
+	if (run.signal !== undefined && first.status === "suspended") {
+		const signals = Object.fromEntries(
+			first.tokens.map((token) => [token, run.signal]),
+		);
+		const resumed = await settle(() =>
+			target.resume(first.snapshot, { ...options, signals }),
+		);
+		endings.push(endingOf(resumed));
+	}
+	return {
+		endings: endings.map(
+			({ tokens: _tokens, snapshot: _snapshot, ...rest }) => rest,
+		),
+		calls: examples.calls.map(unpart),
+		events: [
+			...events,
+			...afterResume(eventsOf(recorder), split ? events : []),
+		],
+	};
+}
+
+describe("toTypeScript and fromJSON", () => {
+	test("every generated module type-checks with the tsc of the repository", () => {
+		expect(typecheck.output).toBe("");
+		expect(typecheck.exitCode).toBe(0);
+	});
+
+	for (const c of CASES) {
+		test(`${c.name}: the generated pipe runs as the one fromJSON builds`, async () => {
+			const module = await import(`${DIR}${c.name}.ts`);
+			const generated: Runnable = module.generated;
+			const loaded: Runnable = pipe.fromJSON(c.spec, registryOf(c));
+			const split = c.spec.stages.length > 12;
+			for (const run of c.runs)
+				expect(await play(generated, run, split)).toEqual(
+					await play(loaded, run, split),
+				);
+		});
+	}
+
+	test("the runs reach what they are meant to", async () => {
+		const loaded = (name: string) => {
+			const c = CASES.find((each) => each.name === name);
+			if (c === undefined) throw new Error(name);
+			return { target: pipe.fromJSON(c.spec, registryOf(c)), runs: c.runs };
+		};
+		const statuses = async (name: string) => {
+			const { target, runs } = loaded(name);
+			const plays = [];
+			for (const run of runs) plays.push(await play(target, run, false));
+			return plays.map((p) => p.endings.map((e) => e.status));
+		};
+		expect(await statuses("long")).toEqual([
+			["suspended", "ok"],
+			["suspended", "error"],
+		]);
+		expect(await statuses("approvals")).toEqual([
+			["suspended", "ok"],
+			["suspended", "error"],
+		]);
+		expect(await statuses("booking")).toEqual([["error"]]);
+		expect(await statuses("policies")).toEqual([["ok"], ["ok"]]);
+	});
+
+	test("a spec over 12 stages is declared in parts of at most 12", () => {
+		const c = CASES.find((each) => each.name === "long");
+		if (c === undefined) throw new Error("no long case");
+		const source = sourceOf(c);
+		expect(source).toContain('pipe<unknown, unknown>("long#part3")');
+		expect(source).toContain(
+			'export const generated = pipe<unknown, unknown>("long")(',
+		);
+		expect(source).not.toContain("part4");
+	});
+});
