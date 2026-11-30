@@ -3,6 +3,8 @@
  * Completed nodes are skipped as "restored" (by presence in Internal.restored), the case a strategy had
  * chosen and the target of a when in progress are kept (Internal.choices), and the run keeps the runId of
  * the snapshot.
+ *
+ * Layer: persist
  */
 
 import {
@@ -15,6 +17,7 @@ import {
 	type CompiledNode,
 	type CompiledPipe,
 	optionsOf,
+	type StrategyNode,
 } from "../domain/node";
 import { versionOf } from "../domain/version";
 import { execute } from "../exec/driver-async";
@@ -46,41 +49,49 @@ function shape(message: string): EsteiraError<"snapshot-mismatch"> {
 
 /** True for a path that names a top-level stage (any branch of a parallel group). */
 function isStageKey(pipe: CompiledPipe, key: string): boolean {
-	for (const stage of pipe.root.stages ?? []) {
+	for (const stage of pipe.root.stages) {
 		if (stage.kind === "parallel") {
-			if (stage.stages?.some((branch) => branch.path === key)) return true;
+			if (stage.stages.some((branch) => branch.path === key)) return true;
 		} else if (stage.path === key) return true;
 	}
 	return false;
 }
 
-/** Checks a snapshot against the pipe; throws EsteiraError "snapshot-mismatch", or returns it typed as plain data. */
-export function validateSnapshot(
-	pipe: CompiledPipe,
-	snapshot: unknown,
-): SnapshotData {
-	if (!isRecord(snapshot)) throw shape("a snapshot must be an object");
+const isTrailEntry = (entry: unknown): entry is TrailEntry =>
+	isRecord(entry) &&
+	typeof entry.path === "string" &&
+	typeof entry.status === "string";
+
+/** Type guard for the plain shape of a snapshot (the pipe is not consulted). */
+function isSnapshotData(snapshot: unknown): snapshot is SnapshotData {
+	return (
+		isRecord(snapshot) &&
+		typeof snapshot.pipe === "string" &&
+		typeof snapshot.version === "string" &&
+		typeof snapshot.runId === "string" &&
+		(snapshot.at === null || typeof snapshot.at === "string") &&
+		isPlain(snapshot.state) &&
+		Array.isArray(snapshot.trail) &&
+		snapshot.trail.every(isTrailEntry)
+	);
+}
+
+/** Reports the first field that breaks the shape, with its own message. */
+function shapeError(snapshot: unknown): EsteiraError<"snapshot-mismatch"> {
+	if (!isRecord(snapshot)) return shape("a snapshot must be an object");
 	for (const key of ["pipe", "version", "runId"] as const) {
 		if (typeof snapshot[key] !== "string")
-			throw shape(`snapshot.${key} must be a string`);
+			return shape(`snapshot.${key} must be a string`);
 	}
 	if (snapshot.at !== null && typeof snapshot.at !== "string")
-		throw shape("snapshot.at must be a string or null");
+		return shape("snapshot.at must be a string or null");
 	if (!isPlain(snapshot.state))
-		throw shape("snapshot.state must be a plain object");
-	const trail = snapshot.trail;
-	if (
-		!Array.isArray(trail) ||
-		!trail.every(
-			(entry) =>
-				isRecord(entry) &&
-				typeof entry.path === "string" &&
-				typeof entry.status === "string",
-		)
-	) {
-		throw shape("snapshot.trail must be an array of { path, status }");
-	}
-	const data = snapshot as unknown as SnapshotData;
+		return shape("snapshot.state must be a plain object");
+	return shape("snapshot.trail must be an array of { path, status }");
+}
+
+/** Checks that the snapshot was taken from this pipe, at this version, with paths the pipe has. */
+function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
 	if (data.pipe !== pipe.name) {
 		throw mismatch(
 			{ reason: "pipe", expected: pipe.name, actual: data.pipe },
@@ -109,7 +120,16 @@ export function validateSnapshot(
 			`esteira: snapshot.at "${data.at}" is not a top-level step of pipe "${pipe.name}"`,
 		);
 	}
-	return data;
+}
+
+/** Checks a snapshot against the pipe; throws EsteiraError "snapshot-mismatch", or returns it typed as plain data. */
+export function validateSnapshot(
+	pipe: CompiledPipe,
+	snapshot: unknown,
+): SnapshotData {
+	if (!isSnapshotData(snapshot)) throw shapeError(snapshot);
+	checkAgainstPipe(pipe, snapshot);
+	return snapshot;
 }
 
 /** What resume gives the executor. */
@@ -127,6 +147,112 @@ const DONE = new Set(["ok", "skipped", "restored"]);
 const isBelow = (path: string, node: CompiledNode): boolean =>
 	path.startsWith(`${node.path}/`) || path.startsWith(`${node.path}:`);
 
+/** Paths done in the snapshot: in state, or with a last trail entry ok, skipped or restored. */
+function donePaths(snapshot: SnapshotData): Set<string> {
+	const lastStatus = new Map<string, string>();
+	for (const entry of snapshot.trail) lastStatus.set(entry.path, entry.status);
+	const done = new Set<string>(Object.keys(snapshot.state));
+	for (const [path, status] of lastStatus) if (DONE.has(status)) done.add(path);
+	return done;
+}
+
+/** Decodes one stored value; what decode throws is marked phase "snapshot". */
+function decodeValue(
+	pipe: CompiledPipe,
+	node: CompiledNode,
+	path: string,
+	encoded: unknown,
+): unknown {
+	const decode = optionsOf(node)?.decode;
+	if (!decode) return encoded;
+	try {
+		return decode(encoded);
+	} catch (error) {
+		markFailure(error, {
+			pipe: pipe.name,
+			path,
+			attempt: 0,
+			phase: "snapshot",
+		});
+		throw error;
+	}
+}
+
+/** Decodes every done path; drops from done the ones that are not nodes to restore (mutates done). */
+function restoreValues(
+	pipe: CompiledPipe,
+	snapshot: SnapshotData,
+	done: Set<string>,
+): {
+	restored: Map<string, unknown>;
+	seed: Map<string, { raw: unknown; encoded: unknown }>;
+} {
+	const restored = new Map<string, unknown>();
+	const seed = new Map<string, { raw: unknown; encoded: unknown }>();
+	for (const path of [...done]) {
+		const node = pipe.byPath.get(path);
+		if (
+			node === undefined ||
+			path === "" ||
+			node.kind === "parallel" ||
+			isExcluded(pipe, path)
+		) {
+			done.delete(path);
+		} else if (!Object.hasOwn(snapshot.state, path)) {
+			restored.set(path, undefined);
+		} else {
+			const encoded = snapshot.state[path];
+			const value = decodeValue(pipe, node, path, encoded);
+			restored.set(path, value);
+			seed.set(path, { raw: value, encoded });
+		}
+	}
+	return { restored, seed };
+}
+
+/** True when something done is strictly below the node. */
+const hasDoneBelow = (
+	done: ReadonlySet<string>,
+	node: CompiledNode,
+): boolean => {
+	for (const path of done) if (isBelow(path, node)) return true;
+	return false;
+};
+
+/** True when the node itself is done or something done is below it. */
+const hasDoneAtOrBelow = (
+	done: ReadonlySet<string>,
+	node: CompiledNode,
+): boolean => done.has(node.path) || hasDoneBelow(done, node);
+
+/** The case of a strategy that has something done, if any. */
+function chosenCase(
+	done: ReadonlySet<string>,
+	node: StrategyNode,
+): string | undefined {
+	const cases = Object.entries(node.cases);
+	if (node.otherwise) cases.push([node.otherwise.name, node.otherwise]);
+	return cases.find(([, c]) => hasDoneAtOrBelow(done, c))?.[0];
+}
+
+/** A strategy not done keeps the case with something done; a when not done keeps running its target. */
+function planChoices(
+	pipe: CompiledPipe,
+	done: ReadonlySet<string>,
+): Map<string, string> {
+	const choices = new Map<string, string>();
+	for (const node of pipe.byPath.values()) {
+		if (done.has(node.path)) continue;
+		if (node.kind === "strategy") {
+			const name = chosenCase(done, node);
+			if (name !== undefined) choices.set(node.path, name);
+		} else if (node.kind === "when" && hasDoneBelow(done, node)) {
+			choices.set(node.path, "then");
+		}
+	}
+	return choices;
+}
+
 /**
  * Decodes and plans. A path is done when it is in state, or when its last trail entry is ok, skipped or
  * restored (a step that returned undefined, a when that was skipped: JSON drops undefined). A strategy not
@@ -137,70 +263,9 @@ export function restorePlan(
 	pipe: CompiledPipe,
 	snapshot: SnapshotData,
 ): RestorePlan {
-	const state = snapshot.state;
-	const lastStatus = new Map<string, string>();
-	for (const entry of snapshot.trail as readonly TrailEntry[])
-		lastStatus.set(entry.path, entry.status);
-	const done = new Set<string>(Object.keys(state));
-	for (const [path, status] of lastStatus) if (DONE.has(status)) done.add(path);
-	const restored = new Map<string, unknown>();
-	const seed = new Map<string, { raw: unknown; encoded: unknown }>();
-	for (const path of done) {
-		const node = pipe.byPath.get(path);
-		if (
-			node === undefined ||
-			path === "" ||
-			node.kind === "parallel" ||
-			isExcluded(pipe, path)
-		) {
-			done.delete(path);
-			continue;
-		}
-		if (!Object.hasOwn(state, path)) {
-			restored.set(path, undefined);
-			continue;
-		}
-		const encoded = state[path];
-		const decode = optionsOf(node)?.decode;
-		let value = encoded;
-		if (decode) {
-			try {
-				value = decode(encoded);
-			} catch (error) {
-				markFailure(error, {
-					pipe: pipe.name,
-					path,
-					attempt: 0,
-					phase: "snapshot",
-				});
-				throw error;
-			}
-		}
-		restored.set(path, value);
-		seed.set(path, { raw: value, encoded });
-	}
-	const choices = new Map<string, string>();
-	const anyBelow = (node: CompiledNode, self: boolean): boolean => {
-		for (const path of done)
-			if ((self && path === node.path) || isBelow(path, node)) return true;
-		return false;
-	};
-	for (const node of pipe.byPath.values()) {
-		if (done.has(node.path)) continue;
-		if (node.kind === "strategy") {
-			const cases = Object.entries(node.cases ?? {});
-			if (node.otherwise) cases.push([node.otherwise.name, node.otherwise]);
-			for (const [name, c] of cases) {
-				if (anyBelow(c, true)) {
-					choices.set(node.path, name);
-					break;
-				}
-			}
-		} else if (node.kind === "when" && anyBelow(node, false)) {
-			choices.set(node.path, "then");
-		}
-	}
-	return { restored, choices, seed };
+	const done = donePaths(snapshot);
+	const { restored, seed } = restoreValues(pipe, snapshot, done);
+	return { restored, choices: planChoices(pipe, done), seed };
 }
 
 /**
@@ -221,6 +286,62 @@ export function createResume(prepare: Prepare): Resume {
 		resumeWith(prepare, pipe, snapshot, options, extra);
 }
 
+/** Validates the snapshot; a mismatch is marked phase "snapshot" before it is thrown. */
+function validateMarked(pipe: CompiledPipe, snapshot: unknown): SnapshotData {
+	try {
+		return validateSnapshot(pipe, snapshot);
+	} catch (error) {
+		const path =
+			error instanceof EsteiraError && error.code === "snapshot-mismatch"
+				? (error.details.path ?? "")
+				: "";
+		markFailure(error, {
+			pipe: pipe.name,
+			path,
+			attempt: 0,
+			phase: "snapshot",
+		});
+		throw error;
+	}
+}
+
+/** Runs the rest of the run; restored nodes take no snapshot, so until a step completes the last one is the resumed one. */
+function runRest(
+	prepare: Prepare,
+	pipe: CompiledPipe,
+	data: SnapshotData,
+	options: AnyRunOptions,
+	extra: Internal | undefined,
+): unknown {
+	const plan = restorePlan(pipe, data);
+	const runOptions: AnyRunOptions = {
+		...options,
+		runId: options.runId ?? data.runId,
+	};
+	const hooks: Internal = {
+		restored: plan.restored,
+		choices: plan.choices,
+		resumed: true,
+	};
+	const checkpoint = createCheckpoint(pipe, runOptions, plan.seed);
+	if (checkpoint) hooks.checkpoint = checkpoint;
+	const internal = prepare(pipe, runOptions, { ...hooks, ...extra });
+	const keep = (error: unknown): never => {
+		const info = failureOf(error);
+		if (internal.checkpoint && info && info.snapshot === undefined)
+			markFailure(error, { ...info, snapshot: data });
+		throw error;
+	};
+	if (pipe.mode === "sync") {
+		try {
+			return executeSync(pipe, data.input, runOptions, internal);
+		} catch (error) {
+			return keep(error);
+		}
+	}
+	return execute(pipe, data.input, runOptions, internal).then(undefined, keep);
+}
+
 function resumeWith(
 	prepare: Prepare,
 	pipe: CompiledPipe,
@@ -228,54 +349,8 @@ function resumeWith(
 	options: AnyRunOptions,
 	extra?: Internal,
 ): unknown {
-	const go = (): unknown => {
-		let data: SnapshotData;
-		try {
-			data = validateSnapshot(pipe, snapshot);
-		} catch (error) {
-			markFailure(error, {
-				pipe: pipe.name,
-				path:
-					error instanceof EsteiraError && error.code === "snapshot-mismatch"
-						? (error.details.path ?? "")
-						: "",
-				attempt: 0,
-				phase: "snapshot",
-			});
-			throw error;
-		}
-		const plan = restorePlan(pipe, data);
-		const runOptions: AnyRunOptions = {
-			...options,
-			runId: options?.runId ?? data.runId,
-		};
-		const hooks: Internal = {
-			restored: plan.restored,
-			choices: plan.choices,
-			resumed: true,
-		};
-		const checkpoint = createCheckpoint(pipe, runOptions, plan.seed);
-		if (checkpoint) hooks.checkpoint = checkpoint;
-		const internal = prepare(pipe, runOptions, { ...hooks, ...extra });
-		// Restored nodes take no snapshot: until a step completes, the last snapshot is the one resumed from.
-		const keep = (error: unknown): never => {
-			const info = failureOf(error);
-			if (internal.checkpoint && info && info.snapshot === undefined)
-				markFailure(error, { ...info, snapshot });
-			throw error;
-		};
-		if (pipe.mode === "sync") {
-			try {
-				return executeSync(pipe, data.input, runOptions, internal);
-			} catch (error) {
-				return keep(error);
-			}
-		}
-		return execute(pipe, data.input, runOptions, internal).then(
-			undefined,
-			keep,
-		);
-	};
+	const go = (): unknown =>
+		runRest(prepare, pipe, validateMarked(pipe, snapshot), options, extra);
 	if (pipe.mode === "sync") return go();
 	try {
 		return go();

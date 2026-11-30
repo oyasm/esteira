@@ -3,12 +3,15 @@
  * checkpoint, which builds a snapshot (plain data: pipe, version, runId, input, at, state, trail), hands it
  * to options.onSnapshot and returns it, so the executor keeps the last one for failureOf(error).snapshot.
  * The executor serializes the calls and marks what they throw (phase "snapshot").
+ *
+ * Layer: persist
  */
 
 import { EsteiraError } from "../domain/errors";
 import { type CompiledPipe, optionsOf } from "../domain/node";
 import { versionOf } from "../domain/version";
 import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
+import { isThenable } from "../exec/util";
 import type { SnapshotData, TrailEntry } from "../types";
 
 /** What resume hands to the next run: restored values with their encoded form, so they are not encoded again. */
@@ -60,7 +63,7 @@ export function atOf(
 	pipe: CompiledPipe,
 	outputs: ReadonlyMap<string, unknown>,
 ): string | null {
-	for (const stage of pipe.root.stages ?? []) {
+	for (const stage of pipe.root.stages) {
 		if (stage.kind === "parallel") {
 			const [first] = stage.stages;
 			if (
@@ -151,11 +154,7 @@ export function createCheckpoint(
 			failed = true;
 			throw error;
 		}
-		const thenable =
-			((typeof result === "object" && result !== null) ||
-				typeof result === "function") &&
-			typeof (result as { then?: unknown }).then === "function";
-		if (!thenable) {
+		if (!isThenable(result)) {
 			last = snapshot;
 			return snapshot;
 		}
