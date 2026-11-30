@@ -21,6 +21,12 @@
 		},
 		"./package.json": "./package.json"
 	},
+	"workspaces": [
+		"packages/*"
+	],
+	"overrides": {
+		"esteira": "link:."
+	},
 	"files": [
 		"dist"
 	],
@@ -34,7 +40,11 @@
 		"fmt": "biome check --write .",
 		"build": "bun scripts/build.ts",
 		"smoke": "bun run build && node scripts/smoke.mjs",
-		"test:type-perf": "bun run build && bun test ./tests/type-perf"
+		"test:type-perf": "bun run build && bun test ./tests/type-perf",
+		"test:vitest": "cd tests/vitest && bun install && bun run test",
+		"test:otel": "bun test --cwd packages/otel",
+		"example": "bun examples/checkout.ts",
+		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.8",

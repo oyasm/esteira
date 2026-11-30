@@ -1,0 +1,434 @@
+# Esteira
+
+Typed pipes of named steps, where you know everything that happens inside: which steps exist, which ran, where a run is, which branch it took, what each step received and returned, and where to resume.
+
+> **Status:** private. Not published to npm. Version 0.1 (sections marked 0.2 and 0.3 describe features that land in those versions).
+
+## Why
+
+A pipe is a list of named steps. Each step's name is its key in the accumulated state, its path in the events and its node in the monitor. Every function receives the typed state of all the steps before it. Because the structure is data, you can ask a pipe, at any time:
+
+- which steps exist (`pipe.describe()`, `renderTree`);
+- which already ran, which one is running now and which case a strategy chose (`monitor()`);
+- what each step received and returned (events with `capture`, redacted);
+- where a run failed (`failureOf(error)`), and, from 0.2, where to resume it.
+
+## Install
+
+Esteira is private: depend on it by local path.
+
+```json
+{ "dependencies": { "esteira": "file:../esteira" } }
+```
+
+(or `bun link`). Run `bun run build` in the Esteira repository first, so `dist/` exists.
+
+- Zero runtime dependencies, ESM only.
+- Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
+- Two entry points: `esteira` and `esteira/testing`.
+
+## Quick start
+
+```ts
+import { monitor, pipe, renderTree } from "esteira";
+
+const enrich = pipe<User, Profile, { user: User }>("enrich")(
+	// 3rd generic: state required from the parent
+	{ raw: (s, ctx) => fetchProfile(s.input.id, ctx.parent.user.tenant) },
+	{ profile: (s) => normalize(s.raw) },
+);
+
+const pay = pipe<Orders, Payment>("pay")(
+	{ auth: (s) => authorize(s.input) },
+	{ capture: (s) => capturePayment(s.input, s.auth) },
+);
+
+const checkout = pipe<Input, Receipt>("checkout")(
+	{ user: (s) => findUser(s.input.userId) },
+	{
+		parallel: {
+			profile: { pipe: enrich, from: (s) => s.user },
+			orders: fetchOrders,
+		},
+		concurrency: 2,
+	},
+	{ review: { when: (s) => s.profile.score < 50, then: awaitReview } }, // Review | undefined
+	{
+		payment: {
+			strategy: (s) => s.orders.method,
+			cases: {
+				// exhaustive over the key type
+				pix: payPix,
+				card: {
+					run: { pipe: pay, from: (s) => s.orders },
+					retry: { times: 3, delay: 200 },
+					timeout: 2_000,
+				},
+			},
+		},
+	},
+	{ receipt: (s) => build(s.user, s.payment) },
+);
+
+const live = monitor();
+const receipt = await checkout.run(input, {
+	observers: [live],
+	runId: "run-1",
+});
+
+console.log(renderTree(checkout.describe(), live.get("run-1")));
+```
+
+A run that failed at the card prints:
+
+```
+checkout  ✗ error 1.2s CardDeclined: insufficient funds
+├─ user  ✓ ok 12ms
+├─ parallel  concurrency=2  ✓ ok 230ms
+│  ├─ profile [pipe]  ✓ ok 230ms
+│  │  ├─ raw  ✓ ok 180ms
+│  │  └─ profile  ✓ ok 50ms
+│  └─ orders  ✓ ok 95ms
+├─ review [when]  – skipped
+├─ payment [strategy]  ✗ error 910ms → card CardDeclined: insufficient funds
+│  ├─ pix  – skipped
+│  └─ card [pipe]  retry=3 timeout=2000ms  ✗ error 905ms attempts=4 CardDeclined: insufficient funds
+│     ├─ auth  ✓ ok 100ms
+│     └─ capture  ✗ error 200ms CardDeclined: insufficient funds
+└─ receipt  · pending
+```
+
+`examples/checkout.ts` runs this pipe with the tree redrawn live: `bun examples/checkout.ts` (`ok`, `error` or `all`; `--plain` prints only the final trees, `--fast` removes the artificial delays).
+
+## Concepts
+
+- **A step is a record key.** `{ user: fn }` declares the step `user`; its output is `s.user` for every later step.
+- **The state `s`** is `{ input }` plus one key per step already completed, fully typed. Reading a step that has not run yet is a type error. `input` is reserved.
+- **A stage** is one argument of the declaration: a record with **exactly one key** (a named step), or a parallel stage `{ parallel: { ... }, concurrency? }`. A record with two keys, a repeated key or a malformed node is a type error and throws `DeclarationError` where the pipe is declared.
+- **The output** of a pipe is the output of its last stage (for a parallel stage, the record of its branches), checked against `Output`.
+- **Paths** name every node, at every level, and do not change when you insert a step:
+  - a top-level step: `user`; the root is `""`;
+  - a parallel branch: its own key (`profile`); the group itself: `(profile+orders)` (it does not enter the state);
+  - inside a nested pipe: `profile/raw`;
+  - a strategy case: `payment:card`, and inside it `payment:card/auth`; `otherwise` is `payment:otherwise`;
+  - the target of a `when` shares the path of its step.
+- **Names** cannot be empty, contain `/ : + ( )`, start with `$` or `~`, or be `__proto__`, `constructor` or `prototype`. `input` and `parallel` are reserved step names.
+- **At most 12 stages per pipe** (the typed overloads stop there). For more, nest pipes: a parallel stage and a strategy count as one stage each.
+
+## Building pipes
+
+Nodes are **object literals**. There are no helper functions such as `step()` or `when()`: helpers called as functions break the inference of `s` in the stages after them.
+
+| Node           | Form                                                                         | Output in the state           |
+| -------------- | ---------------------------------------------------------------------------- | ----------------------------- |
+| Function       | `(s, ctx) => value` (sync or async)                                          | the awaited value             |
+| Policy         | `{ run, retry?, timeout?, capture?, encode?, decode?, codec?, snapshot? }`   | the output of `run`           |
+| Nested pipe    | `{ pipe, from? }`, or a pipe directly when its entry accepts the whole state | the pipe output               |
+| Conditional    | `{ when, then }`                                                             | `T \| undefined`              |
+| Strategy       | `{ strategy, cases, otherwise? }`                                            | the union of the case outputs |
+| Parallel stage | `{ parallel: { a, b }, concurrency? }`                                       | one key per branch            |
+
+`run` is a function or a mounted pipe (`{ pipe, from }`). A node is recognized by the keys `run`, `when`, `strategy` or `pipe`.
+
+> **Warning:** `{ when, then }` has a `then` key, so it is a **thenable**. Never `await` a declaration value, pass it to `Promise.resolve`, or return it from an `async` function: the runtime would call `then` as if it were a promise. Write nodes inline in the declaration, or keep them in plain (non-async) variables.
+
+### Parallel
+
+```ts
+{ parallel: { profile: { pipe: enrich, from: (s) => s.user }, orders: fetchOrders }, concurrency: 2 }
+```
+
+Each branch is a named step and enters the state; branches receive the state from before the stage. `concurrency` limits how many branches run at the same time (the others wait, in declaration order); without it all start together. A failing branch cancels the running siblings (their `ctx.signal` aborts, they end `aborted`), prevents the ones not started, and the stage rejects with that branch's original error.
+
+### Strategy
+
+```ts
+{ payment: { strategy: (s) => s.orders.method, cases: { pix: payPix, card: payCard } } }
+```
+
+The selector returns a key; `cases` must cover the whole union of its type. When the type is an open `string`, `otherwise` is required. A key with no case and no `otherwise` throws `UnmatchedCase`. Each case accepts anything a step accepts, including a pipe. The chosen case appears in the `node:choice` event and in the monitor; the other cases end `skipped`. `describe()` lists every case.
+
+### When
+
+```ts
+{ review: { when: (s) => s.profile.score < 50, then: awaitReview } }
+```
+
+When the predicate is false the step ends `skipped` and its value is `undefined`.
+
+### Nested pipes and the parent state
+
+`{ pipe: sub, from: (s) => entry }` mounts a pipe inside another; without `from`, a pipe is accepted directly when its entry accepts the whole state. The third generic of `pipe<Entry, Output, Parent>` declares the state the pipe requires from the pipe that mounts it; inside, `ctx.parent` has that type, and mounting it where the parent state does not match is a type error. Running such a pipe alone needs `run(input, { parent })`, which is handy in tests.
+
+To retry a group of steps, put them in a nested pipe and give it a policy: `{ run: { pipe: pay, from: (s) => s.orders }, retry: { times: 3 } }`. Each attempt runs the nested pipe from the start, with a clean state.
+
+### `ctx`
+
+Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, pipe, parent, trail }`: the abort signal of the node, the attempt number (1 without retry), the node path, the run id, the name of the innermost pipe, the parent state, and `trail`, the nodes already ended in this run (`path`, `status`, `duration`, `attempts`, `choice`).
+
+## Errors, retry, timeout, cancellation
+
+- **Errors rise unwrapped:** the run rejects with the original error of the failing step, so `instanceof` keeps working.
+- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` (0.2) or `abort`.
+- **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
+- **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `StepTimeout` (the node ends `timeout`).
+- **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
+- **Clock:** every `now`, retry delay and timeout goes through `options.clock` (`systemClock` by default), so tests can use a manual clock.
+
+## Concurrency is I/O concurrency
+
+Esteira runs in a single thread. A parallel stage overlaps **waiting** (network, disk, timers): while one branch awaits, another runs. It does not run JavaScript on several cores: a branch doing heavy CPU work blocks every other branch until it yields. CPU parallelism with workers is out of scope.
+
+## Sync mode
+
+```ts
+const totals = pipe.sync<Cart, Totals>("totals")(
+	{ subtotal: (s) => sum(s.input.items) },
+	{ tax: (s) => s.subtotal * 0.1 },
+	{ total: (s) => ({ total: s.subtotal + s.tax }) },
+);
+const result = totals.run(cart); // Totals, not a Promise
+```
+
+Same declaration, same `describe()`, same events and monitor; `run` returns the output directly. A step that returns a `Promise` is a type error (and a `SyncViolation` at run time). A sync pipe can be mounted in an async one, not the other way round. What sync mode does **not** have:
+
+- `timeout` (type error and `DeclarationError`);
+- waiting between attempts: retries are immediate and `delay` is not accepted;
+- real parallelism: the branches of a parallel stage run in declaration order, and `concurrency` is not accepted;
+- cancellation in the middle of a step: the `signal` is checked only between nodes;
+- an async `onSnapshot` (0.2): it must be synchronous.
+
+As in async mode, the first error ends the run.
+
+## Observing a run
+
+Pass observers in `run(input, { observers })`. An observer is a function that receives each event:
+
+| Event                     | When                                                                                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run:start` / `run:end`   | start and end of the run; `run:end` has the final status (`ok`, `error`, `aborted`); `run:start` says whether it is a resumed run and carries `description` (the pipe's `describe()`) |
+| `node:start` / `node:end` | per node; `node:start` at each attempt, one `node:end` with status `ok`, `error`, `aborted`, `timeout`, `skipped` or `restored`, the attempt and the duration                         |
+| `node:retry`              | an attempt failed and another one will start                                                                                                                                          |
+| `node:choice`             | a strategy chose a case                                                                                                                                                               |
+
+**Values are off by default:** no event carries an input or an output. Turn capture on per run:
+
+```ts
+await checkout.run(input, {
+	observers: [live],
+	capture: { redact: (value, { path, side }) => mask(value) }, // or capture: true
+});
+```
+
+Then `node:start` carries `input` (a shallow copy of the state the node received) and `node:end` carries `output`, after `redact`. A redact that throws drops the value. A step can override the run: `{ run: fn, capture: false }` hides its values, and `{ run: fn, capture: (value, info) => ... }` replaces the run's redact. Both also apply to the step's descendants (a nested pipe, the cases of a strategy). An observer that throws, or returns a rejected promise, never breaks the run nor the other observers.
+
+### `monitor()`
+
+`monitor()` is an observer that keeps the state of the last runs in memory:
+
+```ts
+const live = monitor({ limit: 100 }); // keeps the last 100 runs (default)
+await checkout.run(input, { observers: [live], runId: "run-1" });
+
+live.runs(); // summaries, oldest first
+live.get("run-1"); // the tree: status, chosen case, attempts, duration, captured values, error of each node
+live.current("run-1"); // the deepest running paths, e.g. ["profile/raw", "orders"]; [] once finished
+live.get("run-1")?.failedAt; // the path where it failed
+const stop = live.subscribe((event) => redraw(event.runId));
+```
+
+When the limit is reached, the oldest finished run is evicted first. Captured values are kept **by reference** and stay in memory as long as the run is kept: redact what you do not want to hold.
+
+### `renderTree` and `toMermaid`
+
+`renderTree(pipe.describe(), run?)` returns the tree as text (see the quick start); with a `RunView` from the monitor it shows status, chosen case, attempts and duration of each node. Without a run:
+
+```
+checkout
+├─ user
+├─ parallel  concurrency=2
+│  ├─ profile [pipe]
+│  │  ├─ raw
+│  │  └─ profile
+│  └─ orders
+├─ review [when]
+├─ payment [strategy]
+│  ├─ pix
+│  └─ card [pipe]  retry=3 timeout=2000ms
+│     ├─ auth
+│     └─ capture
+└─ receipt
+```
+
+`toMermaid(pipe.describe(), run?)` (0.2) returns a Mermaid flowchart, with a class per status when a run is given:
+
+```
+flowchart TD
+  n0(["checkout"])
+  n1["user"]
+  subgraph s1 ["profile"]
+    n2["raw"]
+    n3["profile"]
+  end
+  n4["orders"]
+  n5{"review?"}
+  n6["review"]
+  n7{"payment"}
+  ...
+```
+
+Both are pure functions with no dependencies. `pipe.describe()` is the static tree (name, kind, path, mode, cases and policy of every node) and never runs anything.
+
+## Snapshots and resume (0.2)
+
+A snapshot is plain data: `{ pipe, version, runId, input, at, state, trail }`. `state` holds the output of every completed node by path, at every level; `at` is the top-level stage to resume from (`null` when the run finished).
+
+> **Warning:** snapshots store step outputs in clear text, even when `capture` is off. `capture` only governs events. Use `encode` to mask or drop sensitive fields, or `snapshot: false` to keep a step out of the snapshot.
+
+```ts
+await checkout.run(input, { onSnapshot: (snapshot) => save(snapshot) });
+// later, after a crash or a failure
+await checkout.resume(await load(runId));
+```
+
+- **Codec:** `{ run, encode: (v: Date) => v.toISOString(), decode: (x: string) => new Date(x) }`, or `{ run, codec: codec(encode, decode) }`, turns an output into plain data and back (`Date`, `Map` and class instances do not survive `JSON.stringify`); `encode` can also mask fields. `encode` and `decode` need annotated types: it is the only place without inference.
+- **`snapshot: false`** leaves a step out of the snapshot; such a step runs again on resume.
+- **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
+- **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
+- **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot.
+- **`SnapshotMismatch`:** `version` is a hash of the structure of `describe()` plus codecs and `snapshot: false`; if the pipe changed, `resume` throws `SnapshotMismatch`. Changing the body of a function without changing the structure is **not** detected.
+- Storing snapshots (file, database) is up to you.
+
+## JSON definitions (0.3)
+
+`pipe.fromJSON(spec, registry)` builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are paths into the state (`"$orders.method"`); there is no expression language.
+
+```json
+{
+	"name": "checkout",
+	"mode": "async",
+	"stages": [
+		{ "user": { "use": "findUser", "from": "$input.userId" } },
+		{
+			"parallel": {
+				"profile": { "pipe": "enrich", "from": "$user" },
+				"orders": { "use": "fetchOrders" }
+			},
+			"concurrency": 2
+		},
+		{
+			"review": { "when": "$profile.flagged", "then": { "use": "awaitReview" } }
+		},
+		{
+			"payment": {
+				"strategy": "$orders.method",
+				"cases": {
+					"pix": { "use": "payPix" },
+					"card": {
+						"pipe": "pay",
+						"from": "$orders",
+						"retry": { "times": 3, "delay": 200 },
+						"timeout": 2000
+					}
+				}
+			}
+		}
+	]
+}
+```
+
+- The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `InvalidSpec` with every issue found.
+- `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node.
+- A pipe built from JSON has **no static types**: its state, entry and output are `unknown`. It has no 12-stage limit.
+- Pass the parsed object, not the JSON text.
+
+## Testing
+
+`esteira/testing` returns plain data and has no matchers of its own, so it works with bun:test, vitest and jest.
+
+```ts
+import { deferred, manualClock, recordEvents, walker } from "esteira/testing";
+```
+
+**`walker(pipe, input, options?)`** runs one top-level stage at a time:
+
+```ts
+const w = walker(checkout, { userId: "u1" });
+const step = await w.next(); // { path: "user", output, state, done: false }
+await w.until("payment"); // stops before payment (any path, nested ones too)
+w.state.orders; // typed; undefined until the step ran
+w.trail; // nodes already ended
+```
+
+`next()` on a parallel stage returns the group path and a record of the branch outputs; a failing step makes `next()` reject with the original error. Options (observers, capture, `replace`, clock) go to the run. A sync pipe cannot pause in the middle of a run: the first call runs it whole (every side effect and every event happens then), and `next()` and `until()` replay what was recorded, with the same API.
+
+**`runFrom(path, state)`** starts a run at a top-level step, with the state typed by `StateAt`:
+
+```ts
+const state: StateAt<typeof checkout, "payment"> = {
+	input,
+	user,
+	profile,
+	orders,
+	review: undefined,
+};
+await checkout.runFrom("payment", state);
+```
+
+Unlike `resume`, it needs no snapshot, checks no version and applies no codec. A parallel branch starts its whole group.
+
+**`replace`** swaps nodes by path, with typed paths:
+
+```ts
+await checkout.run(input, {
+	replace: { "payment:card/capture": () => ({ id: "fake" }) },
+});
+```
+
+**`manualClock(start?)`** drives retry delays and timeouts without real waits:
+
+```ts
+const clock = manualClock();
+const run = checkout.run(input, { clock });
+await clock.advance(199); // the retry has not started yet
+await clock.advance(1); // now it has
+await clock.runAll(); // fires every pending timer
+clock.pending; // timers still waiting
+```
+
+It uses only microtasks between timers, so it keeps working under the fake timers of vitest and jest.
+
+**`deferred()`** stops a step in the middle of a run, so you can ask the monitor where it is:
+
+```ts
+const raw = deferred<Raw>();
+const run = checkout.run(input, {
+	observers: [live],
+	runId: "r",
+	replace: { "profile/raw": () => raw.promise },
+});
+live.current("r"); // ["profile/raw", ...]
+raw.resolve(value);
+```
+
+**`recordEvents()`** is an observer that keeps every event: `rec.events`, `rec.of("node:end")` (narrowed by type), `rec.clear()`.
+
+## Types
+
+- `StateOf<P>`: the full state after the last stage.
+- `StateAt<P, "payment">`: the state a top-level step receives.
+- `StepsOf<P>`: the union of the top-level step names.
+- `PathsOf<P>`: the union of the paths, nested ones included.
+- `Snapshot<P>` (0.2): a union discriminated by `at`, with values in their encoded form.
+
+Pipes declare at most 12 stages; nest pipes for more.
+
+## Out of scope / roadmap
+
+Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres), suspension for human approval, compensation (undo), iteration over a collection, a parallel stage that returns partial results, a mode that collects errors, CPU parallelism with workers, schema validation at the edges, an expression language in JSON, a web dashboard, and publishing to npm.
+
+Later: `esteira-otel`, an OpenTelemetry observer with one span per node, which never exports values.
+
+## License
+
+MIT

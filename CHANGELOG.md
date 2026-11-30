@@ -39,3 +39,35 @@
   `UnmatchedCase` are the errors the executors throw themselves.
 - Internal hooks for the other parts: event sink, `runFrom`, node replacement by path, gate, restored outputs,
   preserved strategy choices and the checkpoint.
+
+### Observation and testing (part 3)
+
+- Events (`run:start`, `run:end`, `node:start`, `node:retry`, `node:choice`, `node:end`) delivered to
+  `observers`. No event carries a value unless the run sets `capture`; captured values go through `redact`, and a
+  step can opt out with `capture: false`. An observer that throws does not break the run.
+- `monitor()`: an in-memory observer with `runs()`, `get(runId)` (the tree with status, chosen case, attempts,
+  duration, captured values and the failing node), `current(runId)` and `subscribe(fn)`.
+- `renderTree(description, run?)`: the tree as text, with the state of a run when given.
+- `esteira/testing`: `walker` (step through a pipe), `manualClock`, `deferred` and `recordEvents`; plain data, no
+  matchers, usable from bun:test, vitest and jest. `pipe.runFrom(path, state)` and `run(input, { replace })` are
+  typed by path.
+
+## 0.2.0 (unreleased)
+
+- Snapshots: `onSnapshot` is awaited after each completed step (at least once; steps with effects must be
+  idempotent), per-step `encode`/`decode`/`codec`, and `snapshot: false`. Snapshots hold values in the clear.
+- `pipe.resume(snapshot)`: skips completed nodes, keeps the chosen strategy case and completed parallel branches.
+  `SnapshotMismatch` when the structure changed; the `version` is a hash of the structure, so a changed function
+  body is not detected.
+- `toMermaid(description, run?)`: the diagram, with status when a run is given.
+
+## 0.3.0 (unreleased)
+
+- Definition by JSON: `pipe.fromJSON(spec, registry)` with load-time validation (`InvalidSpec` with located
+  `issues`), `$paths` and templates (`$literal`), and `toJSON()` with opaque nodes. A pipe from JSON has no
+  static types.
+
+## Later
+
+- `esteira-otel` (`packages/otel`, private): `otelObserver(tracer?)`, one span per node with an explicit parent;
+  never exports input or output values, only the error name.

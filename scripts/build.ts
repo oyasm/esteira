@@ -15,7 +15,7 @@ const dist = join(root, "dist");
 rmSync(dist, { recursive: true, force: true });
 
 const files = [...new Bun.Glob("**/*.ts").scanSync(src)]
-	.filter((file) => !/\.(test|fixtures|d)\.ts$/.test(file))
+	.filter((file) => !/(\.(test|fixtures|d)|(^|\/)fixtures)\.ts$/.test(file))
 	.sort();
 
 const transpiler = new Bun.Transpiler({ loader: "ts", target: "node" });

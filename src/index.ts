@@ -12,8 +12,21 @@ export {
 	SyncViolation,
 	UnmatchedCase,
 } from "./errors";
+export { InvalidSpec } from "./json";
+export { toMermaid } from "./mermaid";
+export {
+	type Monitor,
+	type MonitorNode,
+	type MonitorOptions,
+	monitor,
+	type RunStatus,
+	type RunSummary,
+	type RunView,
+} from "./monitor";
 export { codec } from "./nodes";
 export { pipe } from "./pipe";
+export { renderTree } from "./render";
+export { SnapshotMismatch, type SnapshotMismatchReason } from "./resume";
 export type {
 	AnyPipe,
 	Clock,
@@ -63,7 +76,7 @@ export type {
 // Installers, added by the coordinator as each part lands (each module installs itself on import):
 import "./run";
 import "./run-sync";
-// import "./events";    // Part 3
-// import "./snapshot";  // Part 4
-// import "./resume";    // Part 4
-// import "./json";      // Part 4
+import "./events";
+import "./snapshot";
+import "./resume";
+import "./json";
