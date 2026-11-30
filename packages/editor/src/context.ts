@@ -4,9 +4,9 @@
  */
 import type { PipeSpec, SpecIssue } from "esteira/spec";
 import type { BlockKind, EditResult, RegistryManifest } from "esteira-ui-model";
+import { setAt } from "esteira-ui-model";
 import { createContext, useContext } from "react";
 import type { IssueMap } from "./issues";
-import { setAt } from "./json";
 
 /** The state and actions the blocks share. */
 export interface Editor {

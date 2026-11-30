@@ -8,13 +8,13 @@ import {
 	blocksOf,
 	type EditResult,
 	type RegistryManifest,
+	setAt,
 	validateSpecWith,
 } from "esteira-ui-model";
 import { useMemo, useState } from "react";
 import { type Editor, EditorContext } from "./context";
 import { CommitText } from "./fields";
 import { placeIssues } from "./issues";
-import { setAt } from "./json";
 import { copySpec, downloadSpec } from "./output";
 import { PolicyPanel } from "./PolicyPanel";
 import { StageList } from "./StageList";

@@ -3,42 +3,41 @@
  * buttons to add and remove branches. Layer: editor
  */
 import type { PipeSpec } from "esteira/spec";
-import { renameStep, type StageSpec } from "esteira-ui-model";
-import { freeName } from "./blocks";
+import {
+	addBranch,
+	childPointer,
+	isRecord,
+	removeBranch,
+	renameStep,
+	type StageSpec,
+} from "esteira-ui-model";
 import { Limits } from "./branches";
-import { useApplyAt, useEditor } from "./context";
-import { childPointer, isRecord, setAt } from "./json";
+import { useApplyAt } from "./context";
 import { NodeBlock } from "./NodeBlock";
 
 /** The branches of a parallel stage; undefined for a stage of one step. */
 export const branchesOf = (stage: StageSpec) =>
 	isRecord(stage.parallel) ? stage.parallel : undefined;
 
-const without = (record: Record<string, unknown>, name: string) =>
-	Object.fromEntries(Object.entries(record).filter(([key]) => key !== name));
-
 export function ParallelLanes(props: {
 	readonly pipe: PipeSpec;
 	readonly pointer: string;
+	readonly index: number;
 	readonly stage: StageSpec;
 	readonly branches: Record<string, unknown>;
 	readonly base: string;
 }) {
-	const editor = useEditor();
 	const apply = useApplyAt(props.base);
 	const { pipe, branches } = props;
 	const at = childPointer(props.pointer, "parallel");
-	const setBranches = (next: Record<string, unknown>) =>
-		editor.commit(setAt(editor.spec, at, next));
-	const added = () => ({
-		...branches,
-		[freeName(pipe, "branch")]: { value: null },
-	});
 	return (
 		<section className="block block-parallel" data-pointer={props.pointer}>
 			<div className="block-head">
 				<span className="kind kind-parallel">parallel</span>
-				<button type="button" onClick={() => setBranches(added())}>
+				<button
+					type="button"
+					onClick={() => apply(addBranch(pipe, props.index))}
+				>
 					add branch
 				</button>
 			</div>
@@ -59,7 +58,8 @@ export function ParallelLanes(props: {
 						/>
 						<button
 							type="button"
-							onClick={() => setBranches(without(branches, name))}
+							aria-label={`remove branch ${name}`}
+							onClick={() => apply(removeBranch(pipe, props.index, name))}
 						>
 							remove branch
 						</button>

@@ -1,10 +1,10 @@
 /**
  * New blocks: the node each kind starts as, and step names that are still free in a pipe (asked of the
- * insertStage of the model, so the naming rules are not repeated here). Layer: editor
+ * model, so the naming rules are not repeated here). Layer: editor
  */
 import type { PipeSpec } from "esteira/spec";
 import {
-	insertStage,
+	freeStepName,
 	type NodeSpec,
 	type RegistryManifest,
 	type StageSpec,
@@ -58,26 +58,6 @@ export function newNode(kind: NewKind, manifest: RegistryManifest): NodeSpec {
 	}
 }
 
-const MAX_TRIES = 1000;
-
-/** A step name not yet in the pipe (nor in taken): base, then base2, base3... */
-export function freeName(
-	pipe: PipeSpec,
-	base: string,
-	taken: readonly string[] = [],
-): string {
-	for (let index = 1; index < MAX_TRIES; index++) {
-		const name = index === 1 ? base : `${base}${index}`;
-		const probe: StageSpec = { [name]: leaf };
-		if (
-			!taken.includes(name) &&
-			insertStage(pipe, 0, probe).issues.length === 0
-		)
-			return name;
-	}
-	return `${base}${MAX_TRIES}`;
-}
-
 /** A new stage: one step of kind, or a parallel group of two value branches. */
 export function newStage(
 	pipe: PipeSpec,
@@ -85,8 +65,8 @@ export function newStage(
 	manifest: RegistryManifest,
 ): StageSpec {
 	if (kind !== "parallel")
-		return { [freeName(pipe, kind)]: newNode(kind, manifest) };
-	const first = freeName(pipe, "branch");
-	const second = freeName(pipe, "branch", [first]);
+		return { [freeStepName(pipe, kind)]: newNode(kind, manifest) };
+	const first = freeStepName(pipe, "branch");
+	const second = freeStepName(pipe, "branch", [first]);
 	return { parallel: { [first]: leaf, [second]: leaf } };
 }

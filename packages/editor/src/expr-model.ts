@@ -2,7 +2,7 @@
  * The model of the expression builder: which operator an expression node is, its operands, and the node
  * another operator makes of it (operands kept where they fit). Layer: editor
  */
-import { isRecord } from "./json";
+import { isRecord } from "esteira-ui-model";
 
 /** What a node of the builder can be: a path, a literal value or one operator of Expr. */
 export type ExprOp =

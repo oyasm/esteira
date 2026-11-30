@@ -2,9 +2,10 @@
  * The bodies of the leaf blocks: use (function and from), value, wait (data, validate, deadline), pipe
  * (a registered pipe or an inline one, and from) and opaque (read only). Layer: editor
  */
+
+import { childPointer, isRecord } from "esteira-ui-model";
 import { useEditor, useSetField } from "./context";
 import { NameSelect, NumberField, TemplateField } from "./fields";
-import { childPointer, isRecord } from "./json";
 import { StageList } from "./StageList";
 
 /** What every body gets: where its node is, the node, and the id of the $paths its fields suggest. */
