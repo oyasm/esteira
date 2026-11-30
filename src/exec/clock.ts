@@ -1,5 +1,5 @@
 /**
- * Clocks. Every now(), retry delay and timeout of a run goes through options.clock; systemClock is the
+ * Responsibility: clocks. Every now(), retry delay and timeout of a run goes through options.clock; systemClock is the
  * default. manualClock() moves only when told to, for tests of retry and timeout without real waits.
  */
 import type { Clock } from "../types";

@@ -27,7 +27,7 @@
 - Conditional: `{ when, run, ...policy }` is the canonical form, a `{ run, ...policy }` with a predicate. `s` and
   `ctx` are inferred in `when` and `run`, the policy keys apply to `run`, and the output stays `T | undefined`. Unlike
   `{ when, then }`, it is not a thenable, so `await` or `Promise.resolve` on a node calls nothing. `run` and
-  `then` together are a type error and a `DeclarationError` (`invalid-node`).
+  `then` together are a type error and an `EsteiraError` with code `"declaration"` (`details.code` `"invalid-node"`).
 - **Deprecated:** `{ when, then }` (marked `@deprecated` in the types). It is still accepted and compiles to the same
   node as `{ when, run }` with the same target (same path, `describe()`, events and snapshot `version`), so snapshots
   taken before keep resuming. Migrate `{ when, then: fn }` to `{ when, run: fn }` and

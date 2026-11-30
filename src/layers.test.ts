@@ -68,7 +68,7 @@ function resolveKey(importer: string, specifier: string): string {
 }
 
 const IMPORT =
-	/(?:import|export)\s[^"';]*?from\s*["'](\.[^"']*)["']|import\s*["'](\.[^"']*)["']/g;
+	/(?:import|export)\s[^"';]*?from\s*["'](\.[^"']*)["']|import\s*["'](\.[^"']*)["']|import\(\s*["'](\.[^"']*)["']\s*\)/g;
 
 async function productionFiles(): Promise<string[]> {
 	const files: string[] = [];
@@ -90,7 +90,7 @@ async function findViolations(): Promise<string[]> {
 			throw new Error(`${file} has no layer: add it to ROOT_LAYER`);
 		const text = await Bun.file(SRC + file).text();
 		for (const match of text.matchAll(IMPORT)) {
-			const to = resolveKey(file, (match[1] ?? match[2]) as string);
+			const to = resolveKey(file, (match[1] ?? match[2] ?? match[3]) as string);
 			const toLayer = isUnrestricted(to) ? undefined : layerOf(to);
 			const outward =
 				toLayer === undefined ? true : RANK[toLayer] > RANK[fromLayer];

@@ -226,7 +226,8 @@ interface EsteiraErrorConstructor {
 	readonly prototype: EsteiraError;
 }
 
-class EsteiraErrorClass extends Error {
+// Named class expression so that constructor.name is "EsteiraError".
+const EsteiraErrorImpl = class EsteiraError extends Error {
 	override readonly name = "EsteiraError";
 	readonly code: EsteiraErrorCode;
 	readonly details: EsteiraErrorDetails[EsteiraErrorCode];
@@ -239,7 +240,7 @@ class EsteiraErrorClass extends Error {
 		this.code = code;
 		this.details = Object.freeze({ ...details });
 	}
-}
+};
 
 /**
  * A failure of the library itself, discriminated by `code` (see the EsteiraError type).
@@ -250,7 +251,7 @@ export const EsteiraError: EsteiraErrorConstructor =
 	// Public type boundary: a class cannot declare a union instance type, so its constructor is typed as one
 	// whose instances (and prototype, which instanceof narrows to) are the union of every code. That makes
 	// `e instanceof EsteiraError && e.code === "timeout"` narrow `details` without a helper.
-	EsteiraErrorClass as unknown as EsteiraErrorConstructor;
+	EsteiraErrorImpl as unknown as EsteiraErrorConstructor;
 
 const failures = new WeakMap<object, FailureInfo>();
 
