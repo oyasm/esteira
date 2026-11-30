@@ -116,6 +116,53 @@ export function nested(faults: Faults = {}) {
 	);
 }
 
+/**
+ * A map over the lines of an order (each line a nested pipe that can fail by sku), then a parallel group with
+ * settle whose fraud branch can fail (0.5).
+ */
+export function fanout(faults: Faults = {}) {
+	const line = pipe<{ sku: string; qty: number }, number>("line")(
+		{ price: (s) => s.input.sku.length * 10 },
+		{
+			total: (s) => {
+				if (faults[s.input.sku]) throw new Error(`no price for ${s.input.sku}`);
+				return s.price * s.input.qty;
+			},
+		},
+	);
+	return pipe<
+		{ lines: { sku: string; qty: number }[] },
+		{ sum: number; checks: number }
+	>("fanout")(
+		{ lines: { map: (s) => s.input.lines, run: line } },
+		{
+			parallel: {
+				stock: (s) => s.lines.length,
+				fraud: () => {
+					if (faults.fraud) throw new Error("fraud service down");
+					return "clear";
+				},
+			},
+			settle: true,
+		},
+		{
+			sum: (s) => ({
+				sum: s.lines.reduce((a, b) => a + b, 0),
+				checks: [s.stock, s.fraud].filter((check) => check.ok).length,
+			}),
+		},
+	);
+}
+
+export const fanoutInput = {
+	lines: [
+		{ sku: "a", qty: 1 },
+		{ sku: "bb", qty: 2 },
+		{ sku: "ccc", qty: 3 },
+		{ sku: "dddd", qty: 4 },
+	],
+};
+
 // ---------- JSON specs ----------
 
 export const specRegistry = (() => {

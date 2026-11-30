@@ -1,6 +1,7 @@
 /**
- * Rules of names and paths: which names a step or a case may take, and how a path splits into its
- * ancestors ("/" separates a nested pipe, ":" a strategy case). Layer: domain (pure functions).
+ * Rules of names and paths: which names a step or a case may take, how a path splits into its ancestors
+ * ("/" separates a nested pipe, ":" a strategy case), and the paths of map items ("items/~3", whose
+ * template is "items/~"). Layer: domain (pure functions).
  */
 
 /** Characters that would collide with the path separators or the parallel group segment "(a+b)". */
@@ -44,6 +45,24 @@ export function nameProblem(
 		return { code: "reserved-name", message: `"${name}" is a reserved name` };
 	}
 	return undefined;
+}
+
+/** The segment of the target of a map in its template path ("items/~"); an item adds its index ("items/~3"). */
+export const ITEM = "~";
+
+/** The path of item index of the map at path: "items" and 3 -> "items/~3". */
+export function itemPath(path: string, index: number): string {
+	return `${path}/${ITEM}${index}`;
+}
+
+const ITEM_SEGMENT = /(^|\/)~\d+(?=$|[/:])/g;
+
+/**
+ * The template of a path: every item segment "~3" becomes "~" ("items/~3/x" -> "items/~/x"), so it can be
+ * looked up among the compiled nodes. Names never start with "~", so only item segments match.
+ */
+export function normalizePath(path: string): string {
+	return path.includes(ITEM) ? path.replace(ITEM_SEGMENT, `$1${ITEM}`) : path;
 }
 
 /** "payment:card/auth" -> "payment:card" -> "payment" -> "" -> undefined; a group "(a+b)" -> "". */

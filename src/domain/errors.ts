@@ -10,7 +10,7 @@
 export type FailurePhase =
 	/** The function of a step threw, or a step failed with EsteiraError "timeout" or "sync-violation". */
 	| "step"
-	/** The from of a mounted pipe threw. */
+	/** The from of a mounted pipe, or the map of a map node, threw (or the map gave no array). */
 	| "select"
 	/** The selector of a strategy or the predicate of a when threw, or EsteiraError "unmatched-case". */
 	| "choice"
@@ -52,10 +52,15 @@ export type DeclarationCode =
 
 /**
  * Why a snapshot cannot be resumed (EsteiraError "snapshot-mismatch", in details.reason): it is malformed
- * ("shape"), belongs to another pipe ("pipe"), the structure of the pipe changed ("version"), or it names
- * a path the pipe does not have ("path").
+ * ("shape"), belongs to another pipe ("pipe"), the structure of the pipe changed ("version"), it names
+ * a path the pipe does not have ("path"), or the list of a map it stopped in has another length now ("items").
  */
-export type SnapshotMismatchReason = "shape" | "pipe" | "version" | "path";
+export type SnapshotMismatchReason =
+	| "shape"
+	| "pipe"
+	| "version"
+	| "path"
+	| "items";
 
 /** Why something async reached a sync pipe (EsteiraError "sync-violation", in details.reason). */
 export type SyncViolationReason = "promise" | "timeout" | "async-node";
@@ -133,11 +138,11 @@ export interface EsteiraErrorDetails {
 	"snapshot-mismatch": {
 		/** Why it cannot be resumed. */
 		readonly reason: SnapshotMismatchReason;
-		/** For "pipe" and "version": the pipe name or version the pipe expects. */
+		/** For "pipe" and "version": the pipe name or version the pipe expects; for "items": the length in the snapshot. */
 		readonly expected?: string;
-		/** For "pipe" and "version": what the snapshot has. */
+		/** For "pipe" and "version": what the snapshot has; for "items": the length of the list now. */
 		readonly actual?: string;
-		/** For "path" (and "shape" of a state entry): the offending path. */
+		/** For "path" (and "shape" of a state entry): the offending path; for "items": the path of the map. */
 		readonly path?: string;
 	};
 }

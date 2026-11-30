@@ -56,6 +56,8 @@ function build(d: Description, nodes: Map<string, Node>, parent?: Node): Node {
 	const cases = casesOf(d);
 	if (cases) node.cases = cases;
 	if (!nodes.has(d.path)) nodes.set(d.path, node);
+	// The items of a map come from the events of the run; its template child "~" is not a node of the run.
+	if (d.kind === "map") return node;
 	for (const child of mergedChildren(d)) {
 		node.children.push(build(child, nodes, node));
 	}
@@ -113,12 +115,21 @@ export function reset(node: Node): void {
 	node.status = "pending";
 	node.attempts = 0;
 	delete node.choice;
+	delete node.items;
 	delete node.startedAt;
 	delete node.endedAt;
 	delete node.duration;
 	delete node.input;
 	delete node.output;
 	delete node.error;
+}
+
+/** Forgets the children of a node and everything below them (the items of a map whose list is new). */
+export function dropChildren(run: RunState, node: Node): void {
+	eachBelow(node, (below) => {
+		if (run.nodes.get(below.path) === below) run.nodes.delete(below.path);
+	});
+	node.children = [];
 }
 
 export function eachBelow(node: Node, visit: (node: Node) => void): void {
@@ -140,6 +151,7 @@ function copy(node: Node): MonitorNode {
 	};
 	if (node.choice !== undefined) out.choice = node.choice;
 	if (node.cases !== undefined) out.cases = node.cases.slice();
+	if (node.items !== undefined) out.items = node.items;
 	if (node.startedAt !== undefined) out.startedAt = node.startedAt;
 	if (node.endedAt !== undefined) out.endedAt = node.endedAt;
 	if (node.duration !== undefined) out.duration = node.duration;

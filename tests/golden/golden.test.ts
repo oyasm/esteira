@@ -8,6 +8,7 @@ import { readdirSync } from "node:fs";
 import { type PipeEvent, pipe } from "../../src/index";
 import type { NodeStatus } from "../../src/types";
 import {
+	fanout,
 	ledger,
 	makeCheckout,
 	makeCheckoutWithRun,
@@ -125,6 +126,41 @@ const resumable: ResumableCase[] = [
 			receipt: "ok",
 		},
 	},
+	{
+		// 0.5: a map stopped in its third item, inside the nested pipe of the item: done items and the done
+		// step of the third item are restored, the rest runs.
+		file: "map-partial",
+		make: () => fanout(),
+		output: { sum: 300, checks: 2 },
+		statuses: {
+			"lines/~0": "restored",
+			"lines/~1": "restored",
+			"lines/~2/price": "restored",
+			"lines/~2/total": "ok",
+			"lines/~2": "ok",
+			"lines/~3/price": "ok",
+			"lines/~3/total": "ok",
+			"lines/~3": "ok",
+			lines: "ok",
+			stock: "ok",
+			fraud: "ok",
+			"(stock+fraud)": "ok",
+			sum: "ok",
+		},
+	},
+	{
+		// 0.5: a group with settle whose fraud branch failed: the failure is restored as stored, not run again.
+		file: "settle-failed-branch",
+		make: () => fanout(),
+		output: { sum: 300, checks: 1 },
+		statuses: {
+			lines: "restored",
+			stock: "restored",
+			fraud: "restored",
+			"(stock+fraud)": "ok",
+			sum: "ok",
+		},
+	},
 ];
 
 describe("snapshots v1", () => {
@@ -189,6 +225,14 @@ describe("specs", () => {
 			file: "sync-doubler",
 			input: { n: 4, big: true },
 			output: { twice: 8, big: 8 },
+		},
+		{
+			file: "fanout",
+			input: { list: [1, 2, 3], n: 5 },
+			output: {
+				twice: { ok: true, value: 10 },
+				copy: { ok: true, value: [2, 4, 6] },
+			},
 		},
 	];
 

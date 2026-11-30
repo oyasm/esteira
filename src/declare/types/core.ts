@@ -25,7 +25,7 @@ export type Observer = (event: PipeEvent) => void;
 
 /**
  * An event of a run, discriminated by `type`: run:start and run:end once per run; node:start, node:retry,
- * node:choice and node:end per node. Inputs and outputs are present only when the run captures.
+ * node:choice and node:end per node; node:items when a map has its list. Inputs and outputs are present only when the run captures.
  */
 export type PipeEvent =
 	| {
@@ -91,6 +91,18 @@ export type PipeEvent =
 			delay: number;
 			/** The error of the failed attempt. */
 			error: unknown;
+			/** When it happened, from the run clock (ms). */
+			at: number;
+	  }
+	| {
+			/** A map has its list: count items will run (or be restored), at paths "path/~0" to "path/~(count-1)". */
+			type: "node:items";
+			/** Id of the run. */
+			runId: string;
+			/** Full path of the map. */
+			path: string;
+			/** How many items the list has. */
+			count: number;
 			/** When it happened, from the run clock (ms). */
 			at: number;
 	  }

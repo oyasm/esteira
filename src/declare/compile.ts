@@ -18,6 +18,7 @@ import type {
 	StepNode,
 } from "../domain/node";
 import { compileStrategy, compileWhen } from "./compile-branches";
+import { compileMap } from "./compile-map";
 import {
 	type At,
 	compileOptions,
@@ -137,6 +138,7 @@ const COMPILE: {
 	when: (value, at) => compileWhen(literalOf(value, at), at, compileValue),
 	strategy: (value, at) =>
 		compileStrategy(literalOf(value, at), at, compileValue),
+	map: (value, at) => compileMap(literalOf(value, at), at, compileValue),
 };
 
 function compileValue(value: unknown, at: At): CompiledNode {
@@ -189,6 +191,7 @@ function compileStages(def: PipeDef, prefix: string): CompiledNode[] {
 			...(stage.concurrency !== undefined
 				? { concurrency: stage.concurrency }
 				: {}),
+			...(stage.settle ? { settle: stage.settle } : {}),
 		};
 		return Object.freeze(node);
 	});

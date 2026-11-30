@@ -20,8 +20,8 @@ import type {
 	Template,
 	UntypedPipe,
 } from "../types";
+import { listOf, predicateOf, selectorOf } from "./build-sources";
 import { invalidSpec } from "./errors";
-import { compileSource } from "./expr-compile";
 import { compileTemplate, type State } from "./paths";
 import { writtenWithThen } from "./serialize";
 import { NO_CTX, tagged } from "./tags";
@@ -31,31 +31,6 @@ import { SPEC_SHAPES, type SpecShape, whenTargetKey } from "./validate-shared";
 type Spec = Record<string, unknown>;
 type Fn = (value: unknown, ctx: unknown) => unknown;
 type Codec = { encode(v: unknown): unknown; decode(v: unknown): unknown };
-
-/** The selector of a strategy: the value at text, as a string; an object, function, symbol or bigint throws. */
-function selectorOf(source: SpecPath | Expr, path: string) {
-	const resolve = compileSource(source);
-	const text = typeof source === "string" ? source : "expression";
-	return tagged(
-		(state: State, ctx = NO_CTX) => {
-			const value = resolve(state, ctx);
-			const type = typeof value;
-			if (
-				value !== null &&
-				(type === "object" ||
-					type === "function" ||
-					type === "symbol" ||
-					type === "bigint")
-			) {
-				throw new TypeError(
-					`esteira: the selector "${text}" of "${path}" resolved to ${type === "object" ? "an object" : `a ${type}`}; it must resolve to a string, number, boolean, null or undefined`,
-				);
-			}
-			return String(value);
-		},
-		{ kind: "selector", source },
-	);
-}
 
 class Builder {
 	constructor(
@@ -78,13 +53,15 @@ class Builder {
 
 	stage(stage: StageSpec, mode: Mode): unknown {
 		if (Object.hasOwn(stage, "parallel")) {
-			const { parallel, concurrency } = stage as {
+			const { parallel, concurrency, settle } = stage as {
 				parallel: Record<string, NodeSpec>;
 				concurrency?: number;
+				settle?: true;
 			};
 			return {
 				parallel: this.nodes(parallel, "", mode),
 				...(concurrency !== undefined ? { concurrency } : {}),
+				...(settle === true ? { settle } : {}),
 			};
 		}
 		const [name, node] = Object.entries(stage)[0] as [string, NodeSpec];
@@ -92,18 +69,27 @@ class Builder {
 	}
 
 	/** Builds each node of a record; the path of each is prefix + its name. */
-	nodes(specs: Record<string, NodeSpec>, prefix: string, mode: Mode) {
+	nodes(
+		specs: Record<string, NodeSpec>,
+		prefix: string,
+		mode: Mode,
+		item = false,
+	) {
 		return Object.fromEntries(
 			Object.entries(specs).map(([name, node]) => [
 				name,
-				this.node(node, `${prefix}${name}`, mode),
+				this.node(node, `${prefix}${name}`, mode, item),
 			]),
 		);
 	}
 
-	node(spec: NodeSpec, path: string, mode: Mode): unknown {
+	/**
+	 * Builds one node. item: the node runs in the level of a map item, where a "pipe" without "from" gets the
+	 * item as entry (as a pipe given directly does in TypeScript).
+	 */
+	node(spec: NodeSpec, path: string, mode: Mode, item = false): unknown {
 		const s = spec as Spec;
-		return BUILD[shapeOf(s)](this, s, path, mode);
+		return BUILD[shapeOf(s)](this, s, path, mode, item);
 	}
 
 	use(s: Spec): unknown {
@@ -135,7 +121,7 @@ class Builder {
 		return this.policy(step, s);
 	}
 
-	mount(s: Spec, mode: Mode): unknown {
+	mount(s: Spec, mode: Mode, item: boolean): unknown {
 		const ref = s.pipe as string | InlinePipeSpec;
 		const target =
 			typeof ref === "string"
@@ -146,7 +132,9 @@ class Builder {
 		const select = tagged(
 			from
 				? (state: State, ctx = NO_CTX) => from(state, ctx)
-				: (state: State) => state,
+				: item
+					? (state: State) => state.input
+					: (state: State) => state,
 			hasFrom
 				? { kind: "select", pipe: ref, from: s.from as Template }
 				: { kind: "select", pipe: ref },
@@ -155,29 +143,41 @@ class Builder {
 		return typeof ref === "string" ? setRef(mount, ref) : mount;
 	}
 
-	strategy(s: Spec, path: string, mode: Mode): unknown {
+	strategy(s: Spec, path: string, mode: Mode, item: boolean): unknown {
 		return {
 			strategy: selectorOf(s.strategy as SpecPath | Expr, path),
-			cases: this.nodes(s.cases as Record<string, NodeSpec>, `${path}:`, mode),
+			cases: this.nodes(
+				s.cases as Record<string, NodeSpec>,
+				`${path}:`,
+				mode,
+				item,
+			),
 			...(Object.hasOwn(s, "otherwise")
 				? {
 						otherwise: this.node(
 							s.otherwise as NodeSpec,
 							`${path}:otherwise`,
 							mode,
+							item,
 						),
 					}
 				: {}),
 		};
 	}
 
-	when(s: Spec, path: string, mode: Mode): unknown {
-		const source = s.when as SpecPath | Expr;
-		const resolve = compileSource(source);
-		const predicate = tagged(
-			(state: State, ctx = NO_CTX) => Boolean(resolve(state, ctx)),
-			{ kind: "predicate", source },
-		);
+	/** { map, run }: the list from a path or an expression, and run built for the level of an item. */
+	map(s: Spec, path: string, mode: Mode): unknown {
+		return {
+			map: listOf(s.map as SpecPath | Expr),
+			run: this.node(s.run as NodeSpec, `${path}/~`, mode, true),
+			...(s.concurrency !== undefined ? { concurrency: s.concurrency } : {}),
+			...(s.settle === true ? { settle: true } : {}),
+			...this.policyOf(s),
+		};
+	}
+
+	when(s: Spec, path: string, mode: Mode, item: boolean): unknown {
+		const predicate = predicateOf(s.when as SpecPath | Expr);
 		// A spec written with the deprecated "then" is serialized back with "then", so it round-trips.
 		const legacy = whenTargetKey(s) === "then";
 		if (legacy) writtenWithThen.add(predicate);
@@ -188,6 +188,7 @@ class Builder {
 				(legacy ? s.then : s.run) as NodeSpec,
 				path,
 				mode,
+				item,
 			);
 			return { when: predicate, run: target };
 		}
@@ -197,18 +198,25 @@ class Builder {
 			{ ...(s.run as Spec), ...policy } as NodeSpec,
 			path,
 			mode,
+			item,
 		);
 		return { when: predicate, then: target };
 	}
 
-	/** Wraps target in { run, ...policy } when the spec node has policy keys. */
-	policy(target: unknown, s: Spec): unknown {
+	/** The policy keys of a spec node, as a declaration node takes them (retry and codec resolved). */
+	policyOf(s: Spec): Spec {
 		const policy: Spec = {};
 		if (s.retry) policy.retry = this.retry(s.retry as RetrySpec);
 		if (s.timeout !== undefined) policy.timeout = s.timeout;
 		if (s.capture === false) policy.capture = false;
 		if (typeof s.codec === "string") Object.assign(policy, this.codec(s.codec));
 		if (s.snapshot === false) policy.snapshot = false;
+		return policy;
+	}
+
+	/** Wraps target in { run, ...policy } when the spec node has policy keys. */
+	policy(target: unknown, s: Spec): unknown {
+		const policy = this.policyOf(s);
 		return Object.keys(policy).length > 0 ? { run: target, ...policy } : target;
 	}
 
@@ -249,15 +257,22 @@ class Builder {
 	}
 }
 
-type BuildFn = (b: Builder, s: Spec, path: string, mode: Mode) => unknown;
+type BuildFn = (
+	b: Builder,
+	s: Spec,
+	path: string,
+	mode: Mode,
+	item: boolean,
+) => unknown;
 
 /** The declaration node each spec shape builds; exhaustive over SpecShape, so a new shape must be built. */
 const BUILD: { readonly [S in SpecShape]: BuildFn } = {
 	use: (b, s) => b.use(s),
 	value: (b, s) => b.value(s),
-	pipe: (b, s, _path, mode) => b.mount(s, mode),
-	strategy: (b, s, path, mode) => b.strategy(s, path, mode),
-	when: (b, s, path, mode) => b.when(s, path, mode),
+	pipe: (b, s, _path, mode, item) => b.mount(s, mode, item),
+	strategy: (b, s, path, mode, item) => b.strategy(s, path, mode, item),
+	when: (b, s, path, mode, item) => b.when(s, path, mode, item),
+	map: (b, s, path, mode) => b.map(s, path, mode),
 };
 
 /** The shape of a validated spec node, which has exactly one shape key (when, as the last branch was before). */

@@ -1,6 +1,6 @@
 /**
- * Events and trail of a run: node:start, node:end (once per node), node:choice, node:retry, run:start and
- * run:end, and the trail entry recorded with each node:end. Closing a scope lives here because it ends
+ * Events and trail of a run: node:start, node:end (once per node), node:choice, node:retry, node:items,
+ * run:start and run:end, and the trail entry recorded with each node:end. Closing a scope lives here because it ends
  * the active nodes inside it. Every emitter is a no-op without a trail (no sink, gate, checkpoint or ctx).
  * Layer: exec.
  */
@@ -145,6 +145,27 @@ export function emitChoice(
 			runId: f.runId,
 			path: node.path,
 			choice,
+			at: f.clock.now(),
+		},
+		undefined,
+		node,
+	);
+}
+
+/** node:items: a map has its list of count items. */
+export function emitItems(
+	f: Frame,
+	scope: Scope,
+	node: CompiledNode,
+	count: number,
+): void {
+	if (!f.sink || isClosed(scope)) return;
+	f.sink.emit(
+		{
+			type: "node:items",
+			runId: f.runId,
+			path: node.path,
+			count,
 			at: f.clock.now(),
 		},
 		undefined,

@@ -40,6 +40,8 @@ export interface Internal {
 	resumed?: boolean;
 	/** resume: strategy path -> case (the selector is not called, node:choice is emitted); when path -> "then". */
 	choices?: ReadonlyMap<string, string>;
+	/** resume: map path -> length of the list the snapshot saw; a list of another length is a mismatch. */
+	counts?: ReadonlyMap<string, number>;
 	/** Called before node:start of every node but the root; awaited in async mode. */
 	gate?: (node: CompiledNode, state: unknown) => void | Promise<void>;
 	/** Snapshot point, awaited before the next node; returns the snapshot it built (kept for failureOf). */

@@ -8,9 +8,11 @@
 import { EsteiraError, type EsteiraErrorDetails } from "../domain/errors";
 import { kindOf } from "../domain/kinds";
 import type { CompiledPipe } from "../domain/node";
+import { normalizePath } from "../domain/path";
 import { versionOf } from "../domain/version";
 import type { SnapshotData, TrailEntry } from "../types";
 import { persistOf } from "./kinds";
+import { settledPaths } from "./snapshot";
 
 /** Builds the EsteiraError "snapshot-mismatch" that resume throws, with its own message. */
 function mismatch(
@@ -41,6 +43,15 @@ function isStageKey(pipe: CompiledPipe, key: string): boolean {
 			.some((entry) => entry.path === key),
 	);
 }
+
+/** The stored outcome of a branch or an item with settle. */
+const isOutcome = (value: unknown): boolean =>
+	isRecord(value) && typeof value.ok === "boolean";
+
+/** What a map stores: its item count while its items run, the list of results once it ends. */
+const isMapValue = (value: unknown): boolean =>
+	Array.isArray(value) ||
+	(typeof value === "number" && Number.isInteger(value) && value >= 0);
 
 const isTrailEntry = (entry: unknown): entry is TrailEntry =>
 	isRecord(entry) &&
@@ -90,14 +101,26 @@ function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
 			`esteira: snapshot version ${data.version} does not match pipe "${pipe.name}" (${version}): its structure changed`,
 		);
 	}
-	for (const path of Object.keys(data.state)) {
-		const node = pipe.byPath.get(path);
+	const outcomes = settledPaths(pipe);
+	for (const [path, value] of Object.entries(data.state)) {
+		const template = normalizePath(path);
+		const node = pipe.byPath.get(template);
 		if (node === undefined || !persistOf(node).stored || path === "") {
 			throw mismatch(
 				{ reason: "path", path },
 				`esteira: snapshot.state has "${path}", which is not a node of pipe "${pipe.name}"`,
 			);
 		}
+		if (outcomes.has(template) && !isOutcome(value))
+			throw mismatch(
+				{ reason: "shape", path },
+				`esteira: snapshot.state "${path}" must be { ok, value } or { ok: false, error } (settle)`,
+			);
+		if (node.kind === "map" && !isMapValue(value))
+			throw mismatch(
+				{ reason: "shape", path },
+				`esteira: snapshot.state "${path}" must be the item count or the list of results of the map`,
+			);
 	}
 	if (data.at !== null && !isStageKey(pipe, data.at)) {
 		throw mismatch(

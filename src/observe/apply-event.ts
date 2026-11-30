@@ -5,6 +5,7 @@
  */
 import type { PipeEvent } from "../types";
 import {
+	dropChildren,
 	eachBelow,
 	type Node,
 	nodeAt,
@@ -26,6 +27,13 @@ function onNodeStart(run: RunState, event: Of<"node:start">): void {
 		delete node.endedAt;
 	}
 	if ("input" in event) node.input = event.input;
+}
+
+/** A map has its list: its items (children) start over, and count is kept. */
+function onNodeItems(run: RunState, event: Of<"node:items">): void {
+	const node = nodeAt(run, event.path);
+	dropChildren(run, node);
+	node.items = event.count;
 }
 
 function onNodeRetry(run: RunState, event: Of<"node:retry">): void {
@@ -113,6 +121,9 @@ export function applyEvent(
 			break;
 		case "node:retry":
 			onNodeRetry(run, event);
+			break;
+		case "node:items":
+			onNodeItems(run, event);
 			break;
 		case "node:choice":
 			onNodeChoice(run, event);

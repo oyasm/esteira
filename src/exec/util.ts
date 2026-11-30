@@ -8,6 +8,11 @@
 /** A value now, or a thenable of it. */
 export type Maybe<T> = T | PromiseLike<T>;
 
+/** The outcome of a node that settles (a branch of a group with settle, an item of a map with settle). */
+export type Settled =
+	| { readonly ok: true; readonly value: unknown }
+	| { readonly ok: false; readonly error: unknown };
+
 export function isThenable(value: unknown): value is PromiseLike<unknown> {
 	return (
 		((typeof value === "object" && value !== null) ||

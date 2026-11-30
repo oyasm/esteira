@@ -11,7 +11,9 @@ import {
 	allowedKeys,
 	at,
 	CASE_FORBIDDEN,
+	checkSettle,
 	hasOwnKey,
+	isCount,
 	KINDS,
 	listKeys,
 	POLICY,
@@ -233,6 +235,41 @@ function checkWhenNode(w: Walker, node: Shape, site: Site): void {
 	checkWhenPolicy(w, node, site);
 }
 
+/** What run reads inside a map item: the item ($input) and the state around the map ($parent). */
+const ITEM_ROOTS: ReadonlySet<string> = new Set(["input", "parent"]);
+
+function checkMapNode(w: Walker, node: Shape, site: Site): void {
+	checkCondition(w, node.map, at(site.pointer, "map"), site.path, site.avail);
+	if (!Object.hasOwn(node, "run"))
+		w.issue("invalid_shape", site.pointer, "map needs run", site.path);
+	else
+		w.node(
+			node.run,
+			at(site.pointer, "run"),
+			`${site.path}/~`,
+			ITEM_ROOTS,
+			site.mode,
+		);
+	if (node.concurrency !== undefined) {
+		const where = at(site.pointer, "concurrency");
+		if (site.mode === "sync")
+			w.issue(
+				"invalid_policy",
+				where,
+				"a sync pipe runs items in order: concurrency is not accepted",
+				site.path,
+			);
+		else if (!isCount(node.concurrency, 1))
+			w.issue(
+				"invalid_policy",
+				where,
+				"concurrency must be an integer > 0",
+				site.path,
+			);
+	}
+	checkSettle(w, node, site.pointer, site.path);
+}
+
 /** The body check of each spec shape. Exhaustive over SpecShape, so a new shape fails to compile until checked. */
 const CHECK_BODY: {
 	readonly [S in SpecShape]: (w: Walker, node: Shape, site: Site) => void;
@@ -253,6 +290,7 @@ const CHECK_BODY: {
 			site.avail,
 		);
 	},
+	map: checkMapNode,
 };
 
 /** One node of a spec: its kind, its keys, its body and its policy. */

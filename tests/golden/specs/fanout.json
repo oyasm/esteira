@@ -1,0 +1,36 @@
+{
+	"name": "fanout-json",
+	"mode": "async",
+	"stages": [
+		{
+			"doubled": {
+				"map": "$input.list",
+				"run": {
+					"use": "double",
+					"from": "$input"
+				},
+				"concurrency": 2
+			}
+		},
+		{
+			"parallel": {
+				"twice": {
+					"use": "double",
+					"from": "$input.n"
+				},
+				"copy": {
+					"value": "$doubled"
+				}
+			},
+			"settle": true
+		},
+		{
+			"out": {
+				"value": {
+					"twice": "$twice",
+					"copy": "$copy"
+				}
+			}
+		}
+	]
+}

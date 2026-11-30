@@ -55,7 +55,7 @@ export interface SpecPolicy {
 }
 
 type Not<K extends string> = { readonly [P in K]?: never };
-type Kinds = "use" | "pipe" | "strategy" | "when" | "value" | "opaque";
+type Kinds = "use" | "pipe" | "strategy" | "when" | "value" | "map" | "opaque";
 
 export type UseSpec = SpecPolicy &
 	Not<Exclude<Kinds, "use">> & {
@@ -105,6 +105,22 @@ export type ValueSpec = Pick<SpecPolicy, "capture" | "codec" | "snapshot"> &
 		/** The node's output is the resolved template. */
 		readonly value: Template;
 	};
+/**
+ * { map, run }: runs run once per item of the list map gives, at paths "name/~0", "name/~1", ...; the output
+ * is the list of results (of outcomes with settle). run reads the item as "$input" and the state around the
+ * map as "$parent"; a "pipe" without "from" gets the item as entry.
+ */
+export type MapSpec = Pick<SpecPolicy, "retry" | "timeout" | "capture"> &
+	Not<Exclude<Kinds, "map">> & {
+		/** A path into the state, or an expression (see Expr), that gives the list. */
+		readonly map: SpecPath | Expr;
+		/** The node run for each item. */
+		readonly run: NodeSpec;
+		/** How many items run at once; 1 by default. Not allowed in "sync". */
+		readonly concurrency?: number;
+		/** Each item enters the list as { ok, value } or { ok: false, error }; a failure does not stop the others. */
+		readonly settle?: true;
+	};
 /** Produced by toJSON() only; fromJSON() rejects it. */
 export type OpaqueSpec = Not<Exclude<Kinds, "opaque">> & {
 	readonly opaque: NodeKind;
@@ -119,7 +135,8 @@ export type OpaqueReason =
 	| "codec"
 	| "retry.when"
 	| "retry.delay"
-	| "capture";
+	| "capture"
+	| "map";
 
 export type NodeSpec =
 	| UseSpec
@@ -127,12 +144,15 @@ export type NodeSpec =
 	| StrategySpec
 	| WhenSpec
 	| ValueSpec
+	| MapSpec
 	| OpaqueSpec;
 
 export interface ParallelSpec {
 	readonly parallel: { readonly [key: string]: NodeSpec };
 	/** Not allowed in "sync". */
 	readonly concurrency?: number;
+	/** Every branch enters the state as { ok, value } or { ok: false, error }; a failure does not cancel the others. */
+	readonly settle?: true;
 }
 /** One key (the step name) with its node, or a parallel group. */
 export type StageSpec = { readonly [key: string]: NodeSpec } | ParallelSpec;

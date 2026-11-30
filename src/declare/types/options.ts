@@ -71,6 +71,13 @@ export interface RunOptions<P> {
 	 */
 	retry?: false;
 	/**
+	 * Only for resume: paths to run again although the snapshot holds them, with everything below them (a
+	 * branch of a group with settle that failed, an item of a map). Ignored by run and runFrom.
+	 * @throws TypeError (rejected, in an async pipe) when a path is not a node of the pipe.
+	 * @example await checkout.resume(snapshot, { rerun: ["orders"] });
+	 */
+	rerun?: readonly PathsOf<P>[];
+	/**
 	 * Called with a snapshot after each completed step, and awaited before the next one (0.2);
 	 * synchronous in a sync pipe. Save it to resume the run later with resume(snapshot).
 	 */

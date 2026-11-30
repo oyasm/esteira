@@ -14,7 +14,7 @@ export function newContext(
 	signal: AbortSignal,
 	level: Level,
 ): Context<unknown> {
-	return Object.freeze({
+	const ctx: Context<unknown> = {
 		signal,
 		attempt,
 		path: node.path,
@@ -22,7 +22,9 @@ export function newContext(
 		pipe: level.pipe,
 		parent: level.parent,
 		trail: f.trail ?? EMPTY_TRAIL,
-	});
+	};
+	if (level.index !== undefined) ctx.index = level.index;
+	return Object.freeze(ctx);
 }
 
 /**
@@ -48,6 +50,7 @@ export function levelContext(
 			parent: level.parent,
 			trail: f.trail ?? EMPTY_TRAIL,
 		};
+		if (level.index !== undefined) ctx.index = level.index;
 		level.ctx = ctx;
 	}
 	ctx.path = node.path;

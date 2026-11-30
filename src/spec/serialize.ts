@@ -5,6 +5,7 @@
 import type {
 	CompiledNode,
 	CompiledPipe,
+	MapNode,
 	NodeKind,
 	NodeMap,
 	PipeNode,
@@ -47,6 +48,7 @@ function stagesOf(nodes: readonly CompiledNode[]): StageSpec[] {
 			...(node.concurrency !== undefined
 				? { concurrency: node.concurrency }
 				: {}),
+			...(node.settle ? { settle: node.settle } : {}),
 		};
 	});
 }
@@ -105,6 +107,22 @@ function strategyOf(node: StrategyNode): NodeSpec {
 	};
 }
 
+/**
+ * { map, run }: the list from its path or expression, and the target at the template path. A map whose
+ * selector is a TypeScript function is opaque.
+ */
+function mapOf(node: MapNode): NodeSpec {
+	const tag = tags.get(node.select);
+	if (tag?.kind !== "items") return opaque(node, "map");
+	const base: Record<string, unknown> = {
+		map: tag.source,
+		run: nodeOf(node.target),
+	};
+	if (node.concurrency !== undefined) base.concurrency = node.concurrency;
+	if (node.settle) base.settle = true;
+	return withPolicy(node, base as NodeSpec);
+}
+
 function whenOf(node: WhenNode): NodeSpec {
 	const tag = tags.get(node.predicate);
 	if (tag?.kind !== "predicate") return opaque(node, "predicate");
@@ -125,6 +143,7 @@ const SERIALIZE: {
 	pipe: pipeOf,
 	strategy: strategyOf,
 	when: whenOf,
+	map: mapOf,
 	parallel: (node) => opaque(node, "function"),
 };
 
@@ -138,8 +157,10 @@ function nodeOf(node: CompiledNode): NodeSpec {
 	return serializerOf(node)(node);
 }
 
-/** Adds the policy of a step to the spec of its target; a policy JSON cannot express makes the node opaque. */
-function withPolicy(node: StepNode, base: NodeSpec): NodeSpec {
+/**
+ * Adds the policy of a step (or of a map) to its spec; a policy JSON cannot express makes the node opaque.
+ */
+function withPolicy(node: StepNode | MapNode, base: NodeSpec): NodeSpec {
 	const options = node.options;
 	if (!options) return base;
 	const out: Record<string, unknown> = { ...base };

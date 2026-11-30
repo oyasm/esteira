@@ -22,6 +22,10 @@ interface RunState {
 	kinds: Map<string, string>;
 }
 
+/** The template of a path inside map items ("items/~3/x" -> "items/~/x"), as the description has it. */
+const template = (path: string): string =>
+	path.replace(/(^|\/)~\d+(?=$|[/:])/g, "$1~");
+
 function collectKinds(node: Description, into: Map<string, string>): void {
 	if (!into.has(node.path)) into.set(node.path, node.kind);
 	for (const child of node.children) collectKinds(child, into);
@@ -195,6 +199,10 @@ export function otelTracing(tracer?: Tracer): {
 				});
 				return;
 			}
+			case "node:items": {
+				state.open.get(event.path)?.setAttribute("esteira.items", event.count);
+				return;
+			}
 			case "node:choice": {
 				const span = state.open.get(event.path);
 				if (span) span.setAttribute("esteira.choice", event.choice);
@@ -209,7 +217,9 @@ export function otelTracing(tracer?: Tracer): {
 				if (!span) {
 					// Skipped nodes make no span; a restored node makes one of zero length.
 					if (event.status !== "restored") return;
-					const kind = state.kinds.get(event.path);
+					const kind =
+						state.kinds.get(event.path) ??
+						state.kinds.get(template(event.path));
 					span = tracerOf().startSpan(
 						`${kind ?? "node"} ${event.path}`,
 						{

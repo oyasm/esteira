@@ -44,4 +44,9 @@ export interface Context<Parent> {
 	parent: Parent;
 	/** Nodes already finished in this run, in order. */
 	trail: readonly TrailEntry[];
+	/**
+	 * Inside a map item (its run, and the pipes it mounts): the index of the item in the list, from 0.
+	 * Absent elsewhere.
+	 */
+	index?: number;
 }

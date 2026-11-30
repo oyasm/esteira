@@ -3,7 +3,7 @@
  */
 import type { NodeStatus } from "../domain/context";
 import type { Description } from "../domain/node";
-import { duration, NO_DURATION } from "./format";
+import { duration, itemProgress, NO_DURATION } from "./format";
 import type { MonitorNode } from "./monitor-types";
 
 export function escapeLabel(text: string): string {
@@ -26,7 +26,7 @@ export function titleWithPolicy(
 	return parts.length > 0 ? `${out}<br/>${parts.join(" ")}` : out;
 }
 
-/** The status line: status, duration when finished, attempts after a retry, and the chosen case. */
+/** The status line: status, duration when finished, attempts after a retry, the chosen case, map progress. */
 export function statusLine(
 	status: NodeStatus,
 	ms: number | undefined,
@@ -38,5 +38,7 @@ export function statusLine(
 	}
 	if (found && found.attempts > 1) parts.push(`attempts=${found.attempts}`);
 	if (found?.choice !== undefined) parts.push(`→ ${escapeLabel(found.choice)}`);
+	const items = found ? itemProgress(found) : undefined;
+	if (items !== undefined) parts.push(items);
 	return `<br/>${parts.join(" ")}`;
 }

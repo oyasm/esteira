@@ -356,6 +356,98 @@ function typeCases() {
 	sp.run(1, { onSnapshot: (s) => {} });
 	// @ts-expect-error async onSnapshot in a sync pipe
 	sp.run(1, { onSnapshot: async (s) => {} });
+
+	// ---- parallel with settle ----
+	const grouped = pipe<number, { ok: boolean }>("settled")(
+		{ user: (s) => findUser(String(s.input)) },
+		{ parallel: { orders: fetchOrders, n: (s) => s.input }, concurrency: 2, settle: true },
+		{
+			out: (s) => {
+				const o: Equal<typeof s.orders, { ok: true; value: Orders } | { ok: false; error: unknown }> = true;
+				const n: Equal<typeof s.n, { ok: true; value: number } | { ok: false; error: unknown }> = true;
+				if (s.orders.ok) {
+					const total: number = s.orders.value.total;
+				} else {
+					const error: unknown = s.orders.error;
+				}
+				return { ok: s.orders.ok };
+			},
+		},
+	);
+	const groupSnap = value<Snapshot<typeof grouped>>();
+	if (groupSnap.at === "out") {
+		const stored: Equal<
+			typeof groupSnap.state.n,
+			{ ok: true; value: number } | { ok: false; error: { name: string; message: string } }
+		> = true;
+	}
+	grouped.resume(groupSnap, { rerun: ["orders"] });
+	// @ts-expect-error rerun names a path of the pipe
+	grouped.resume(groupSnap, { rerun: ["nope"] });
+	pipe.sync<number>("sync-settle")({ parallel: { a: (s) => s.input }, settle: true });
+	// @ts-expect-error settle is true or absent
+	pipe<number>("e-settle")({ parallel: { a: (s) => s.input }, settle: false });
+	// @ts-expect-error the last stage of a settle group gives outcomes, not the values
+	pipe<number, { a: number }>("e-settle-out")({ parallel: { a: (s) => s.input }, settle: true });
+	pipe<number, { a: { ok: true; value: number } | { ok: false; error: unknown } }>("settle-out")({
+		parallel: { a: (s) => s.input },
+		settle: true,
+	});
+
+	// ---- map ----
+	const charge = pipe<Orders, Payment, { user: User }>("charge")({ paid: (s, ctx) => ({ ok: s.input.total > 0 && ctx.parent.user.id !== "" }) });
+	const mapped = pipe<{ ids: string[]; orders: Orders[] }, number>("mapped")(
+		{ user: (s) => findUser(s.input.ids[0] ?? "") },
+		{
+			// s is inferred in map; the item is annotated in an inline run
+			names: { map: (s) => s.input.ids.map((id) => ({ id, tenant: s.user.tenant })), run: (s: { input: User }) => s.input.id.length },
+		},
+		{ payments: { map: async (s) => s.input.orders, run: charge, concurrency: 2, settle: true } },
+		{ retried: { map: (s) => s.names, run: { run: async (s: { input: number }) => s.input * 2, retry: { times: 1 } }, timeout: 100 } },
+		{
+			out: (s) => {
+				const names: Equal<typeof s.names, number[]> = true;
+				const payments: Equal<typeof s.payments, ({ ok: true; value: Payment } | { ok: false; error: unknown })[]> = true;
+				const retried: Equal<typeof s.retried, number[]> = true;
+				return s.names.length;
+			},
+		},
+	);
+	mapped.run(
+		{ ids: [], orders: [] },
+		{ replace: { "names/~": (s: { input: User }) => 1, "payments/~/paid": () => ({ ok: true }), "payments/~2/paid": () => ({ ok: false }) } },
+	);
+	const mappedSnap = value<Snapshot<typeof mapped>>();
+	if (mappedSnap.at === "out") {
+		const n: Equal<typeof mappedSnap.state.names, number[]> = true;
+		const nested: unknown = mappedSnap.state["names/~3"];
+	}
+	mapped.resume(mappedSnap, { rerun: ["names/~1", "payments/~0/paid"] });
+	pipe<number[]>("e-map-item")(
+		// @ts-expect-error run does not accept the item
+		{ items: { map: (s) => s.input, run: (s: { input: string }) => s.input } },
+	);
+	pipe<{ n: number[] }>("e-map-pipe")(
+		// @ts-expect-error the pipe does not accept the item
+		{ items: { map: (s) => s.input.n, run: charge } },
+	);
+	pipe<number>("e-map-list")(
+		// @ts-expect-error map gives an array
+		{ items: { map: (s) => s.input, run: (s: { input: number }) => s.input } },
+	);
+	pipe.sync<number[]>("e-map-sync")(
+		// @ts-expect-error no concurrency in a sync pipe
+		{ items: { map: (s) => s.input, run: (s: { input: number }) => s.input, concurrency: 2 } },
+	);
+	pipe.sync<number[]>("e-map-async")(
+		// @ts-expect-error no async map in a sync pipe
+		{ items: { map: async (s) => s.input, run: (s: { input: number }) => s.input } },
+	);
+	pipe<number[], unknown, { tenant: string }>("e-map-ctx")(
+		// @ts-expect-error with a declared parent, an inline run annotates ctx too (its parent is the state around the map)
+		{ items: { map: (s) => s.input, run: (s: { input: number }, ctx) => s.input } },
+	);
+	pipe.sync<number[], number[]>("map-sync")({ items: { map: (s) => s.input, run: (s: { input: number }) => s.input + 1 } });
 }
 
 test("type cases are checked by bun check", () => {

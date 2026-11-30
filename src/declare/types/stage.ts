@@ -6,7 +6,14 @@
  * the overloads that thread it. Layer: declare (types only).
  */
 import type { Mode, Redact } from "../../domain/node";
-import type { AllowedMode, Codec, Ctx, pipeTypes, Ret } from "./core";
+import type {
+	AllowedMode,
+	Codec,
+	Ctx,
+	pipeTypes,
+	Ret,
+	WithParent,
+} from "./core";
 
 // ---------- node shapes (object literals) ----------
 
@@ -69,6 +76,8 @@ export type Run<S, M extends Mode> = {
 	run: Target<S, M>;
 	/** Not allowed here: { when, run } is a conditional node. */
 	when?: never;
+	/** Not allowed here: { map, run } is a map node. */
+	map?: never;
 	/**
 	 * Retries after a failure: `times` extra attempts (the total is times + 1), `delay` in ms or
 	 * `(attempt) => ms` between them (async only), and `when(error)` to retry only some errors.
@@ -108,6 +117,8 @@ export type Run<S, M extends Mode> = {
 export type When<S, M extends Mode> = {
 	/** Runs `run` when it returns true; otherwise the step ends "skipped" and its output is undefined. */
 	when: (state: S, ctx: Ctx<S>) => boolean;
+	/** Not allowed here: { map, run } is a map node. */
+	map?: never;
 	/** The function or the pipe run when `when` returns true; the policy keys apply to it. */
 	run: Target<S, M>;
 	/**
@@ -173,13 +184,83 @@ export type Case<S, M extends Mode> =
 	| Run<S, M>
 	| When<S, M>
 	| WhenThen<S, M>;
+// ---------- map ----------
+
+/** The state run sees for each item of a map: { input: item }; ctx.parent is the state around the map. */
+export type ItemState<S, I = unknown> = { input: I } & WithParent<S>;
+/**
+ * What a map runs for each item: a function of { input: item }, written with its parameter annotated
+ * (`(s: { input: Order }) => ...`), or a pipe whose entry accepts the item. `Function` (no call signature)
+ * keeps the run lambdas of the other nodes contextually typed; CheckNode checks the function against the item.
+ */
+export type ItemTarget<S, M extends Mode> =
+	// biome-ignore lint/complexity/noBannedTypes: see above; checked against the item in CheckNode
+	Function | PipeAny<S, M>;
+/** { run, ...policy } as the run of a map: the policy applies to each item. See Run for the keys. */
+export type ItemRun<S, M extends Mode> = {
+	/** The function or the pipe run for each item. */
+	run: ItemTarget<S, M>;
+	/** Retries an item after a failure (see Run.retry). */
+	retry?: Retry<M>;
+	/** Ms an attempt of an item may take, or { ms, settle: true } (async only; see Run.timeout). */
+	timeout?: M extends "sync" ? never : number | Timeout;
+	/** The form of an item output in snapshots (see Run.encode). */
+	encode?: (value: never) => unknown;
+	/** The item output back from its encoded form (see Run.decode). */
+	decode?: (data: never) => unknown;
+	/** encode and decode paired by codec(encode, decode). */
+	// biome-ignore lint/suspicious/noExplicitAny: checked against the output of run in CheckNode
+	codec?: Codec<any, any>;
+	/** false keeps the item outputs out of snapshots: they run again when the run resumes. */
+	snapshot?: false;
+	/** false or a redact function for the events of each item (see Run.capture). */
+	capture?: false | Redact;
+};
+/**
+ * { map, run, concurrency?, settle?, retry?, timeout?, capture? }: runs run once per item of the list map
+ * gives, in order (concurrency 1 by default). The step adds the list of results (R[]), or of outcomes with
+ * settle. Each item runs at path "step/~i" with the state { input: item }; ctx.parent is the state around
+ * the map and ctx.index the index of the item. The item type is not inferred in an inline run: annotate it,
+ * `run: (s: { input: Order }) => ...` (a pipe or a declared function is checked against the item).
+ */
+export type MapItems<S, M extends Mode> = {
+	/**
+	 * Gives the list from the state (sync in a sync pipe). On resume it is called again: a list of another
+	 * length than the one the snapshot saw is EsteiraError "snapshot-mismatch" with reason "items".
+	 * @example { items: { map: (s) => s.orders, run: (s: { input: Order }) => charge(s.input) } }
+	 */
+	map: (
+		state: S,
+		ctx: Ctx<S>,
+	) => M extends "sync"
+		? readonly unknown[]
+		: readonly unknown[] | PromiseLike<readonly unknown[]>;
+	/** What runs for each item: a function of { input: item }, a pipe that takes the item, or { run, ...policy }. */
+	run: ItemTarget<S, M> | ItemRun<S, M>;
+	/** How many items run at once (async only); 1 by default, so items run in order. */
+	concurrency?: M extends "sync" ? never : number;
+	/**
+	 * true: every item runs to its end and the list holds `{ ok: true, value }` or `{ ok: false, error }`;
+	 * a failure no longer cancels the other items. Without it, the first failure cancels the running items
+	 * and fails the map with the original error.
+	 */
+	settle?: true;
+	/** Retries the whole map (its list and every item) after a failure (see Run.retry). */
+	retry?: Retry<M>;
+	/** Ms the whole map may take, or { ms, settle: true } (async only; see Run.timeout). */
+	timeout?: M extends "sync" ? never : number | Timeout;
+	/** false or a redact function for the events of the map (see Run.capture). */
+	capture?: false | Redact;
+};
+
 /** Anything that can be the value of a step key in a pipe whose state is S. */
 export type NodeV<S, M extends Mode> =
 	| Target<S, M>
 	| Run<S, M>
 	| When<S, M>
 	| WhenThen<S, M>
-	| Strategy<S, M>;
+	| Strategy<S, M>
+	| MapItems<S, M>;
 
 type Forbidden = "/" | ":" | "+" | "(" | ")";
 /** Keys already in the state (including "input"), "parallel" and malformed keys must be never. */
@@ -195,7 +276,7 @@ export type Guard<S> = {
 export type Keyed<S, M extends Mode> = {
 	readonly [k: string]: NodeV<S, M>;
 } & Guard<S>;
-/** { parallel: { ...branches }, concurrency? }: steps that run at the same time and all add to the state. */
+/** { parallel: { ...branches }, concurrency?, settle? }: steps that run at the same time and all add to the state. */
 export type ParallelStage<S, M extends Mode> = {
 	/**
 	 * The branches, by step name; each sees the state before the group. The first branch to fail fails the
@@ -204,7 +285,18 @@ export type ParallelStage<S, M extends Mode> = {
 	parallel: { readonly [k: string]: NodeV<S, M> } & Guard<S>;
 	/** How many branches may run at once (async only); all of them by default. */
 	concurrency?: M extends "sync" ? never : number;
+	/**
+	 * true: every branch runs to its end and enters the state as `{ ok: true, value }` or
+	 * `{ ok: false, error }`; a failure no longer cancels the siblings and the group ends "ok" (the failed
+	 * branch still ends "error" in the trail and the events). Snapshots store a failure as
+	 * `{ ok: false, error: { name, message } }`; `resume(snapshot, { rerun: [path] })` runs a branch again.
+	 * @example { parallel: { a: fetchA, b: fetchB }, settle: true } // s.a: { ok: true; value: A } | { ok: false; error: unknown }
+	 */
+	settle?: true;
 };
+
+/** The outcome of a branch of a group with settle (or of an item of a map with settle). */
+export type Settled<T> = { ok: true; value: T } | { ok: false; error: unknown };
 /** A stage: a record with exactly one key (a named step), or { parallel: { ...branches }, concurrency? }. */
 export type Stage<S, M extends Mode> = Keyed<S, M> | ParallelStage<S, M>;
 
@@ -221,11 +313,15 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 					| (V extends { otherwise: infer W } ? OutOf<W> : never)
 			: V extends { when: unknown; then: infer T }
 				? OutOf<T> | undefined
-				: V extends { run: infer T }
-					? OutOf<T> | Skipped<V>
-					: V extends { pipe: infer Pp }
-						? OutOf<Pp>
-						: never;
+				: V extends { map: unknown; run: infer T }
+					? V extends { settle: true }
+						? Settled<OutOf<T>>[]
+						: OutOf<T>[]
+					: V extends { run: infer T }
+						? OutOf<T> | Skipped<V>
+						: V extends { pipe: infer Pp }
+							? OutOf<Pp>
+							: never;
 
 /** undefined for a { when, run } node, which adds undefined when it is skipped. */
 type Skipped<V> = V extends { when: unknown } ? undefined : never;

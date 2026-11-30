@@ -1,8 +1,8 @@
 /**
  * Recognition of the nodes a pipe is declared with. Nodes are object literals told apart by key:
  * a function; a pipe; { pipe, from? }; { run, ...policy }; { when, run, ...policy } (or the deprecated
- * { when, then }); { strategy, cases, otherwise? }.
- * A stage is a record with one key, or { parallel: { ...branches }, concurrency? }.
+ * { when, then }); { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy }.
+ * A stage is a record with one key, or { parallel: { ...branches }, concurrency?, settle? }.
  * Layer: declare.
  */
 import type { DeclarationCode } from "../domain/errors";
@@ -25,6 +25,7 @@ export type StageDef =
 			readonly kind: "parallel";
 			readonly branches: readonly (readonly [name: string, value: unknown])[];
 			readonly concurrency?: number;
+			readonly settle?: true;
 	  };
 
 /** @internal What a node value is, by its shape. */
@@ -34,7 +35,8 @@ export type NodeShape =
 	| "mount"
 	| "run"
 	| "when"
-	| "strategy";
+	| "strategy"
+	| "map";
 
 /** @internal A shape written as an object literal, told apart by one key. */
 export type LiteralShape = Exclude<NodeShape, "function" | "pipe">;
@@ -66,6 +68,18 @@ export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
 	when: { key: "when", accepts: ["when", ...RUN_KEYS] },
 	strategy: { key: "strategy", accepts: ["strategy", "cases", "otherwise"] },
 	mount: { key: "pipe", accepts: ["pipe", "from"] },
+	map: {
+		key: "map",
+		accepts: [
+			"map",
+			"run",
+			"concurrency",
+			"settle",
+			"retry",
+			"timeout",
+			"capture",
+		],
+	},
 };
 const WHEN_THEN_KEYS: readonly string[] = ["when", "then"];
 
@@ -87,10 +101,15 @@ function listKeys(keys: readonly string[], last: "or" | "and"): string {
 		: `${keys.slice(0, -1).join(", ")} ${last} ${keys.at(-1)}`;
 }
 
-/** The keys that tell a literal node apart; in a when, run is the target, not a shape of its own. */
+/** Shapes whose run key is their target, not a shape of its own. */
+const TAKES_RUN: readonly string[] = ["when", "map"];
+
+/** The keys that tell a literal node apart; in a when or a map, run is the target, not a shape of its own. */
 function shapeKeys(value: Record<string, unknown>): string[] {
 	const found = SHAPE_KEYS.filter((key) => Object.hasOwn(value, key));
-	return found.includes("when") ? found.filter((key) => key !== "run") : found;
+	return found.some((key) => TAKES_RUN.includes(key))
+		? found.filter((key) => key !== "run")
+		: found;
 }
 
 /** Keys a node of this shape accepts, given the value (a when written with then keeps the old two keys). */

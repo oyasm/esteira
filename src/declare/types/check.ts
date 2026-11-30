@@ -5,8 +5,8 @@
  * Holds rule A2 (`Check` is two distributive conditionals, each with one non-trivial branch); see the
  * header of src/types.ts and docs/plans/prova-tipos before changing it. Layer: declare (types only).
  */
-import type { Codec, pipeTypes } from "./core";
-import type { OutOf } from "./stage";
+import type { Codec, Ctx, pipeTypes } from "./core";
+import type { ItemState, OutOf, Settled } from "./stage";
 
 type CodecErr<O> = { "esteira: the codec does not match the step output": O };
 type CodecCheck<V, O> = (V extends { encode: (v: infer A) => infer W }
@@ -30,6 +30,26 @@ type IsUnion<T, U = T> = T extends unknown
 		? false
 		: true
 	: never;
+/** The element type of the list a map gives. */
+type ItemOf<L> = Awaited<L> extends readonly (infer I)[] ? I : never;
+type ItemErr<I> = {
+	"esteira: the pipe does not accept the item of the map": I;
+};
+/** What a function run for each item must accept: the item state and its ctx (parent: the state around the map). */
+type ItemRunFn<I, S> = (
+	state: ItemState<S, I>,
+	ctx: Ctx<ItemState<S, I>>,
+) => unknown;
+/** The run of a map against its item I: a pipe whose entry accepts I, { run, ...policy }, or a function. */
+type CheckItem<T, I, S> = T extends { readonly [pipeTypes]: { entry: infer E } }
+	? [I] extends [E]
+		? unknown
+		: ItemErr<I>
+	: T extends { run: infer X }
+		? { run: CheckItem<X, I, S> } & CodecCheck<T, OutOf<X>>
+		: T extends ItemRunFn<I, S>
+			? unknown
+			: ItemRunFn<I, S>;
 type CheckNode<V, S> = V extends {
 	strategy: (...a: never[]) => infer K;
 	cases: infer C;
@@ -51,20 +71,22 @@ type CheckNode<V, S> = V extends {
 		? V extends { run: unknown }
 			? { "esteira: a when node has run or then, not both": never }
 			: { then: CheckNode<T, S> }
-		: V extends { run: infer T }
-			? { run: CheckNode<T, S> } & CodecCheck<V, OutOf<T>>
-			: V extends {
-						pipe: { readonly [pipeTypes]: { entry: infer E } };
-						from: (...a: never[]) => infer X;
-					}
-				? [X] extends [E]
-					? unknown
-					: { from: (state: S) => E }
-				: V extends { pipe: { readonly [pipeTypes]: { entry: infer E } } }
-					? [S] extends [E]
+		: V extends { map: (...a: never[]) => infer L; run: infer T }
+			? { run: CheckItem<T, ItemOf<L>, S> }
+			: V extends { run: infer T }
+				? { run: CheckNode<T, S> } & CodecCheck<V, OutOf<T>>
+				: V extends {
+							pipe: { readonly [pipeTypes]: { entry: infer E } };
+							from: (...a: never[]) => infer X;
+						}
+					? [X] extends [E]
 						? unknown
 						: { from: (state: S) => E }
-					: unknown;
+					: V extends { pipe: { readonly [pipeTypes]: { entry: infer E } } }
+						? [S] extends [E]
+							? unknown
+							: { from: (state: S) => E }
+						: unknown;
 type Many = {
 	"esteira: a stage needs exactly one key; use { parallel: {...} } for several": never;
 };
@@ -80,7 +102,9 @@ type OutOk<X, O> = unknown extends O
 type ParCheck<R, S, O> = R extends { parallel: infer B }
 	? {
 			parallel: { [J in keyof B]: CheckNode<B[J], S> } & OutOk<
-				{ [J in keyof B]: OutOf<B[J]> },
+				R extends { settle: true }
+					? { [J in keyof B]: Settled<OutOf<B[J]>> }
+					: { [J in keyof B]: OutOf<B[J]> },
 				O
 			>;
 		}

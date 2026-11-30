@@ -1,13 +1,13 @@
 /**
  * The async mode: thenables from user code are awaited, attempts can time out and wait before a retry,
- * branches of a parallel group run at the same time, and checkpoint calls are serialized on f.queue so
+ * the members of a group (parallel branches, map items) run at the same time, and checkpoint calls are serialized on f.queue so
  * the outputs never change during one. Layer: exec.
  */
 import type { CompiledPipe } from "../domain/node";
 import { saveCheckpoint } from "./checkpoint";
 import type { Driver } from "./driver";
 import type { AnyRunOptions, Internal } from "./hooks";
-import { runParallel } from "./parallel";
+import { runGroup } from "./parallel";
 import { withTimeout } from "./policy";
 import { run } from "./run";
 import { noop } from "./util";
@@ -24,7 +24,7 @@ const asyncDriver: Driver = {
 	admitNode: noop,
 	admitThenable: noop,
 	timeout: withTimeout,
-	parallel: runParallel,
+	group: runGroup,
 	checkpoint(f, checkpoint, node, out, attempts, scope) {
 		const call = () =>
 			saveCheckpoint(f, checkpoint, node, out, attempts, scope, adopt);

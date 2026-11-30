@@ -58,6 +58,7 @@ export type {
 } from "./declare/types/snapshot";
 export type {
 	InlinePipeSpec,
+	MapSpec,
 	NodeSpec,
 	OpaqueReason,
 	OpaqueSpec,
@@ -91,6 +92,7 @@ export type {
 	PipeSlot,
 	Retry,
 	Run,
+	Settled,
 	Stage,
 	Strategy,
 	Target,

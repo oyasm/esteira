@@ -29,24 +29,33 @@ Regra das camadas (`src/layers.test.ts`): `domain` ← `declare` ← `exec` ← 
   - Atenção: em `shapeKeys`, `run` deixa de ser forma quando há `when` (o `run` é o alvo). Uma forma nova que também tenha `run` como alvo (o `map` tem) precisa da mesma exceção ali.
 - [ ] `src/declare/compile.ts`: a função de compilação da forma em `COMPILE` (exaustiva sobre `NodeShape`). Um nó que guarda outros nós por valor recebe o compilador como parâmetro (padrão de `src/declare/compile-branches.ts`: `compileWhen`/`compileStrategy` com `Compile`); um módulo novo `compile-<kind>.ts` segue esse padrão. Paths dos filhos: `path/` para estágios, `path:` para casos; o `map` usa o molde `items/~` (com `normalizePath`).
 - [ ] Tipos públicos do literal (`src/declare/types/`): a forma em `stage.ts` (união de formas e `OutOf`/`EncOf`), a validação em `check.ts` e, se mudar o estado ou os paths, `state.ts`. TSDoc nas chaves do literal (seção 2b do roteiro). Rodar `bun run test:type-perf`.
+  - Uma forma nova com uma chave que outra forma já tem (`run` no `map`) entra na união `NodeV`, e o TypeScript não distingue as formas pelo valor de uma lambda: se a chave comum tiver tipos de função diferentes, as lambdas de `run` de TODOS os nós perdem o tipo contextual (TS7006). O `map` resolve com `run: Function | pipe` (sem assinatura) e confere a função no `Check`; e ganha `map?: never` em `Run`/`When`, para que um `{ map, run }` mal formado não passe como `Run`.
+  - Inferência dentro do mesmo literal (o tipo do item no `run` a partir do retorno de `map`) não funciona, como o `encode`/`decode` (prova-tipos 1.3): o item é anotado na lambda.
+  - `Added` (`declare.ts`) é o ponto mais caro: uma condicional aninhada ou um alias importado ali custou de 3% a 17%; escrever o tipo por extenso dentro do tipo mapeado (`settle`) saiu mais barato que o original.
 
 ## 3. exec
 
-- [ ] `src/exec/kinds.ts`: o trabalho de uma tentativa do kind em `WORK` (exaustiva). Funções que precisam do motor recebem `Runners` (sem import cíclico); o que roda em paralelo vai pelo `Driver` (como `d.parallel`), para valer nos dois modos.
+- [ ] `src/exec/kinds.ts`: o trabalho de uma tentativa do kind em `WORK` (exaustiva). Funções que precisam do motor recebem `Runners` (sem import cíclico); o que roda lado a lado vai pelo `Driver` (`d.group`, o grupo genérico de `src/exec/parallel.ts`, usado pelo `parallel` e pelo `map`), para valer nos dois modos. Um nó cujos filhos podem "assentar" (settle) usa `Runners.settled` no lugar de `Runners.stage`.
 - [ ] Pontos fora da tabela, que dependem de kind e precisam ser revistos (não são tabela porque estão no caminho quente ou tratam o grupo como estágio):
   - `runTarget` (`src/exec/kinds.ts`): `step` e `when` rodam como alvo, sem eventos próprios; os outros caem em `body`.
   - `nodeWork` (`src/exec/engine.ts`): `when` emite `node:start` antes do predicado.
   - `runAny` (`src/exec/engine.ts`) e `store` (`src/exec/sequence.ts`): só `parallel` não grava saída própria no estado.
   - caminho rápido de `runSequence` (`src/exec/sequence.ts`): só `step` com `fn` e sem política.
   - escolhas retomadas: `presetCase` (`src/exec/restore.ts`) e `choose` (`src/exec/choose.ts`) leem `Internal.choices`.
+  - `Level` (`src/exec/state.ts`): um kind que cria um nível próprio (o item do `map`) diz o que o `ctx` mostra (`index`) e como um pipe montado nele recebe entrada e pai (`item`, lido por `runNested`). `newContext`/`levelContext` (`src/exec/context.ts`) copiam esses campos.
+  - nós com path concreto diferente do compilado (itens `~i`): `resolveNode` e `compileReplace` (`src/exec/state.ts`) procuram o `replace` pelo path e pelo molde (`normalizePath`).
+  - evento próprio: um evento novo entra em `PipeEvent` (`src/declare/types/core.ts`), no `emit.ts`, no `applyEvent` do monitor e no `packages/otel` (o `map` trouxe `node:items`).
 
 ## 4. persist (retrato e plano de restore)
 
 - [ ] `src/persist/kinds.ts`: a entrada em `PERSIST_KINDS` (exaustiva):
+  - `partial(value)` (opcional): o valor guardado no path do nó diz que ele começou e não terminou (a contagem de itens do `map`); `atOf` e o plano de restore o tratam como não concluído.
+  - `choice(node, done, at)` recebe o path do nó na execução (`at`), que difere de `node.path` dentro de um item.
   - `stored`: `false` quando o nó não tem saída própria em `snapshot.state` (como o grupo `parallel`, cujos ramos têm);
   - `choice(node, done)`: a escolha que o resume mantém para um nó não concluído com algo concluído abaixo (o caso de uma `strategy`, `"then"` para um `when`), ou `undefined`. O executor lê essas escolhas em `Internal.choices`.
 - [ ] `src/persist/validate-snapshot.ts` só muda se o kind trouxer uma razão nova de `snapshot-mismatch` (o `map` traz `"items"`: tamanho da lista recalculada diferente).
-- [ ] `src/persist/restore-plan.ts` só muda se o kind tiver mais de um registro por nó (o `map` tem um por item, em `items/~i`).
+- [ ] `src/persist/restore-plan.ts` só muda se o kind tiver mais de um registro por nó (o `map` tem um por item, em `items/~i`): toda busca em `byPath` passa por `normalizePath` (`restore-plan.ts`, `validate-snapshot.ts`, `snapshot.ts`: `buildSnapshot`, `isExcluded`, `settledPaths`).
+- [ ] Saídas guardadas em outra forma (`settle`: `{ ok, value }`/`{ ok: false, error: { name, message } }`): `settledPaths` (`snapshot.ts`) e `decodeValue` (`restore-plan.ts`).
 - [ ] `src/persist/snapshot.ts`: `atOf` usa `entries` do domínio; nada a fazer por kind.
 
 ## 5. spec (JSON)
@@ -55,7 +64,7 @@ Regra das camadas (`src/layers.test.ts`): `domain` ← `declare` ← `exec` ← 
 - [ ] `src/spec/tags.ts`: um `Tag` novo se o build gerar uma função que o `toJSON` precisa reconhecer (o `map` do JSON é uma `Expr`).
 - [ ] `src/spec/validate-shared.ts`: a chave em `SPEC_SHAPES` (ordem das mensagens) e a entrada em `SHAPE_DEFS` (exaustiva sobre `SpecShape`): `accepts` e `takesWhenPolicy` (se pode ser o `run` de um `when` com política).
 - [ ] `src/spec/validate-node.ts`: a validação do corpo em `CHECK_BODY` (exaustiva sobre `SpecShape`); filhos são validados por `w.node(...)` com o path deles.
-- [ ] `src/spec/build.ts`: o nó de declaração que a forma constrói, em `BUILD` (exaustiva sobre `SpecShape`), normalmente um método novo do `Builder`.
+- [ ] `src/spec/build.ts`: o nó de declaração que a forma constrói, em `BUILD` (exaustiva sobre `SpecShape`), normalmente um método novo do `Builder`. O parâmetro `item` diz se o nó está no nível de um item de `map` (lá um `"pipe"` sem `"from"` recebe o item); `when` e `strategy` o repassam.
 - [ ] Tipos do JSON em `src/declare/types/spec.ts`: o `<Kind>Spec` (com `Not<Exclude<Kinds, "...">>`) na união `NodeSpec`.
 - [ ] Estágio de topo: `stagesOf` (`serialize.ts`) e `Builder.stage` (`build.ts`) tratam `parallel` como forma de estágio, não de nó; só mudam se o kind novo for um estágio (nem `map` nem `wait` são).
 

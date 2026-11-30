@@ -12,6 +12,8 @@ export type DescriptionExtras = Pick<Description, "pipe" | "cases" | "policy">;
 export interface StructureMarks {
 	codec?: true;
 	snapshot?: false;
+	/** Outcomes stored as { ok, value } or { ok: false, error } (a group or a map with settle). */
+	settle?: true;
 }
 
 export interface KindDef<N extends CompiledNode> {

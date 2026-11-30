@@ -15,37 +15,39 @@ export interface PersistKind<N extends CompiledNode> {
 	readonly stored: boolean;
 	/**
 	 * For a node that is not done, given the done paths: the choice resume keeps so the run goes on where it
-	 * stopped (the case of a strategy, "then" for a when), or undefined when there is none.
+	 * stopped (the case of a strategy, "then" for a when), or undefined when there is none. at is the path of
+	 * the node in the run, which differs from node.path inside a map item ("items/~3/pay" for "items/~/pay").
 	 */
-	choice(node: N, done: ReadonlySet<string>): string | undefined;
+	choice(node: N, done: ReadonlySet<string>, at: string): string | undefined;
+	/**
+	 * True when the value stored at the node's path says it started without being done: the item count a
+	 * map stores while its items run (its output, the list of results, replaces it when it ends).
+	 */
+	partial?(value: unknown): boolean;
 }
 
-const isBelow = (path: string, node: CompiledNode): boolean =>
-	path.startsWith(`${node.path}/`) || path.startsWith(`${node.path}:`);
+const isBelow = (path: string, at: string): boolean =>
+	path.startsWith(`${at}/`) || path.startsWith(`${at}:`);
 
-/** True when something done is strictly below the node. */
-const hasDoneBelow = (
-	done: ReadonlySet<string>,
-	node: CompiledNode,
-): boolean => {
-	for (const path of done) if (isBelow(path, node)) return true;
+/** True when something done is strictly below the path. */
+const hasDoneBelow = (done: ReadonlySet<string>, at: string): boolean => {
+	for (const path of done) if (isBelow(path, at)) return true;
 	return false;
 };
 
-/** True when the node itself is done or something done is below it. */
-const hasDoneAtOrBelow = (
-	done: ReadonlySet<string>,
-	node: CompiledNode,
-): boolean => done.has(node.path) || hasDoneBelow(done, node);
+/** True when the path itself is done or something done is below it. */
+const hasDoneAtOrBelow = (done: ReadonlySet<string>, at: string): boolean =>
+	done.has(at) || hasDoneBelow(done, at);
 
 /** The case of a strategy that has something done, if any. */
 function chosenCase(
 	node: StrategyNode,
 	done: ReadonlySet<string>,
+	at: string,
 ): string | undefined {
-	const cases = Object.entries(node.cases);
-	if (node.otherwise) cases.push([node.otherwise.name, node.otherwise]);
-	return cases.find(([, c]) => hasDoneAtOrBelow(done, c))?.[0];
+	const cases = Object.keys(node.cases);
+	if (node.otherwise) cases.push(node.otherwise.name);
+	return cases.find((name) => hasDoneAtOrBelow(done, `${at}:${name}`));
 }
 
 const noChoice = (): undefined => undefined;
@@ -59,7 +61,12 @@ export const PERSIST_KINDS: {
 	strategy: { stored: true, choice: chosenCase },
 	when: {
 		stored: true,
-		choice: (node, done) => (hasDoneBelow(done, node) ? "then" : undefined),
+		choice: (_node, done, at) => (hasDoneBelow(done, at) ? "then" : undefined),
+	},
+	map: {
+		stored: true,
+		choice: noChoice,
+		partial: (value) => typeof value === "number",
 	},
 };
 

@@ -5,7 +5,7 @@
  */
 import { failureOf } from "../../src/index";
 import type { PipeSpec } from "../../src/spec";
-import { ledger, makeCheckout, nested } from "./pipes";
+import { fanout, fanoutInput, ledger, makeCheckout, nested } from "./pipes";
 
 const dir = new URL("./", import.meta.url);
 const save = (path: string, value: unknown) =>
@@ -85,6 +85,19 @@ await save(
 		} as never),
 	),
 );
+// 0.5: a map that stopped in its third item, and a group with settle whose branch failed.
+await save(
+	"snapshots/map-partial.json",
+	await failedSnapshot(
+		fanout({ ccc: true }).run(fanoutInput, { onSnapshot: () => {} }),
+	),
+);
+await save(
+	"snapshots/settle-failed-branch.json",
+	await snapshotBefore("sum", (onSnapshot) =>
+		fanout({ fraud: true }).run(fanoutInput, { onSnapshot }),
+	),
+);
 console.log("snapshots written");
 
 // ---------- specs (what toJSON() gives, written by hand here so a change in toJSON cannot rewrite them) ----------
@@ -141,6 +154,28 @@ const syncSpec: PipeSpec = {
 		{ out: { value: { twice: "$twice", big: "$big" } } },
 	],
 };
+const fanoutSpec: PipeSpec = {
+	name: "fanout-json",
+	mode: "async",
+	stages: [
+		{
+			doubled: {
+				map: "$input.list",
+				run: { use: "double", from: "$input" },
+				concurrency: 2,
+			},
+		},
+		{
+			parallel: {
+				twice: { use: "double", from: "$input.n" },
+				copy: { value: "$doubled" },
+			},
+			settle: true,
+		},
+		{ out: { value: { twice: "$twice", copy: "$copy" } } },
+	],
+};
 await save("specs/checkout.json", checkoutSpec);
 await save("specs/sync-doubler.json", syncSpec);
+await save("specs/fanout.json", fanoutSpec);
 console.log("specs written");

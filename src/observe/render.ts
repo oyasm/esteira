@@ -4,7 +4,7 @@
  */
 import type { NodeStatus } from "../domain/context";
 import type { Description, NodeKind } from "../domain/node";
-import { duration, index, NO_DURATION } from "./format";
+import { duration, index, itemDone, itemProgress, NO_DURATION } from "./format";
 import { OBSERVE_KINDS } from "./kinds";
 import type { MonitorNode, RunView } from "./monitor-types";
 import { kindChain, mergedChildren, mergedPolicy } from "./tree";
@@ -27,6 +27,8 @@ interface Shown {
 	duration?: number;
 	attempts?: number;
 	choice?: string;
+	/** A map: "done/total" items. */
+	items?: string;
 	error?: unknown;
 }
 
@@ -75,6 +77,7 @@ function policyText(d: Description): string {
 	if (policy.concurrency !== undefined) {
 		parts.push(`concurrency=${policy.concurrency}`);
 	}
+	if (policy.settle) parts.push("settle");
 	return parts.length > 0 ? `  ${parts.join(" ")}` : "";
 }
 
@@ -87,6 +90,7 @@ function stateText(state: Shown): string {
 		extras.push(`attempts=${state.attempts}`);
 	}
 	if (state.choice !== undefined) extras.push(`→ ${state.choice}`);
+	if (state.items !== undefined) extras.push(state.items);
 	const failed = state.status === "error" || state.status === "timeout";
 	if (failed && state.error !== undefined) {
 		extras.push(errorLabel(state.error));
@@ -107,6 +111,8 @@ function nodeShown(found: MonitorNode | undefined): Shown {
 	const out: Shown = { status: found.status, attempts: found.attempts };
 	if (found.duration !== undefined) out.duration = found.duration;
 	if (found.choice !== undefined) out.choice = found.choice;
+	const items = itemProgress(found);
+	if (items !== undefined) out.items = items;
 	if (found.error !== undefined) out.error = found.error;
 	return out;
 }
@@ -129,13 +135,41 @@ function renderNode(d: Description, scope: Scope): string {
 		: text;
 }
 
+/** The description of a node moved from one path to another (the template of a map to one of its items). */
+function relocate(d: Description, from: string, to: string): Description {
+	return {
+		...d,
+		path: to + d.path.slice(from.length),
+		children: d.children.map((child) => relocate(child, from, to)),
+	};
+}
+
+/**
+ * The children drawn under a node. A map in a run shows, in place of its template "~", the items that did not
+ * end well (running, failed, aborted), each with the structure of the template; the others are counted on
+ * the map's line ("3/5").
+ */
+function childrenOf(d: Description, scope: Scope): Description[] {
+	const children = mergedChildren(d);
+	const [template] = d.children;
+	const run = scope.nodes?.get(d.path);
+	if (d.kind !== "map" || template === undefined || run === undefined)
+		return children;
+	return run.children
+		.filter((item) => !itemDone(item))
+		.map((item) => ({
+			...relocate(template, template.path, item.path),
+			name: item.name,
+		}));
+}
+
 function walk(
 	d: Description,
 	below: string,
 	scope: Scope,
 	lines: string[],
 ): void {
-	const children = mergedChildren(d);
+	const children = childrenOf(d, scope);
 	children.forEach((child, i) => {
 		const last = i === children.length - 1;
 		lines.push(below + (last ? "└─ " : "├─ ") + renderNode(child, scope));
@@ -145,7 +179,8 @@ function walk(
 
 /**
  * The tree, one node per line: name, [kinds], policies, and with a run its status, duration, attempts,
- * chosen case and error. A step that runs a pipe, or a `when` with its target, is one line.
+ * chosen case and error. A step that runs a pipe, or a `when` with its target, is one line. A map shows its
+ * template "~" without a run; with a run, "done/total" items on its line and the items that did not end well.
  */
 export function renderTree(description: Description, run?: RunView): string {
 	const scope: Scope = { mode: description.mode };

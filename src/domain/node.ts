@@ -8,7 +8,13 @@ import type { Context } from "./context";
 /** How a pipe runs: "async" (run returns a promise) or "sync" (run returns the output). */
 export type Mode = "async" | "sync";
 /** What a node is. */
-export type NodeKind = "pipe" | "step" | "parallel" | "strategy" | "when";
+export type NodeKind =
+	| "pipe"
+	| "step"
+	| "parallel"
+	| "strategy"
+	| "when"
+	| "map";
 
 /** Gives the value an event carries in place of an input or output (capture). */
 export type Redact = (
@@ -86,6 +92,8 @@ export interface ParallelNode extends NodeBase<"parallel"> {
 	/** The branches, in declaration order. */
 	readonly stages: readonly CompiledNode[];
 	readonly concurrency?: number;
+	/** Each branch enters the state as { ok, value } or { ok: false, error }; a failure does not stop the others. */
+	readonly settle?: true;
 }
 
 /** @internal */
@@ -101,6 +109,26 @@ export interface WhenNode extends NodeBase<"when"> {
 	readonly target: CompiledNode;
 }
 
+/**
+ * @internal { map, run, ...policy }: runs its target once per item of the list map gives. The target is
+ * compiled at the template path "path/~" (what describe, version and byPath hold) and, for each item, at
+ * "path/~i", where it runs in a level of its own whose state is { input: item }.
+ */
+export interface MapNode extends NodeBase<"map"> {
+	/** Gives the list from the state (the "map" key). */
+	readonly select: NodeFn;
+	/** The target at the template path "path/~". */
+	readonly target: CompiledNode;
+	/** The target at the path of item index ("path/~3"), compiled once per index. */
+	readonly item: (index: number) => CompiledNode;
+	/** How many items run at once; 1 by default. */
+	readonly concurrency?: number;
+	/** Each item enters the output as { ok, value } or { ok: false, error }; a failure does not stop the others. */
+	readonly settle?: true;
+	/** retry, timeout and capture of the map as a whole. */
+	readonly options?: StepOptions<unknown, unknown>;
+}
+
 /** @internal Each kind and its node type: the table the kind definitions are typed against. */
 export interface NodeMap {
 	step: StepNode;
@@ -108,6 +136,7 @@ export interface NodeMap {
 	parallel: ParallelNode;
 	strategy: StrategyNode;
 	when: WhenNode;
+	map: MapNode;
 }
 
 /** @internal */
@@ -129,8 +158,13 @@ export interface Description {
 	children: Description[];
 	/** Strategy cases in declaration order, "otherwise" last. */
 	cases?: string[];
-	/** The declared policy: retry times, timeout ms, concurrency. */
-	policy?: { retry?: number; timeout?: number; concurrency?: number };
+	/** The declared policy: retry times, timeout ms, concurrency, and settle for a group that settles its branches. */
+	policy?: {
+		retry?: number;
+		timeout?: number;
+		concurrency?: number;
+		settle?: true;
+	};
 }
 
 /** @internal */
@@ -143,7 +177,7 @@ export interface CompiledPipe {
 	describe(): Description;
 }
 
-/** @internal The policy a node declares: only a step carries one. */
+/** @internal The policy a node declares: a step and a map carry one. */
 export function optionsOf(
 	node: CompiledNode,
 ): StepOptions<unknown, unknown> | undefined {

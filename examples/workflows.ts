@@ -259,6 +259,79 @@ const report = pipe<
 	{ publish: (s) => ({ day: s.input.day, total: s.total, alert: s.alert }) },
 );
 
+// ---------- 5. quotes: parallel with settle, the cheapest of the carriers that answered ----------
+
+let quoteDown = "slowship";
+const quote = (carrier: string, ms: number, price: number) => async () => {
+	await wait(ms);
+	if (carrier === quoteDown) throw new Error(`${carrier} is down`);
+	return { carrier, price };
+};
+
+const quotes = pipe<{ weight: number }, { carrier: string; price: number }>(
+	"quotes",
+)(
+	{
+		parallel: {
+			fastpost: quote("fastpost", 20, 31),
+			slowship: quote("slowship", 10, 18),
+			cargo: quote("cargo", 30, 24),
+		},
+		settle: true,
+	},
+	{
+		best: (s) => {
+			const answered = [s.fastpost, s.slowship, s.cargo].flatMap((q) =>
+				q.ok ? [q.value] : [],
+			);
+			const [first, ...rest] = answered;
+			if (!first) throw new Error("no carrier answered");
+			return rest.reduce((a, b) => (b.price < a.price ? b : a), first);
+		},
+	},
+);
+
+// ---------- 6. invoices: a map over the customers, each one a nested pipe ----------
+
+let invoiceDown = "carol";
+const invoice = pipe<{ name: string; hours: number }, string>("invoice")(
+	{ amount: (s) => s.input.hours * 120 },
+	{
+		send: async (s) => {
+			await wait(5);
+			if (s.input.name === invoiceDown) throw new Error("mail server rejected");
+			return `${s.input.name}: ${s.amount}`;
+		},
+	},
+);
+
+const billing = pipe<{ month: string }, { month: string; sent: number }>(
+	"billing",
+)(
+	{
+		customers: () => [
+			{ name: "ana", hours: 10 },
+			{ name: "bruno", hours: 4 },
+			{ name: "carol", hours: 7 },
+			{ name: "davi", hours: 2 },
+		],
+	},
+	{
+		invoices: {
+			map: (s) => s.customers,
+			run: invoice,
+			concurrency: 2,
+			settle: true,
+		},
+	},
+	{
+		report: (s) => ({
+			month: s.input.month,
+			sent: s.invoices.filter((sent) => sent.ok).length,
+		}),
+	},
+);
+
 // ---------- running and drawing ----------
 
 interface Shot {
@@ -373,6 +446,42 @@ await shoot(
 	"refund rate above 20%: alert runs",
 	report.describe(),
 	(o) => report.run({ day: "2026-11-30" }, o),
+);
+
+const quotesAbout =
+	"Three carriers quoted in parallel with settle: a carrier that fails does not cancel the others, its branch ends error and enters the state as { ok: false, error }; the cheapest answer wins.";
+await shoot(
+	"quotes",
+	quotesAbout,
+	"one carrier down, the others still quote",
+	quotes.describe(),
+	(o) => quotes.run({ weight: 2 }, o),
+);
+quoteDown = "";
+await shoot(
+	"quotes",
+	quotesAbout,
+	"every carrier answers",
+	quotes.describe(),
+	(o) => quotes.run({ weight: 2 }, o),
+);
+
+const billingAbout =
+	"A map over the customers, two at a time, each running the invoice pipe at invoices/~i; with settle, a customer whose mail fails does not stop the others. The tree counts the items and lists the ones that did not end well.";
+await shoot(
+	"billing",
+	billingAbout,
+	"one invoice fails, the others are sent",
+	billing.describe(),
+	(o) => billing.run({ month: "2026-11" }, o),
+);
+invoiceDown = "";
+await shoot(
+	"billing",
+	billingAbout,
+	"every invoice is sent",
+	billing.describe(),
+	(o) => billing.run({ month: "2026-11" }, o),
 );
 
 // ---------- output ----------

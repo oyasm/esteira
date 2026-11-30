@@ -7,6 +7,7 @@
 import { compileNode } from "../declare/compile";
 import { kindOf } from "../domain/kinds";
 import type { CompiledNode, CompiledPipe } from "../domain/node";
+import { lastSegment, normalizePath } from "../domain/path";
 import type { Clock, Context, Mode, TrailEntry } from "../types";
 import { systemClock } from "./clock";
 import type { AnyRunOptions, Internal, Sink } from "./hooks";
@@ -28,6 +29,13 @@ export interface Level {
 	readonly state: State;
 	readonly parent: unknown;
 	readonly pipe: string;
+	/** In a map item and the levels inside it: the index of the item (ctx.index). */
+	readonly index?: number;
+	/**
+	 * The level of a map item ({ input: item }): a pipe mounted here without from gets the item as entry, and
+	 * every pipe mounted here gets the parent of this level (the state around the map) as parent.
+	 */
+	readonly item?: true;
 	/** Shared ctx of the fast path, created on first use. */
 	ctx?: Context<unknown>;
 }
@@ -51,7 +59,9 @@ export interface Frame {
 	readonly checkpoint: Internal["checkpoint"];
 	readonly restored: ReadonlyMap<string, unknown> | undefined;
 	readonly choices: ReadonlyMap<string, string> | undefined;
-	readonly replace: ReadonlyMap<string, CompiledNode> | undefined;
+	/** resume: map path -> length of the list the snapshot saw. */
+	readonly counts: ReadonlyMap<string, number> | undefined;
+	readonly replace: ReadonlyMap<string, Replacing> | undefined;
 	/** Ended nodes, in order: with a sink, gate or checkpoint, or when a function declares ctx. */
 	readonly trail: TrailEntry[] | undefined;
 	/** Every output that entered a state, by path: only with a checkpoint. */
@@ -105,6 +115,7 @@ export function createFrame(
 		checkpoint: internal?.checkpoint,
 		restored: internal?.restored,
 		choices: internal?.choices,
+		counts: internal?.counts,
 		replace,
 		trail,
 		outputs: internal?.checkpoint ? new Map() : undefined,
@@ -126,7 +137,7 @@ export function createFrame(
 function needsTrail(
 	pipe: CompiledPipe,
 	internal: Internal | undefined,
-	replace: ReadonlyMap<string, CompiledNode> | undefined,
+	replace: ReadonlyMap<string, Replacing> | undefined,
 ): boolean {
 	return (
 		internal?.sink !== undefined ||
@@ -138,15 +149,22 @@ function needsTrail(
 
 function usesCtx(
 	pipe: CompiledPipe,
-	replace: ReadonlyMap<string, CompiledNode> | undefined,
+	replace: ReadonlyMap<string, Replacing> | undefined,
 ): boolean {
 	if (analyze(pipe).usesCtx) return true;
-	return replace !== undefined && [...replace.values()].some(declaresCtx);
+	return (
+		replace !== undefined &&
+		[...replace.values()].some((found) => declaresCtx(found.node))
+	);
 }
 
-/** Restored outputs or preset choices: a resume, which the fast path does not handle. */
+/** Restored outputs, preset choices or item counts: a resume, which the fast path does not handle. */
 function resuming(internal: Internal | undefined): boolean {
-	return internal?.restored !== undefined || internal?.choices !== undefined;
+	return (
+		internal?.restored !== undefined ||
+		internal?.choices !== undefined ||
+		internal?.counts !== undefined
+	);
 }
 
 function rootScope(signal: AbortSignal | undefined): Scope {
@@ -158,27 +176,59 @@ function rootScope(signal: AbortSignal | undefined): Scope {
 	};
 }
 
+/**
+ * A replacement of RunOptions.replace: the value compiled at the path it was given for, and compiled again
+ * at the path of each map item it stands for (a template path "items/~/x" replaces x in every item).
+ */
+export interface Replacing {
+	readonly node: CompiledNode;
+	at(original: CompiledNode): CompiledNode;
+}
+
+function replacing(
+	pipe: CompiledPipe,
+	value: unknown,
+	original: CompiledNode,
+): Replacing {
+	const compile = (at: CompiledNode) =>
+		compileNode(value, {
+			name: at.name,
+			path: at.path,
+			mode: at.mode,
+			pipe: pipe.name,
+		});
+	const node = compile(original);
+	const items = new Map<string, CompiledNode>();
+	return {
+		node,
+		at(item) {
+			let found = items.get(item.path);
+			if (!found) {
+				found = compile(item);
+				items.set(item.path, found);
+			}
+			return found;
+		},
+	};
+}
+
 function compileReplace(
 	pipe: CompiledPipe,
 	replace: AnyRunOptions["replace"],
-): ReadonlyMap<string, CompiledNode> | undefined {
+): ReadonlyMap<string, Replacing> | undefined {
 	if (replace === undefined || replace === null) return undefined;
-	const out = new Map<string, CompiledNode>();
+	const out = new Map<string, Replacing>();
 	for (const [path, value] of Object.entries(replace as object)) {
 		if (value === undefined) continue;
-		const original = pipe.byPath.get(path);
-		if (original === undefined || path === "") {
+		const template = pipe.byPath.get(normalizePath(path));
+		if (template === undefined || path === "") {
 			throw new TypeError(`esteira: unknown path in replace: "${path}"`);
 		}
-		out.set(
-			path,
-			compileNode(value, {
-				name: original.name,
-				path: original.path,
-				mode: original.mode,
-				pipe: pipe.name,
-			}),
-		);
+		const original =
+			template.path === path
+				? template
+				: { ...template, name: lastSegment(path), path };
+		out.set(path, replacing(pipe, value, original));
 	}
 	return out.size > 0 ? out : undefined;
 }
@@ -211,7 +261,15 @@ function declaresCtx(node: CompiledNode): boolean {
 	);
 }
 
-/** The node to run at the path of original: its replacement, if any. */
+/**
+ * The node to run at the path of original: its replacement, if any. A replacement given for the path itself
+ * wins over one given for its template ("items/~3/x" over "items/~/x").
+ */
 export function resolveNode(f: Frame, original: CompiledNode): CompiledNode {
-	return f.replace?.get(original.path) ?? original;
+	const replace = f.replace;
+	if (replace === undefined) return original;
+	const path = original.path;
+	const found = replace.get(path) ?? replace.get(normalizePath(path));
+	if (found === undefined) return original;
+	return found.node.path === path ? found.node : found.at(original);
 }

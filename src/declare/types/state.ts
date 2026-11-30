@@ -75,11 +75,17 @@ type NodePaths<
 								: never)
 				: V extends { when: unknown; then: infer T }
 					? NodePaths<T, Base, D>
-					: V extends { run: infer T }
-						? NodePaths<T, Base, D>
-						: V extends { pipe: infer Pp }
-							? NodePaths<Pp, Base, D>
-							: never;
+					: V extends { map: unknown; run: infer T }
+						?
+								| `${Base}/~`
+								| `${Base}/~${number}`
+								| NodePaths<T, `${Base}/~`, [...D, unknown]>
+								| NodePaths<T, `${Base}/~${number}`, [...D, unknown]>
+						: V extends { run: infer T }
+							? NodePaths<T, Base, D>
+							: V extends { pipe: infer Pp }
+								? NodePaths<Pp, Base, D>
+								: never;
 type KeyPaths<R, Prefix extends string, D extends unknown[]> = {
 	[X in keyof R & string]:
 		| `${Prefix}${X}`
@@ -96,7 +102,10 @@ type StagePaths<
 					: KeyPaths<H, Prefix, D>)
 			| StagePaths<T, Prefix, D>
 	: never;
-/** Union of the paths of a pipe, nested ones included (deeper than 4 levels, a pattern); string when unknown. */
+/**
+ * Union of the paths of a pipe, nested ones included (deeper than 4 levels, a pattern); string when unknown.
+ * A map "items" adds its template "items/~" and its items "items/~3", with the paths of its run below both.
+ */
 export type PathsOf<Pp> =
 	StagesOf<Pp> extends infer St extends readonly unknown[]
 		? StagePaths<St, "", []>

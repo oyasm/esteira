@@ -6,6 +6,7 @@ import { isPlainObject } from "../declare/nodes";
 import type { Mode } from "../types";
 import {
 	at,
+	checkSettle,
 	isCount,
 	RESERVED,
 	STEP_NAME,
@@ -140,14 +141,15 @@ function checkParallel(
 	env: StageEnv,
 ): void {
 	for (const key of Object.keys(stage)) {
-		if (key !== "parallel" && key !== "concurrency")
+		if (key !== "parallel" && key !== "concurrency" && key !== "settle")
 			w.issue(
 				"invalid_shape",
 				at(pointer, key),
-				`a parallel stage accepts only parallel and concurrency (found "${key}")`,
+				`a parallel stage accepts only parallel, concurrency and settle (found "${key}")`,
 			);
 	}
 	checkConcurrency(w, stage, pointer, env.mode);
+	checkSettle(w, stage, pointer);
 	const branches = stage.parallel;
 	if (!isPlainObject(branches) || Object.keys(branches).length === 0) {
 		w.issue(

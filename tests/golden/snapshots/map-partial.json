@@ -1,0 +1,80 @@
+{
+	"pipe": "fanout",
+	"version": "1:4139ff33af6bfe18",
+	"runId": "bcd7bba2-9771-44a2-8536-e2a5f19dd770",
+	"input": {
+		"lines": [
+			{
+				"sku": "a",
+				"qty": 1
+			},
+			{
+				"sku": "bb",
+				"qty": 2
+			},
+			{
+				"sku": "ccc",
+				"qty": 3
+			},
+			{
+				"sku": "dddd",
+				"qty": 4
+			}
+		]
+	},
+	"at": "lines",
+	"state": {
+		"lines": 4,
+		"lines/~0/price": 10,
+		"lines/~0/total": 10,
+		"lines/~0": 10,
+		"lines/~1/price": 20,
+		"lines/~1/total": 40,
+		"lines/~1": 40,
+		"lines/~2/price": 30
+	},
+	"trail": [
+		{
+			"path": "lines/~0/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~0/total",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~0",
+			"status": "ok",
+			"duration": 1,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~1/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~1/total",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~1",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~2/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		}
+	]
+}

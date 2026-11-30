@@ -1,0 +1,144 @@
+{
+	"pipe": "fanout",
+	"version": "1:4139ff33af6bfe18",
+	"runId": "e184664b-abb3-46bc-a433-5290f0ee50b9",
+	"input": {
+		"lines": [
+			{
+				"sku": "a",
+				"qty": 1
+			},
+			{
+				"sku": "bb",
+				"qty": 2
+			},
+			{
+				"sku": "ccc",
+				"qty": 3
+			},
+			{
+				"sku": "dddd",
+				"qty": 4
+			}
+		]
+	},
+	"at": "sum",
+	"state": {
+		"lines": [10, 40, 90, 160],
+		"lines/~0/price": 10,
+		"lines/~0/total": 10,
+		"lines/~0": 10,
+		"lines/~1/price": 20,
+		"lines/~1/total": 40,
+		"lines/~1": 40,
+		"lines/~2/price": 30,
+		"lines/~2/total": 90,
+		"lines/~2": 90,
+		"lines/~3/price": 40,
+		"lines/~3/total": 160,
+		"lines/~3": 160,
+		"fraud": {
+			"ok": false,
+			"error": {
+				"name": "Error",
+				"message": "fraud service down"
+			}
+		},
+		"stock": {
+			"ok": true,
+			"value": 4
+		}
+	},
+	"trail": [
+		{
+			"path": "lines/~0/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~0/total",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~0",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~1/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~1/total",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~1",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~2/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~2/total",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~2",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~3/price",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~3/total",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines/~3",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "lines",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "fraud",
+			"status": "error",
+			"duration": 0,
+			"attempts": 1
+		},
+		{
+			"path": "stock",
+			"status": "ok",
+			"duration": 0,
+			"attempts": 1
+		}
+	]
+}

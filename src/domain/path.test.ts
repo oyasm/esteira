@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { ancestorPaths, isWithin, parentPath } from "./path";
+import {
+	ancestorPaths,
+	isWithin,
+	itemPath,
+	normalizePath,
+	parentPath,
+} from "./path";
 
 describe("path", () => {
 	test('parentPath walks "/" and ":" boundaries', () => {
@@ -28,5 +34,15 @@ describe("path", () => {
 		expect(isWithin("payments", "pay")).toBe(false);
 		expect(isWithin("pay", "payment")).toBe(false);
 		expect(isWithin("anything", "")).toBe(true);
+	});
+
+	test("normalizePath turns item segments into the template", () => {
+		expect(itemPath("items", 3)).toBe("items/~3");
+		expect(normalizePath("items/~3")).toBe("items/~");
+		expect(normalizePath("items/~3/x")).toBe("items/~/x");
+		expect(normalizePath("a/~12/b/~0:c")).toBe("a/~/b/~:c");
+		expect(normalizePath("items/~")).toBe("items/~");
+		expect(normalizePath("payment:card/auth")).toBe("payment:card/auth");
+		expect(parentPath("items/~3/x")).toBe("items/~3");
 	});
 });

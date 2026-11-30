@@ -12,6 +12,7 @@ export type Tag =
 	| { kind: "select"; pipe: string | InlinePipeSpec; from?: Template }
 	| { kind: "selector"; source: SpecPath | Expr }
 	| { kind: "predicate"; source: SpecPath | Expr }
+	| { kind: "items"; source: SpecPath | Expr }
 	| { kind: "codec"; name: string }
 	| { kind: "retryWhen"; name: string };
 

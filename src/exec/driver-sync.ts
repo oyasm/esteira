@@ -1,5 +1,5 @@
 /**
- * The sync mode: the same walk without promises. Retry is immediate, branches run in declaration order,
+ * The sync mode: the same walk without promises. Retry is immediate, branches and items run in order,
  * the signal is checked between nodes, and anything async that reaches it (a thenable from user code or
  * from the checkpoint, a timeout, an async node) throws EsteiraError "sync-violation". Layer: exec.
  */
@@ -10,7 +10,7 @@ import { saveCheckpoint } from "./checkpoint";
 import type { Driver } from "./driver";
 import { fail } from "./failure";
 import type { AnyRunOptions, Internal } from "./hooks";
-import { runParallelSync } from "./parallel";
+import { runGroupSync } from "./parallel";
 import { run } from "./run";
 import { noop } from "./util";
 
@@ -48,7 +48,7 @@ const syncDriver: Driver = {
 		);
 	},
 	timeout: undefined,
-	parallel: runParallelSync,
+	group: runGroupSync,
 	checkpoint: (f, checkpoint, node, out, attempts, scope) =>
 		saveCheckpoint(f, checkpoint, node, out, attempts, scope, (snapshot) => {
 			snapshot.then(undefined, noop);

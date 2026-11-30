@@ -19,11 +19,19 @@ import type { OutOf, Stage } from "./stage";
 
 // biome-ignore lint/suspicious/noExplicitAny: rule A1, the provisional state of a stage not yet inferred
 type Loose = any;
-/** Keys and outputs a stage adds to the state; `any` while the stage is still its constraint (A1). */
-export type Added<R> = R extends { parallel: infer B }
+/**
+ * Keys and outputs a stage adds to the state; `any` while the stage is still its constraint (A1). The branches
+ * of a group with settle add their outcome (`settle` is inferred as T: unknown when absent).
+ */
+export type Added<R> = R extends { parallel: infer B; settle?: infer T }
 	? string extends keyof B
 		? Loose
-		: { [K in keyof B]: OutOf<B[K]> }
+		: {
+				// The outcome is written out instead of Settled<...>: an imported alias here costs instantiations.
+				[K in keyof B]: [T] extends [true]
+					? { ok: true; value: OutOf<B[K]> } | { ok: false; error: unknown }
+					: OutOf<B[K]>;
+			}
 	: string extends keyof R
 		? Loose
 		: { [K in keyof R]: OutOf<R[K]> };

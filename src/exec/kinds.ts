@@ -1,17 +1,20 @@
 /**
  * The work of a node by kind, for one attempt: the function of a step, a mounted pipe, the case of a
- * strategy, the target of a when, the branches of a parallel group. Layer: exec.
+ * strategy, the target of a when, the branches of a parallel group, the items of a map. Layer: exec.
  */
 import type {
 	CompiledNode,
 	NodeKind,
 	NodeMap,
+	ParallelNode,
 	PipeNode,
 	StrategyNode,
 } from "../domain/node";
 import { decideWhen, invoke } from "./call";
 import { choose } from "./choose";
 import type { Driver } from "./driver";
+import { runMap } from "./map";
+import { byName } from "./parallel";
 import { presetCase } from "./restore";
 import type { Scope } from "./scope";
 import { runSequence, type StageRunner } from "./sequence";
@@ -26,6 +29,8 @@ export interface Runners {
 	readonly stage: StageRunner;
 	/** The case a strategy chose: the strategy holds its output. */
 	readonly unrecorded: StageRunner;
+	/** A branch of a group with settle: its outcome, never its failure, enters the state. */
+	readonly settled: StageRunner;
 }
 
 /** The work of one attempt of a node of one kind. */
@@ -48,10 +53,8 @@ const WORK: { readonly [K in NodeKind]: Work<NodeMap[K]> } = {
 	when: runTarget,
 	pipe: runNested,
 	strategy: runStrategy,
-	parallel: (r, d, f, node, level, scope) =>
-		d.parallel(f, node, level, scope, (branch, inner, s) =>
-			r.stage(d, f, branch, inner, s),
-		),
+	parallel: runParallel,
+	map: runMap,
 };
 
 function workOf<K extends NodeKind>(
@@ -101,7 +104,33 @@ export function runTarget(
 	}
 }
 
-/** A mounted pipe: a new state { input } each time (so a retry starts clean); ctx.parent is the outer state. */
+/** A parallel group: every branch gets the state before the group; the output is the branches by name. */
+function runParallel(
+	r: Runners,
+	d: Driver,
+	f: Frame,
+	node: ParallelNode,
+	level: Level,
+	scope: Scope,
+): Maybe<unknown> {
+	const runner = node.settle ? r.settled : r.stage;
+	const members = node.stages;
+	return chain(
+		d.group(
+			f,
+			{ owner: node, members, limit: node.concurrency ?? members.length },
+			scope,
+			(branch, _index, inner) => runner(d, f, branch, level, inner),
+		),
+		(results) => byName(members, results),
+	);
+}
+
+/**
+ * A mounted pipe: a new state { input } each time (so a retry starts clean); ctx.parent is the outer state.
+ * Mounted in the level of a map item, a pipe without from gets the item, and the parent is the state around
+ * the map.
+ */
 function runNested(
 	r: Runners,
 	d: Driver,
@@ -111,6 +140,7 @@ function runNested(
 	scope: Scope,
 	attempt: number,
 ): Maybe<unknown> {
+	const parent = level.item ? level.parent : level.state;
 	const enter = (entry: unknown) =>
 		runSequence(
 			d,
@@ -118,14 +148,15 @@ function runNested(
 			node.stages,
 			{
 				state: { input: entry },
-				parent: level.state,
+				parent,
 				pipe: node.pipe ?? level.pipe,
+				...(level.index !== undefined ? { index: level.index } : {}),
 			},
 			scope,
 			0,
 			r.any,
 		);
-	if (!node.select) return enter(level.state);
+	if (!node.select) return enter(level.item ? level.state.input : level.state);
 	return chain(
 		invoke(d, f, node.select, node, level, scope, attempt, "select"),
 		enter,

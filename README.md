@@ -127,9 +127,10 @@ Nodes are **object literals**. There are no helper functions such as `step()` or
 | Nested pipe    | `{ pipe, from? }`, or a pipe directly when its entry accepts the whole state | the pipe output               |
 | Conditional    | `{ when, run, ...policy }`                                                   | `T \| undefined`              |
 | Strategy       | `{ strategy, cases, otherwise? }`                                            | the union of the case outputs |
-| Parallel stage | `{ parallel: { a, b }, concurrency? }`                                       | one key per branch            |
+| Map            | `{ map, run, concurrency?, settle?, retry?, timeout?, capture? }`            | the list of results (`R[]`)   |
+| Parallel stage | `{ parallel: { a, b }, concurrency?, settle? }`                              | one key per branch            |
 
-`run` is a function or a mounted pipe (`{ pipe, from }`). A node is recognized by the keys `run`, `when`, `strategy` or `pipe` (in a conditional, `run` is the target of `when`).
+`run` is a function or a mounted pipe (`{ pipe, from }`). A node is recognized by the keys `run`, `when`, `strategy`, `pipe` or `map` (in a conditional and in a map, `run` is the target).
 
 ### Parallel
 
@@ -138,6 +139,17 @@ Nodes are **object literals**. There are no helper functions such as `step()` or
 ```
 
 Each branch is a named step and enters the state; branches receive the state from before the stage. `concurrency` limits how many branches run at the same time (the others wait, in declaration order); without it all start together. A failing branch cancels the running siblings (their `ctx.signal` aborts, they end `aborted`), prevents the ones not started, and the stage rejects with that branch's original error.
+
+### Parallel with settle
+
+```ts
+{ parallel: { fastpost: quoteFast, cargo: quoteCargo }, concurrency: 2, settle: true }
+// s.fastpost: { ok: true; value: Quote } | { ok: false; error: unknown }
+```
+
+With `settle: true` every branch runs to its end and enters the state as `{ ok: true, value }` or `{ ok: false, error }` (the original error): a failure no longer cancels the siblings, and the group ends `ok`. The failed branch still ends `error` in the events, the trail and the monitor. An abort of the run, or an error from `onSnapshot`, still fails the run. `concurrency` works as without settle, and a sync pipe runs the branches one after the other.
+
+Snapshots store each outcome: `{ ok: true, value }` (the value through the branch codec, if any) or `{ ok: false, error: { name, message } }`. `resume` restores a failed branch as that stored form, without running it again; `resume(snapshot, { rerun: ["cargo"] })` runs the paths given again (with everything below them). `settle` is part of the snapshot `version`. In JSON it is `"settle": true` on the parallel stage.
 
 ### Strategy
 
@@ -158,6 +170,23 @@ A conditional is a `{ run, ...policy }` with a predicate: `run` is a function or
 
 > **Deprecated:** `{ when, then }` (with `{ when, then: { run, ...policy } }` for a policy) is still accepted and compiles to the same tree, with the same paths, events and snapshot `version`, so snapshots taken before keep resuming. It has a `then` key, so it is a **thenable**: `await`, `Promise.resolve` or returning it from an `async` function calls `then` as if it were a promise. Write `{ when, run }` instead; `run` and `then` together are an error.
 
+### Map
+
+```ts
+{ charges: { map: (s) => s.orders, run: (s: { input: Order }) => charge(s.input), concurrency: 4 } }
+{ invoices: { map: (s) => s.customers, run: invoicePipe, settle: true } } // invoicePipe: pipe<Customer, Invoice>
+```
+
+`map` gives a list from the state (`s` is inferred), and `run` runs once per item; the step adds the list of results, `R[]` (`{ ok, value } | { ok: false, error }` per item with `settle: true`). Items run in order, one at a time; `concurrency` lets more run at once (async only: a sync pipe runs them one after the other and refuses `concurrency`).
+
+Each item runs in a level of its own, at path `charges/~0`, `charges/~1`, ... (names never start with `~`): its state is `{ input: item }`, `ctx.index` is the index of the item, and `ctx.parent` is the state around the map. A pipe given as `run` gets the item as entry and its steps run at `charges/~0/step`. `run` may also be `{ run, ...policy }`, whose `retry` and `timeout` apply to each item; the `retry`, `timeout` and `capture` of the map itself apply to the whole map (a retry calls `map` again and runs every item again).
+
+> **Annotate the item in an inline `run`:** `run: (s: { input: Order }) => ...`. The item type cannot be inferred from `map` in the same object literal (the same limit as `encode`/`decode`); a pipe, a declared function or an annotated lambda is checked against the item, so a mismatch is a type error. Annotate `ctx` too when the pipe declares a `Parent` and you read `ctx.parent` (`ctx: Context<State>`).
+
+Without `settle`, the first failing item cancels the running ones (they end `aborted`), skips the queued ones and fails the map with the original error; `failureOf(error).path` is the path inside the item (`charges/~2` or `charges/~2/step`). Events: `node:start`/`node:end` for the map (kind `"map"`) and for each item (with the kind of `run` and the item path), and `node:items` with the length of the list. `describe()` shows the map with one child, the template `~` (the structure of `run`), and the snapshot `version` includes it. `renderTree` with a run prints `done/total` on the map line and lists only the items that did not end well; the monitor keeps the items as children of the map, with `items` (the length of the list).
+
+Snapshots keep one record per finished item (`state["charges/~3"]`), and `state["charges"]` holds the length of the list while the items run (the list of results once the map ends). On resume `map` is called again: finished items are restored, the others run, and a list of another length is `EsteiraError` `"snapshot-mismatch"` with reason `"items"`. `replace` accepts the template path (`"charges/~/step"` replaces that step in every item) or the path of one item (`"charges/~2/step"`). In JSON a map is `{ "map": "$orders" | Expr, "run": node, "concurrency"?, "settle"?, ...policy }`; inside `run`, `"$input"` is the item and `"$parent"` the state around the map, and a `"pipe"` without `"from"` gets the item.
+
 ### Nested pipes and the parent state
 
 `{ pipe: sub, from: (s) => entry }` mounts a pipe inside another; without `from`, a pipe is accepted directly when its entry accepts the whole state. The third generic of `pipe<Entry, Output, Parent>` declares the state the pipe requires from the pipe that mounts it; inside, `ctx.parent` has that type, and mounting it where the parent state does not match is a type error. Running such a pipe alone needs `run(input, { parent })`, which is handy in tests.
@@ -166,7 +195,7 @@ To retry a group of steps, put them in a nested pipe and give it a policy: `{ ru
 
 ### `ctx`
 
-Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, pipe, parent, trail }`: the abort signal of the node, the attempt number (1 without retry), the node path, the run id, the name of the innermost pipe, the parent state, and `trail`, the nodes already ended in this run (`path`, `status`, `duration`, `attempts`, `choice`).
+Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, pipe, parent, trail, index? }`: the abort signal of the node, the attempt number (1 without retry), the node path, the run id, the name of the innermost pipe, the parent state, `trail`, the nodes already ended in this run (`path`, `status`, `duration`, `attempts`, `choice`), and, inside a map item, `index`, the index of the item.
 
 ## Errors, retry, timeout, cancellation
 
@@ -232,6 +261,7 @@ Pass observers in `run(input, { observers })`. An observer is a function that re
 | `node:start` / `node:end` | per node; `node:start` at each attempt, one `node:end` with status `ok`, `error`, `aborted`, `timeout`, `skipped` or `restored`, the attempt and the duration                         |
 | `node:retry`              | an attempt failed and another one will start                                                                                                                                          |
 | `node:choice`             | a strategy chose a case                                                                                                                                                               |
+| `node:items`              | a map has its list: `count` items will run (or be restored) at `path/~0` ... `path/~(count-1)`                                                                                             |
 
 **Values are off by default:** no event carries an input or an output. Turn capture on per run:
 
@@ -342,8 +372,8 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **`snapshot: false`** leaves a step out of the snapshot; such a step runs again on resume.
 - **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
-- **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot.
-- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec and each `snapshot: false`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed) or `"path"` (an unknown path). Changing the body of a function without changing the structure is **not** detected.
+- **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot. `resume(snapshot, { rerun: [path] })` runs the given paths again (and everything below them) although the snapshot holds them; an unknown path is a `TypeError`.
+- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false` and each `settle`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path) or `"items"` (the list of a map it stopped in has another length now). Changing the body of a function without changing the structure is **not** detected.
 - **Manual version:** `pipe(name, { version: "2026-11" })` (or `pipe.sync(name, { version })`, or `"version"` at the root of a JSON spec) stores that string as the snapshot `version` in place of the hash, and `resume` compares with it. Snapshots then resume across any change of the steps (bodies, order, new steps), and a different version throws `"snapshot-mismatch"` with reason `"version"`: change it when old snapshots must stop resuming. `toJSON()` writes it back. Without it, nothing changes.
 - Storing snapshots (file, database) is up to you.
 

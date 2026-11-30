@@ -10,8 +10,17 @@ import type { StageKeys } from "./state";
 type StoredEncoded<R> = {
 	[K in keyof R as R[K] extends { snapshot: false } ? never : K]: EncOf<R[K]>;
 };
+/** A failure as a snapshot stores it. */
+type StoredError = { name: string; message: string };
+type StoredOutcomes<R> = {
+	[K in keyof R as R[K] extends { snapshot: false } ? never : K]:
+		| { ok: true; value: EncOf<R[K]> }
+		| { ok: false; error: StoredError };
+};
 type Encoded<R> = R extends { parallel: infer B }
-	? StoredEncoded<B>
+	? R extends { settle: true }
+		? StoredOutcomes<B>
+		: StoredEncoded<B>
 	: StoredEncoded<R>;
 /** Outputs below the top level, by path. */
 export type NestedState = {

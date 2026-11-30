@@ -51,12 +51,13 @@ interface Hashed {
 	children: Hashed[];
 	codec?: true;
 	snapshot?: false;
+	settle?: true;
 }
 
 /**
  * The hashed structure: describe() without policy (retry, timeout, concurrency) and without names of nested
- * pipes, plus a codec mark (encode/decode) and a snapshot: false mark per node. Policy does not change the
- * shape of the state; codecs and exclusions change the shape of the snapshot.
+ * pipes, plus a codec mark (encode/decode), a snapshot: false mark and a settle mark per node. Policy does not
+ * change the shape of the state; codecs, exclusions and settle change the shape of the snapshot.
  */
 export function structureOf(pipe: CompiledPipe): unknown {
 	const walk = (d: Description, outer: string | undefined): Hashed => {

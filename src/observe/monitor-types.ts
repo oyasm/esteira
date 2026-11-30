@@ -25,6 +25,8 @@ export interface MonitorNode {
 	readonly choice?: string;
 	/** Strategy: the declared cases. */
 	readonly cases?: readonly string[];
+	/** Map: how many items its list has, once known (node:items); its items are its children "~0", "~1", ... */
+	readonly items?: number;
 	/** `at` of the last node:start. */
 	readonly startedAt?: number;
 	/** `at` of its node:end. */

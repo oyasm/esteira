@@ -62,7 +62,7 @@ function runRest(
 	options: AnyRunOptions,
 	extra: Internal | undefined,
 ): unknown {
-	const plan = restorePlan(pipe, data);
+	const plan = restorePlan(pipe, data, options.rerun);
 	const runOptions: AnyRunOptions = {
 		...options,
 		runId: options.runId ?? data.runId,
@@ -72,6 +72,7 @@ function runRest(
 		choices: plan.choices,
 		resumed: true,
 	};
+	if (plan.counts.size > 0) hooks.counts = plan.counts;
 	const checkpoint = createCheckpoint(pipe, runOptions, plan.seed);
 	if (checkpoint) hooks.checkpoint = checkpoint;
 	const internal = prepare(pipe, runOptions, { ...hooks, ...extra });

@@ -40,6 +40,7 @@ export const SPEC_SHAPES = [
 	"strategy",
 	"when",
 	"value",
+	"map",
 ] as const;
 export type SpecShape = (typeof SPEC_SHAPES)[number];
 /** The shape keys plus opaque, which toJSON writes and validation rejects. */
@@ -68,6 +69,18 @@ export const SHAPE_DEFS: { readonly [S in SpecShape]: ShapeDef } = {
 		accepts: ["value", "capture", "codec", "snapshot"],
 		takesWhenPolicy: true,
 	},
+	map: {
+		accepts: [
+			"map",
+			"run",
+			"concurrency",
+			"settle",
+			"retry",
+			"timeout",
+			"capture",
+		],
+		takesWhenPolicy: false,
+	},
 };
 
 /** "a, b or c": the keys of a message, joined with the last word given. */
@@ -93,6 +106,21 @@ export function allowedKeys(
 	return kind === "when" && whenTargetKey(node) === "then"
 		? ["when", "then"]
 		: SHAPE_DEFS[kind].accepts;
+}
+/** settle on a parallel stage or a map: only true. */
+export function checkSettle(
+	c: Sink,
+	node: Record<string, unknown>,
+	pointer: string,
+	path?: string,
+): void {
+	if (node.settle !== undefined && node.settle !== true)
+		c.issue(
+			"invalid_policy",
+			at(pointer, "settle"),
+			"settle accepts only true",
+			path,
+		);
 }
 export const STEP_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 export const RESERVED = new Set(["input", "parent", "parallel", ...FORBIDDEN]);

@@ -20,12 +20,13 @@ import { type Attempt, type Attempts, policyOf, runWithPolicy } from "./policy";
 import { isRestored, restoreNode } from "./restore";
 import { isClosed, type Scope } from "./scope";
 import { type Frame, type Level, resolveNode } from "./state";
-import { chain, type Maybe, tryChain } from "./util";
+import { chain, type Maybe, type Settled, tryChain } from "./util";
 
 const runners: Runners = {
 	any: runAny,
 	stage: runStage,
 	unrecorded: runUnrecorded,
+	settled: runSettled,
 };
 
 /** The attempts of one node, and whether it ended "skipped" (a when whose predicate said no). */
@@ -67,6 +68,40 @@ function runStage(
 			);
 		return out;
 	});
+}
+
+/**
+ * A node whose outcome enters a state (a branch of a group with settle): { ok: true, value } when it ends
+ * ok or skipped, { ok: false, error } when it fails, in both cases checkpointed. The node still ends
+ * "error" in the trail and the events; its siblings go on. An abort of the run and an error of the
+ * checkpoint are not outcomes: they still fail the run.
+ */
+function runSettled(
+	d: Driver,
+	f: Frame,
+	original: CompiledNode,
+	level: Level,
+	scope: Scope,
+): Maybe<unknown> {
+	const node = resolveNode(f, original);
+	if (isRestored(f, scope, node)) return restoreNode(f, scope, node);
+	const counter: NodeRun = { attempts: 1, token: undefined, skipped: false };
+	const keep = (outcome: Settled) => {
+		if (!f.checkpoint || isClosed(scope)) return outcome;
+		return chain(
+			d.checkpoint(f, f.checkpoint, node, outcome, counter.attempts, scope),
+			() => outcome,
+		);
+	};
+	return tryChain(
+		() => runNode(d, f, node, level, scope, counter),
+		(value) => keep({ ok: true, value }),
+		(error) => {
+			if (scope.signal.aborted || isClosed(scope) || f.fatal.has(error))
+				throw error;
+			return keep({ ok: false, error });
+		},
+	);
 }
 
 /**

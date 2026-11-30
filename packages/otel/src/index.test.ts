@@ -372,6 +372,25 @@ describe("otelObserver", () => {
 			expect(names.sort()).toEqual(["pipe twice", "step a", "step b"]);
 	});
 
+	test("map items get a span each, under the map span, which carries esteira.items", async () => {
+		const { exporter, observer } = setup();
+		const line = pipe<number, number>("line")({ x: (s) => s.input * 2 });
+		const p = pipe<number[]>("fan")({
+			items: { map: (s) => s.input, run: line },
+		});
+		await p.run([1, 2], { observers: [observer] });
+		const spans = exporter.getFinishedSpans();
+		expect(tree(spans)).toEqual([
+			"map items < pipe fan",
+			"pipe fan",
+			"pipe items/~0 < map items",
+			"pipe items/~1 < map items",
+			"step items/~0/x < pipe items/~0",
+			"step items/~1/x < pipe items/~1",
+		]);
+		expect(byName(spans, "map items").attributes["esteira.items"]).toBe(2);
+	});
+
 	test("an observer fed a broken sequence never throws", () => {
 		const { observer } = setup();
 		expect(() =>

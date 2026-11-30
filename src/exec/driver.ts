@@ -5,16 +5,20 @@
  */
 
 import type { FailurePhase } from "../domain/errors";
-import type { CompiledNode, Mode, ParallelNode } from "../domain/node";
+import type { CompiledNode, Mode } from "../domain/node";
 import type { CheckpointFn } from "./checkpoint";
+import type { Group } from "./parallel";
 import type { Scope } from "./scope";
-import type { Frame, Level, State } from "./state";
+import type { Frame } from "./state";
 import type { Maybe } from "./util";
 
-/** Runs one parallel branch to its end (restore, gate, events, policy, checkpoint) and returns its output. */
-export type BranchRunner = (
-	node: CompiledNode,
-	level: Level,
+/**
+ * Runs one member of a group (a parallel branch, a map item) to its end (restore, gate, events, policy,
+ * checkpoint) in the scope given, and returns its output.
+ */
+export type MemberRunner = (
+	member: CompiledNode,
+	index: number,
 	scope: Scope,
 ) => Maybe<unknown>;
 
@@ -57,14 +61,13 @@ export interface Driver {
 	 * EsteiraError "sync-violation" "timeout" and a retry follows at once, ignoring its delay.
 	 */
 	readonly timeout: TimeoutRunner | undefined;
-	/** The branches of a parallel group, merged into one object by branch name. */
-	parallel(
+	/** The members of a group (parallel branches, map items), with the result of each in order. */
+	group(
 		f: Frame,
-		group: ParallelNode,
-		level: Level,
+		group: Group,
 		scope: Scope,
-		runBranch: BranchRunner,
-	): Maybe<State>;
+		run: MemberRunner,
+	): Maybe<unknown[]>;
 	/** The checkpoint after a node that entered a state completed. */
 	checkpoint(
 		f: Frame,

@@ -181,18 +181,20 @@ function checkConcurrency(
 	}
 }
 
+const PARALLEL_KEYS: readonly string[] = ["parallel", "concurrency", "settle"];
+
 function parallelStage(
 	stage: Record<string, unknown>,
 	mode: Mode,
 	where: Where,
 ): StageDef {
 	const extra = Object.keys(stage).filter(
-		(key) => key !== "parallel" && key !== "concurrency",
+		(key) => !PARALLEL_KEYS.includes(key),
 	);
 	if (extra.length > 0) {
 		throw declarationError(
 			"stage-keys",
-			`a parallel stage accepts only parallel and concurrency (found ${extra.join(", ")})`,
+			`a parallel stage accepts only parallel, concurrency and settle (found ${extra.join(", ")})`,
 			where,
 		);
 	}
@@ -204,14 +206,17 @@ function parallelStage(
 			where,
 		);
 	}
-	const { concurrency } = stage;
+	const { concurrency, settle } = stage;
 	checkConcurrency(concurrency, mode, where);
+	if (settle !== undefined && settle !== true)
+		throw declarationError("invalid-option", "settle accepts only true", where);
 	return Object.freeze({
 		kind: "parallel",
 		branches: Object.freeze(
 			Object.entries(branches).map((entry) => Object.freeze(entry)),
 		),
 		...(typeof concurrency === "number" ? { concurrency } : {}),
+		...(settle === true ? { settle } : {}),
 	});
 }
 
