@@ -44,6 +44,7 @@
 		"test:vitest": "cd tests/vitest && bun install && bun run test",
 		"test:otel": "bun test --cwd packages/otel",
 		"example": "bun examples/checkout.ts",
+		"example:workflows": "bun examples/workflows.ts",
 		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast"
 	},
 	"devDependencies": {
