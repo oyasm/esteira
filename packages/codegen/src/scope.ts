@@ -1,7 +1,6 @@
 /**
  * How a "$path" of a spec reads the state where it is written: at a stage of a pipe, at the level of a map
- * item (where "$parent" is the state around the map), or at a stage of a part of a split pipe (where what
- * earlier parts added arrives under "input").
+ * item (where "$parent" is the state around the map).
  * Layer: packages (codegen).
  */
 
@@ -14,9 +13,6 @@ export interface Scope {
 	/** The whole state of this level held in base, as fromJSON gives it to a function. */
 	whole(base: string): string;
 }
-
-/** The key under which a split pipe carries the parent of its first part. */
-export const PARENT_KEY = "~parent";
 
 const quote = (key: string): string => JSON.stringify(key);
 
@@ -49,24 +45,5 @@ export function itemScope(around: Scope): Scope {
 		},
 		field: (base, root, segments) => read(base, [root, ...segments]),
 		whole: (base) => read(base, []),
-	};
-}
-
-/**
- * A stage of a part of a split pipe: the part's entry ("input") is the state the earlier parts carried, so
- * the names of this part are keys of the state and every other root (the pipe's "input" too) a key of input.
- */
-export function partScope(own: ReadonlySet<string>): Scope {
-	const field = (base: string, root: string, segments: readonly string[]) =>
-		own.has(root)
-			? read(base, [root, ...segments])
-			: read(base, ["input", root, ...segments]);
-	return {
-		ref: (root, segments) =>
-			root === "parent"
-				? read("s", ["input", PARENT_KEY, ...segments])
-				: field("s", root, segments),
-		field,
-		whole: (base) => `unsplit(${base})`,
 	};
 }

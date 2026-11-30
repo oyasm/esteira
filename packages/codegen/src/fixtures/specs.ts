@@ -1,6 +1,6 @@
 /**
  * The example specs of the equivalence test, besides the golden ones: those of the @esteira/core/spec tests (wait,
- * undo, expressions), one with every policy key, and one of 27 stages that toTypeScript splits in parts.
+ * undo, expressions), one with every policy key, and one of 27 stages that toTypeScript chains with .pipe(...).
  * Layer: packages (codegen), test fixture.
  */
 import type { PipeSpec } from "@esteira/core/spec";
@@ -213,7 +213,7 @@ const filler = (name: string, index: number) => ({
 	[name]: { value: { prev: "$first", index } },
 });
 
-/** 27 stages: split in three parts; paths of every kind cross the parts, and a wait suspends in the third. */
+/** 27 stages: three links of a chain; paths of every kind cross the links, and a wait suspends in the third. */
 export const long: PipeSpec = {
 	name: "long",
 	mode: "async",
