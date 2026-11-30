@@ -7,6 +7,7 @@
  */
 import { isPlainObject, setRef } from "../declare/nodes";
 import type { DeclarePipe } from "../declare/pipe";
+import type { Expr } from "../domain/expr";
 import type {
 	Context,
 	InlinePipeSpec,
@@ -20,7 +21,8 @@ import type {
 	UntypedPipe,
 } from "../types";
 import { invalidSpec } from "./errors";
-import { compileTemplate, pathResolver, type State } from "./paths";
+import { compileSource } from "./expr-compile";
+import { compileTemplate, type State } from "./paths";
 import { writtenWithThen } from "./serialize";
 import { NO_CTX, tagged } from "./tags";
 import { validateSpec } from "./validate";
@@ -31,8 +33,9 @@ type Fn = (value: unknown, ctx: unknown) => unknown;
 type Codec = { encode(v: unknown): unknown; decode(v: unknown): unknown };
 
 /** The selector of a strategy: the value at text, as a string; an object, function, symbol or bigint throws. */
-function selectorOf(text: SpecPath, path: string) {
-	const resolve = pathResolver(text);
+function selectorOf(source: SpecPath | Expr, path: string) {
+	const resolve = compileSource(source);
+	const text = typeof source === "string" ? source : "expression";
 	return tagged(
 		(state: State, ctx = NO_CTX) => {
 			const value = resolve(state, ctx);
@@ -50,7 +53,7 @@ function selectorOf(text: SpecPath, path: string) {
 			}
 			return String(value);
 		},
-		{ kind: "selector", path: text },
+		{ kind: "selector", source },
 	);
 }
 
@@ -149,7 +152,7 @@ class Builder {
 
 	strategy(s: Spec, path: string, mode: Mode): unknown {
 		return {
-			strategy: selectorOf(s.strategy as SpecPath, path),
+			strategy: selectorOf(s.strategy as SpecPath | Expr, path),
 			cases: this.nodes(s.cases as Record<string, NodeSpec>, `${path}:`, mode),
 			...(Object.hasOwn(s, "otherwise")
 				? {
@@ -164,11 +167,11 @@ class Builder {
 	}
 
 	when(s: Spec, path: string, mode: Mode): unknown {
-		const text = s.when as SpecPath;
-		const resolve = pathResolver(text);
+		const source = s.when as SpecPath | Expr;
+		const resolve = compileSource(source);
 		const predicate = tagged(
 			(state: State, ctx = NO_CTX) => Boolean(resolve(state, ctx)),
-			{ kind: "predicate", path: text },
+			{ kind: "predicate", source },
 		);
 		// A spec written with the deprecated "then" is serialized back with "then", so it round-trips.
 		const legacy = whenTargetKey(s) === "then";

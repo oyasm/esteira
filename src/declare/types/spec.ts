@@ -5,6 +5,7 @@
  */
 import type { Context } from "../../domain/context";
 import type { SpecIssue } from "../../domain/errors";
+import type { Expr } from "../../domain/expr";
 import type { Mode, NodeKind } from "../../domain/node";
 import type { AnyPipe, Codec } from "./core";
 
@@ -60,7 +61,8 @@ export type PipeRefSpec = SpecPolicy &
 		readonly from?: Template;
 	};
 export type StrategySpec = Not<Exclude<Kinds, "strategy">> & {
-	readonly strategy: SpecPath;
+	/** A path into the state, or an expression (see Expr) that gives the selector; it is read as a string. */
+	readonly strategy: SpecPath | Expr;
 	readonly cases: { readonly [key: string]: NodeSpec };
 	readonly otherwise?: NodeSpec;
 };
@@ -73,8 +75,8 @@ export type StrategySpec = Not<Exclude<Kinds, "strategy">> & {
  * which is the canonical JSON form. The deprecated then takes no policy.
  */
 export type WhenSpec = Not<Exclude<Kinds, "when">> & {
-	/** Truthy runs "run". */
-	readonly when: SpecPath;
+	/** A path into the state, or an expression (see Expr); truthy runs "run". */
+	readonly when: SpecPath | Expr;
 } & (
 		| ({
 				/** The node run when the path is truthy; the policy of the when goes on it. */

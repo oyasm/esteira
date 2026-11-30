@@ -3,6 +3,7 @@
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
+import { inspectExpr } from "../domain/expr";
 import { parsePath } from "./paths";
 import { at, type Sink } from "./validate-shared";
 
@@ -41,6 +42,28 @@ export function checkPath(
 			path,
 		);
 	}
+}
+
+/**
+ * The condition of a when or the selector of a strategy: a path, or an expression object whose structure
+ * and paths are checked like the rest of the spec.
+ */
+export function checkCondition(
+	c: Sink,
+	value: unknown,
+	pointer: string,
+	path: string,
+	avail: ReadonlySet<string>,
+): void {
+	if (!isPlainObject(value)) {
+		checkPath(c, value, pointer, path, avail);
+		return;
+	}
+	const report = inspectExpr(value);
+	for (const problem of report.problems)
+		c.issue("invalid_expr", pointer + problem.pointer, problem.message, path);
+	for (const read of report.paths)
+		checkPath(c, read.path, pointer + read.pointer, path, avail);
 }
 
 /** A template: JSON values, paths and { $literal }; no key starts with $. */

@@ -1,0 +1,203 @@
+import { describe, expect, test } from "bun:test";
+import { pipe } from "../compose";
+import { EsteiraError } from "../domain/errors";
+import { type Expr, evaluate } from "../domain/expr";
+import type { PipeSpec, Registry } from "../types";
+import { compileSource } from "./expr-compile";
+import { parseExpr } from "./index";
+import { validateSpec } from "./validate";
+
+const state = {
+	total: 150,
+	user: { vip: true },
+	x: "pix",
+	a: false,
+	list: ["pix", "card"],
+};
+const check = (text: string) =>
+	evaluate(parseExpr(text), (path) => compileSource(path)(state, undefined));
+
+describe("parseExpr", () => {
+	test.each<[string, Expr]>([
+		[
+			"$total > 100 && $user.vip",
+			{ and: [{ gt: ["$total", 100] }, "$user.vip"] },
+		],
+		["!$a", { not: "$a" }],
+		["$x == 'pix'", { eq: ["$x", "pix"] }],
+		['$x != "pix"', { ne: ["$x", "pix"] }],
+		["$a in $list", { in: ["$a", "$list"] }],
+		[
+			"$total <= 150 || $total >= 1",
+			{ or: [{ lte: ["$total", 150] }, { gte: ["$total", 1] }] },
+		],
+		["($a || $b) && $c", { and: [{ or: ["$a", "$b"] }, "$c"] }],
+		["$a || $b && $c", { or: ["$a", { and: ["$b", "$c"] }] }],
+		["$a && $b && $c", { and: ["$a", "$b", "$c"] }],
+		["!$a == $b", { eq: [{ not: "$a" }, "$b"] }],
+		["!($a == $b)", { not: { eq: ["$a", "$b"] } }],
+		["true", true],
+		["null", null],
+		["-2.5 < $n", { lt: [-2.5, "$n"] }],
+		["1e3", 1000],
+		["'it\\'s'", "it's"],
+		["'$not a path'", { $literal: "$not a path" }],
+		["  $a   ", "$a"],
+	])("%s", (text, expected) => {
+		expect(parseExpr(text)).toEqual(expected);
+	});
+
+	test("evaluates the README examples", () => {
+		expect(check("$total > 100 && $user.vip")).toBe(true);
+		expect(check("$total > 200 || !$user.vip")).toBe(false);
+		expect(check("$x == 'pix'")).toBe(true);
+		expect(check("$x in $list")).toBe(true);
+		expect(check("!$a")).toBe(true);
+		expect(check("$missing > 1")).toBe(false);
+	});
+
+	test.each([
+		"",
+		"$a &&",
+		"&& $a",
+		"$a $b",
+		"($a",
+		"$a)",
+		"'open",
+		"$a = 1",
+		"$a & 1",
+		"$",
+		"$__proto__",
+		"$a.__proto__",
+		"foo",
+		"1 +",
+		"- $a",
+		"$a == ",
+		"$a #",
+	])("rejects %j as invalid_expr with a position", (text) => {
+		try {
+			parseExpr(text);
+		} catch (error) {
+			expect(error).toBeInstanceOf(EsteiraError);
+			const e = error as EsteiraError;
+			expect(e.code).toBe("invalid-spec");
+			const issues = e.code === "invalid-spec" ? e.details.issues : [];
+			expect(issues[0]?.code).toBe("invalid_expr");
+			expect(issues[0]?.message).toMatch(/at position \d+/);
+			return;
+		}
+		throw new Error("did not throw");
+	});
+
+	test("limits: deep nesting and too many nodes are refused", () => {
+		expect(() => parseExpr(`${"(".repeat(40)}$a${")".repeat(40)}`)).toThrow(
+			EsteiraError,
+		);
+		expect(() => parseExpr(`${"!".repeat(40)}$a`)).toThrow(EsteiraError);
+		expect(() =>
+			parseExpr(Array.from({ length: 1100 }, () => "$a").join(" && ")),
+		).toThrow(EsteiraError);
+		expect(
+			parseExpr(Array.from({ length: 300 }, () => "$a").join(" && ")),
+		).toHaveProperty("and");
+	});
+});
+
+const registry: Registry = { functions: { f: () => 1, g: () => 2 } };
+const spec = (node: unknown): PipeSpec =>
+	({
+		name: "p",
+		stages: [
+			{ a: { value: { vip: true, total: 150, method: "pix" } } },
+			{ b: node },
+		],
+	}) as PipeSpec;
+
+describe("expressions in a spec", () => {
+	const when = { and: [{ gt: ["$a.total", 100] }, "$a.vip"] };
+	const load = (node: unknown, extra: Partial<PipeSpec> = {}) =>
+		pipe.fromJSON({ ...spec(node), ...extra } as PipeSpec, registry);
+	const stageB = (p: { toJSON(): unknown }) =>
+		(p.toJSON() as { stages: unknown[] }).stages[1];
+
+	test("when accepts an expression and toJSON returns the AST as it was read", async () => {
+		const node = { when, run: { use: "f" } };
+		const p = load(node);
+		expect(stageB(p)).toEqual({ b: node });
+		expect(await p.run({})).toBe(1);
+		const off = load({ when: { not: when }, run: { use: "f" } });
+		expect(await off.run({})).toBeUndefined();
+	});
+
+	test("strategy accepts an expression that gives a string", async () => {
+		const node = {
+			strategy: { $literal: "k" },
+			cases: { k: { use: "f" }, other: { use: "g" } },
+		};
+		const p = load(node);
+		expect(stageB(p)).toEqual({ b: node });
+		expect(await p.run({})).toBe(1);
+		const byPath = load({
+			...node,
+			strategy: "$a.method",
+			cases: { pix: { use: "g" } },
+		});
+		expect(await byPath.run({})).toBe(2);
+	});
+
+	test("an expression runs in a sync pipe", () => {
+		const p = load(
+			{ when: { eq: ["$a.method", "pix"] }, run: { use: "f" } },
+			{ mode: "sync" },
+		);
+		expect(p.run({})).toBe(1);
+	});
+
+	test("an invalid expression is an invalid_expr issue with a pointer", () => {
+		const issues = validateSpec(
+			spec({
+				when: { and: [{ xor: [1, 2] }, { eq: [1] }] },
+				run: { use: "f" },
+			}),
+			registry,
+		);
+		expect(issues.map((i) => [i.code, i.pointer])).toEqual([
+			["invalid_expr", "/stages/1/b/when/and/0/xor"],
+			["invalid_expr", "/stages/1/b/when/and/1/eq"],
+		]);
+		expect(
+			validateSpec(
+				spec({ strategy: { or: 1 }, cases: { a: { use: "f" } } }),
+				registry,
+			)[0]?.code,
+		).toBe("invalid_expr");
+	});
+
+	test("the paths of an expression are checked like any other path", () => {
+		const codes = validateSpec(
+			spec({
+				when: { and: [{ eq: ["$nope.x", 1] }, { exists: "$a.__proto__" }] },
+				run: { use: "f" },
+			}),
+			registry,
+		).map((i) => i.code);
+		expect(codes).toEqual(["unknown_path", "invalid_path"]);
+	});
+
+	test("an expression over the limits is refused by fromJSON", () => {
+		let deep: unknown = "$a.vip";
+		for (let i = 0; i < 40; i++) deep = { not: deep };
+		expect(() =>
+			pipe.fromJSON(spec({ when: deep, run: { use: "f" } }), registry),
+		).toThrow(EsteiraError);
+	});
+
+	test("plain strings and numbers are still not accepted as a when", () => {
+		expect(
+			validateSpec(spec({ when: "a", run: { use: "f" } }), registry)[0]?.code,
+		).toBe("invalid_path");
+		expect(
+			validateSpec(spec({ when: 1, run: { use: "f" } }), registry)[0]?.code,
+		).toBe("invalid_path");
+	});
+});

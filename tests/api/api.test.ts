@@ -10,7 +10,7 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
 const BUDGET: Record<string, { values: number; types: number }> = {
 	esteira: { values: 4, types: 12 },
 	"esteira/observe": { values: 3, types: 3 },
-	"esteira/spec": { values: 1, types: 3 },
+	"esteira/spec": { values: 2, types: 4 },
 	"esteira/testing": { values: 4, types: 7 },
 };
 

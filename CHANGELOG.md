@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.4)
+## Unreleased (0.5)
+
+- Safe expressions in JSON specs, with no `eval` and no dependencies: `when` and `strategy` accept, besides a `"$path"`, an expression tree (`{ "and": [{ "gt": ["$total", 100] }, "$user.vip"] }`) with `eq ne lt lte gt gte in and or not exists` and `{ "$literal": v }`. Evaluation is total (a missing path is `undefined`, ordering only between two numbers or two strings, strict deep `eq`), limited to 32 levels and 1000 nodes; a bad expression is a new `invalid_expr` issue with a pointer, and `toJSON` writes the tree as read. `esteira/spec` adds `parseExpr(text)` (`"$total > 100 && $user.vip"` to the tree; syntax errors are `EsteiraError` `"invalid-spec"` with the position) and the type `Expr`.
 
 - `fromJSON` and `validateSpec` accept the policy of a node on the `when` itself (`{ "when": "$p", "run": node, "retry": ... }`), like the TypeScript form. The policy inside `run` is still accepted and is what `toJSON` writes. Policy on both, or next to the deprecated `then`, is an `invalid_policy` issue.
 

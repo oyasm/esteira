@@ -25,7 +25,7 @@ Esteira is private: depend on it by local path.
 
 - Zero runtime dependencies, ESM only.
 - Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
-- Four entry points: `esteira` (`pipe`, `codec`, `failureOf`, `EsteiraError`), `esteira/observe` (`monitor`, `renderTree`, `toMermaid`), `esteira/spec` (`validateSpec`) and `esteira/testing`.
+- Four entry points: `esteira` (`pipe`, `codec`, `failureOf`, `EsteiraError`), `esteira/observe` (`monitor`, `renderTree`, `toMermaid`), `esteira/spec` (`validateSpec`, `parseExpr`) and `esteira/testing`.
 
 ## Quick start
 
@@ -336,7 +336,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 
 ## JSON definitions (0.3)
 
-`pipe.fromJSON(spec, registry)` builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are paths into the state (`"$orders.method"`); there is no expression language.
+`pipe.fromJSON(spec, registry)` builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are a path into the state (`"$orders.method"`) or a safe expression written as a JSON tree (no `eval`, no dependencies); see below.
 
 ```json
 {
@@ -373,7 +373,8 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 ```
 
 - The registry is `{ functions?, pipes?, codecs?, retryWhen? }`, each a record by name. A `use` node without `from` gets `(state, ctx)`; with `from` (a path or a template with `$paths` and `{ "$literal": x }`) it gets the resolved value.
-- A `when` node is `{ "when": "$path", "run": node }`; the policy goes on the inner node. The deprecated `"then"` is still read, and `toJSON()` writes it back as `"then"` for a spec read that way (so it round-trips); every other `when` is written with `"run"`.
+- **Expressions** (`when` and `strategy`): a string that starts with `$` is a path, a number, boolean, `null` or any other string stands for itself, `{ "$literal": v }` is a value as it is, and the operators are `eq ne lt lte gt gte` (`[left, right]`), `in` (`[item, arrayOrObject]`), `and` `or` (a list), `not` and `exists` (a path). A missing path is `undefined`; `eq` is strict deep equality; the order operators only compare two numbers or two strings (else `false`); an expression never throws. At most 32 levels and 1000 nodes; a bad one is an `invalid_expr` issue with a pointer. `toJSON()` writes the tree as it was read. For people, `parseExpr(text)` from `esteira/spec` turns `"$total > 100 && $user.vip"` into `{ "and": [{ "gt": ["$total", 100] }, "$user.vip"] }` (`|| && == != < <= > >= in !`, parentheses, numbers, quoted strings, `true`, `false`, `null`); a syntax error throws `EsteiraError` `"invalid-spec"` with an `invalid_expr` issue that names the position.
+- A `when` node is `{ "when": "$path", "run": node }` (or `{ "when": { "gt": ["$total", 100] }, "run": node }`); the policy goes on the inner node. The deprecated `"then"` is still read, and `toJSON()` writes it back as `"then"` for a spec read that way (so it round-trips); every other `when` is written with `"run"`.
 - The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `EsteiraError` with code `"invalid-spec"`, whose `details.issues` lists every problem found. To list the issues without building the pipe, use `validateSpec(spec, registry)` from `esteira/spec`, which returns them (`[]` when the spec is valid).
 - `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node, `{ "opaque": "step", "path": "a", "reason": "function" }`, which `fromJSON` rejects.
 - A pipe built from JSON has **no static types**: its state, entry and output are `unknown`. It has no 12-stage limit.
@@ -458,7 +459,7 @@ Each entry exports only what a user needs to name; everything else is an option 
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `esteira`         | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `runFrom`, `resume`, `describe`, `toJSON`), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `Context`, `PipeEvent`, `Observer`, `FailureInfo`, `EsteiraErrorCode` |
 | `esteira/observe` | `monitor`, `renderTree`, `toMermaid`                                                                                                             | `RunView`, `MonitorNode`, `Description`                                                                                                             |
-| `esteira/spec`    | `validateSpec`                                                                                                                                   | `PipeSpec`, `Registry`, `SpecIssue`                                                                                                                 |
+| `esteira/spec`    | `validateSpec`, `parseExpr`                                                                                                                      | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                         |
 | `esteira/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                              | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                          |
 
 Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`.
@@ -475,7 +476,7 @@ Pipes declare at most 12 stages; nest pipes for more.
 
 ## Out of scope / roadmap
 
-Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres), suspension for human approval, compensation (undo), iteration over a collection, a parallel stage that returns partial results, a mode that collects errors, CPU parallelism with workers, schema validation at the edges, an expression language in JSON, a web dashboard, and publishing to npm.
+Not in this version: going back to an earlier step, snapshot storage adapters (SQLite, Postgres), suspension for human approval, compensation (undo), iteration over a collection, a parallel stage that returns partial results, a mode that collects errors, CPU parallelism with workers, schema validation at the edges, a web dashboard, and publishing to npm.
 
 Later: `esteira-otel`, an OpenTelemetry observer with one span per node, which never exports values.
 
