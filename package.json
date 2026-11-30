@@ -45,6 +45,7 @@
 		"test:otel": "bun test --cwd packages/otel",
 		"example": "bun examples/checkout.ts",
 		"example:workflows": "bun examples/workflows.ts",
+		"example:errors": "bun examples/errors.ts",
 		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast"
 	},
 	"devDependencies": {
