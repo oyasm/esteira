@@ -1,3 +1,8 @@
+/**
+ * recordEvents(): an observer that keeps every event it receives, for asserting on them in tests.
+ * Layer: testing.
+ */
+
 import type { Observer, PipeEvent } from "../types";
 
 /** An observer that keeps every event it receives, as plain data. */
