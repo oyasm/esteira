@@ -96,7 +96,7 @@ class MapStore implements RunStore {
 
 ## Check it with the contract
 
-`@esteira/core/testing` has the cases a store must pass: create and get, the idempotency key, compare-and-set under two concurrent updates (exactly one wins), `findWait`, pagination and defensive copies.
+`@esteira/core/testing` has the cases a store must pass (`runStoreContract`; `eventStoreContract` and `schedulerContract` do the same for the other ports): create and get, the idempotency key, compare-and-set under two concurrent updates (exactly one wins), `findWait`, pagination and defensive copies.
 
 ```ts
 import { describe, expect, test } from "bun:test";
@@ -107,9 +107,60 @@ runStoreContract(() => new MapStore(), { describe, test, expect }); // one fresh
 
 With vitest (globals) or jest the second argument can be omitted. For a real database, `make` must return an empty store each time (a fresh schema or a truncated table).
 
+## Encrypting what a store keeps
+
+A record holds the snapshot, the input and the output in clear text. To encrypt them, wrap your store: seal those three fields on the way in and open them on the way out, and leave in clear what the store itself reads (`runId`, `pipe`, `version`, `status`, `waits`, `revision`, `idempotencyKey`): `findWait`, `list` and compare-and-set need them. A sketch, with `seal` and `open` over whatever you use (AES-GCM, a KMS):
+
+```ts
+import type { RunRecord, RunStore } from "@esteira/core/durable";
+
+interface Sealer {
+	seal(value: unknown): unknown; // JSON data in, JSON data out (for example { iv, data })
+	open(sealed: unknown): unknown;
+}
+
+function sealedStore(inner: RunStore, { seal, open }: Sealer): RunStore {
+	const lock = (r: RunRecord): RunRecord => ({
+		...r,
+		input: seal(r.input),
+		snapshot: r.snapshot === undefined ? undefined : (seal(r.snapshot) as never),
+		output: r.output === undefined ? undefined : seal(r.output),
+	});
+	const unlock = (r: RunRecord): RunRecord => ({
+		...r,
+		input: open(r.input),
+		snapshot: r.snapshot === undefined ? undefined : (open(r.snapshot) as never),
+		output: r.output === undefined ? undefined : open(r.output),
+	});
+	return {
+		async create(record) {
+			const made = await inner.create(lock(record));
+			return { ...made, record: unlock(made.record) };
+		},
+		async get(runId) {
+			const r = await inner.get(runId);
+			return r && unlock(r);
+		},
+		update: (record, expected) => inner.update(lock(record), expected),
+		async findWait(token) {
+			const r = await inner.findWait(token);
+			return r && unlock(r);
+		},
+		async list(query) {
+			const page = await inner.list(query);
+			return { ...page, runs: page.runs.map(unlock) };
+		},
+	};
+}
+```
+
+Run `runStoreContract(() => sealedStore(new MapStore(), sealer), api)` over it: the wrapper must pass the same cases. `error.message` and `waits[].data` stay in clear: keep secrets out of them.
+
+The EventStore holds what the engine captured. Keep `capture` off, or set `redact` so nothing sensitive reaches it: what is stored is what an observer sees.
+
 ## The other ports
 
-- **EventStore:** `append(runId, events)` adds to the end of a run's history and `read(runId, after?)` skips the first `after`. Order per run is all it needs. Events are plain data; inputs and outputs are in them only when the engine has `capture`, after its `redact`.
+- **EventStore:** `append(runId, events)` adds to the end of a run's history and `read(runId, after?)` skips the first `after`. Order per run is all it needs. `eventStoreContract(() => new MyEvents(), api)` checks it: order, `after`, isolation between runs, copies, and concurrent appends that lose nothing and keep each batch contiguous. Events are plain data; inputs and outputs are in them only when the engine has `capture`, after its `redact`.
 - **Scheduler:** `schedule(job)` keeps a job until it is due and resolves its id, `cancel(id)` drops it (an unknown id is not an error). When a job is due, your code calls `engine.fire(job)`; delivery may be late or twice, and a job that no longer applies is a no-op. `schedulerContract(() => manualScheduler(), api)` checks the due and cancel rules for a scheduler that can say what is due.
 - **Trigger:** `engine.connect(trigger)` wires a source of runs (a queue, a webhook, a cron) to `engine.start`; pass the idempotency key of the message so a redelivery gives the same run.
 - **Transport:** `engine.handle(command)` and `engine.subscribe(filter, onEvent)` are the server side; `@esteira/http` serves them over HTTP and SSE (`fetchHandler`) and gives the client side (`httpTransport`). It has no authentication: put yours in front.

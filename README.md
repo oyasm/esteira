@@ -308,6 +308,8 @@ Pass observers in `run(input, { observers })`: an observer is a function that re
 A snapshot is plain data: `{ format, pipe, version, runId, input, at, state, trail }` (plus `suspended` when the run stopped at a wait). `format` is `"esteira-snapshot/2"`; snapshots without it still resume. `state` holds the output of every completed node by path, at every level; `at` is the top-level stage to resume from (`null` when the run finished).
 
 > **Warning:** snapshots store step outputs in clear text, even when `capture` is off. `capture` only governs events. Use `encode` to mask or drop sensitive fields, or `snapshot: false` to keep a step out of the snapshot.
+>
+> The same holds for durable records: a `RunRecord` keeps the snapshot, the input and the output as plain values. Protect them per step with `encode` or `snapshot: false`, or encrypt them in your `RunStore` (see [durable ports](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md)).
 
 ```ts
 let last: Snapshot<typeof checkout> | undefined;
