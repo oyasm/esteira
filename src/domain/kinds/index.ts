@@ -13,9 +13,6 @@ import { whenKind } from "./when";
 export type {
 	DescriptionExtras,
 	KindDef,
-	MermaidInfo,
-	MermaidShape,
-	RenderInfo,
 	StructureMarks,
 } from "./def";
 

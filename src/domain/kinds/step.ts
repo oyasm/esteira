@@ -23,6 +23,4 @@ export const stepKind: KindDef<StepNode> = {
 		if (node.options?.snapshot === false) marks.snapshot = false;
 		return marks;
 	},
-	render: {},
-	mermaid: { shape: "box", absorbs: "pipe" },
 };
