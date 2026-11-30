@@ -59,9 +59,20 @@ export const totals = pipe.sync<number[], number>("totals")(
 	{ total: (s) => s.sum * 2 },
 );
 
+const twice = (s: { input: number }) => s.input * 2;
+const plusOne = (s: { twice: number }) => s.twice + 1;
+
+/** Declared in TypeScript with functions the registry holds: esteira json writes it as a full spec. */
+export const registered = pipe<number, number>("registered")(
+	{ twice },
+	{ plusOne: { run: plusOne, retry: { times: 1 } } },
+);
+
 export const registry: Registry = {
 	functions: {
 		double: (n: number) => n * 2,
 		inc: (n: number) => n + 1,
+		twice,
+		plusOne,
 	},
 };

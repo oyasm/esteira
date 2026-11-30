@@ -18,15 +18,16 @@ Every command takes a **module** or a **JSON spec**:
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `list <target>` | the pipes, with mode and stage count |
-| `tree <target> [--pipe]` | `renderTree` of one pipe, or of every pipe of a module |
-| `mermaid <target> [--pipe]` | `toMermaid`: the code, or `--out`, `--link`, `--open` |
-| `run <target> [--pipe] --input <json\|@file>` | runs it and prints the tree of the run and the outcome |
-| `resume <target> --snapshot <file>` | resumes a snapshot, with `--rerun <path>` and `--signal <path=json>` |
-| `snapshot <file> [target]` | where a stored run stopped, its waits and state paths; its tree with the pipe |
-| `validate <spec.json> [--registry]` | every issue of a spec |
+| Command                                                  | What it does                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `list <target>`                                          | the pipes, with mode and stage count                                          |
+| `tree <target> [--pipe]`                                 | `renderTree` of one pipe, or of every pipe of a module                        |
+| `mermaid <target> [--pipe]`                              | `toMermaid`: the code, or `--out`, `--link`, `--open`                         |
+| `run <target> [--pipe] --input <json\|@file>`            | runs it and prints the tree of the run and the outcome                        |
+| `resume <target> --snapshot <file>`                      | resumes a snapshot, with `--rerun <path>` and `--signal <path=json>`          |
+| `snapshot <file> [target]`                               | where a stored run stopped, its waits and state paths; its tree with the pipe |
+| `validate <spec.json> [--registry]`                      | every issue of a spec                                                         |
+| `json <target> [--pipe] [--registry] [--out] [--strict]` | the JSON spec of a pipe (`pipe.toJSON`)                                       |
 
 Drawing (`mermaid`, `run`, `resume`, `snapshot`):
 
@@ -36,6 +37,16 @@ Drawing (`mermaid`, `run`, `resume`, `snapshot`):
 - `--out file` writes `.html` (the page), `.md` (a `mermaid` fence) or the plain code for any other extension.
 
 Running (`run`, `resume`): `--watch` redraws the tree while it runs (in a terminal), `--events` prints each event as a JSON line (`--capture` adds inputs and outputs: they are printed, so mind sensitive data), `--save file` writes the last snapshot (a failed or suspended run resumes from it), `--parent` gives the parent state of a pipe that declares one, `--run-id` the run id, `--no-output` hides the output and `--stack` prints the stack of the error.
+
+## A pipe as a JSON spec
+
+`esteira json flows.ts --pipe checkout` prints `pipe.toJSON({ registry })`. The registry is `--registry <module>` or, without it, the `registry` export of the module itself: every step function, wait `validate`, retry condition, codec and undo it holds is written by its name, so a pipe declared in TypeScript with registered functions becomes a spec that `pipe.fromJSON` (and `esteira run flow.json --registry ...`) loads. What JSON cannot say stays an opaque node, and each one is listed on stderr with the reason (an inline function, a selector or predicate written as a function, ...); `--strict` exits 1 when there is any, and `--out flow.json` writes the file.
+
+```sh
+$ esteira json flows.ts --pipe registered --out flow.json --strict
+$ esteira validate flow.json --registry flows.ts
+✓ valid
+```
 
 ## A debugging session
 

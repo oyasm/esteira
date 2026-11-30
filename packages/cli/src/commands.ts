@@ -375,3 +375,80 @@ export async function validate(
 		);
 	return issues.length === 0 ? 0 : 1;
 }
+
+interface Opaque {
+	readonly path: string;
+	readonly kind: string;
+	readonly reason: string;
+}
+
+/** Every { opaque, path, reason } node of a spec, in spec order. */
+function opaqueNodes(value: unknown, found: Opaque[] = []): Opaque[] {
+	if (Array.isArray(value)) for (const item of value) opaqueNodes(item, found);
+	else if (value !== null && typeof value === "object") {
+		const node = value as Record<string, unknown>;
+		if (typeof node.opaque === "string" && typeof node.reason === "string")
+			found.push({
+				path: String(node.path ?? ""),
+				kind: node.opaque,
+				reason: node.reason,
+			});
+		else for (const inner of Object.values(node)) opaqueNodes(inner, found);
+	}
+	return found;
+}
+
+/** Why toJSON left a node opaque, in words, by its reason. */
+const WHY: Record<string, string> = {
+	function: "its function is inline, or the registry does not hold it",
+	undo: "its undo is not in the registry, or takes the state (JSON calls an undo with the output and the ctx)",
+	selector:
+		"its selector is a function: JSON writes it as a path or an expression",
+	predicate:
+		"its predicate is a function: JSON writes it as a path or an expression",
+	map: "its list is a function: JSON writes it as a path or an expression",
+	from: "its from is a function: JSON writes it as a template",
+	wait: "its data is a function, or its validate is not in the registry",
+	codec: "its codec is not in the registry",
+	"retry.when": "its retry condition is not in the registry",
+	"retry.delay": "its retry delay is a function: JSON takes a number",
+	capture: "its capture is a function: JSON takes only false",
+};
+
+/**
+ * esteira json: the JSON spec of a pipe (pipe.toJSON), with the functions of a registry written by name:
+ * --registry, or the `registry` export of the module. Lists the nodes left opaque; --strict exits 1 for them.
+ */
+export async function json(
+	io: Io,
+	source: Source,
+	flags: { out?: string; strict?: boolean },
+): Promise<number> {
+	const loaded = await loadTarget(io.cwd, source.target, source.registry);
+	const p = selectPipe(loaded, source.pipe, source.target);
+	const registry = source.registry
+		? await loadRegistry(io.cwd, source.registry)
+		: loaded.registry;
+	const spec = p.toJSON(registry ? { registry } : undefined);
+	const text = toJSON(spec);
+	if (flags.out) {
+		const file = pathOf(io.cwd, flags.out);
+		await writeFile(file, `${text}\n`);
+		io.err(`wrote ${file}`);
+	} else io.out(text);
+	const opaque = opaqueNodes(spec);
+	for (const node of opaque)
+		io.err(
+			`opaque: ${node.path} (${node.kind}): ${WHY[node.reason] ?? node.reason}`,
+		);
+	if (opaque.length > 0) {
+		io.err(
+			`${opaque.length} node${opaque.length === 1 ? " is" : "s are"} opaque: pipe.fromJSON refuses this spec`,
+		);
+		if (!registry)
+			io.err(
+				"no registry: pass --registry <module>, or export a registry from the module, to name its functions",
+			);
+	}
+	return flags.strict && opaque.length > 0 ? 1 : 0;
+}

@@ -22,6 +22,7 @@ export interface LoadedPipe {
 	start(input: any, options?: any): unknown;
 	// biome-ignore lint/suspicious/noExplicitAny: same
 	resume(snapshot: any, options?: any): unknown;
+	toJSON(options?: { registry?: Registry }): PipeSpec;
 }
 
 /** A snapshot as plain data (what onSnapshot gives and --save writes), whatever pipe it is of. */
@@ -33,6 +34,8 @@ export interface Loaded {
 	readonly pipes: ReadonlyMap<string, LoadedPipe>;
 	/** True when a spec was built over the stub registry: it can be drawn, not run. */
 	readonly stubbed: boolean;
+	/** The `registry` export of a module, when it has one. */
+	readonly registry?: Registry;
 }
 
 /** True for a value with the shape of an esteira pipe. */
@@ -47,6 +50,7 @@ export function isPipe(value: unknown): value is LoadedPipe {
 		typeof v.name === "string" &&
 		(v.mode === "async" || v.mode === "sync") &&
 		typeof v.describe === "function" &&
+		typeof v.toJSON === "function" &&
 		typeof v.start === "function" &&
 		typeof v.resume === "function"
 	);
@@ -200,7 +204,11 @@ export async function loadTarget(
 		seen.add(value);
 		pipes.set(key === "default" ? value.name : key, value);
 	}
-	return { kind: "module", pipes, stubbed: false };
+	const registry =
+		typeof mod.registry === "object" && mod.registry !== null
+			? (mod.registry as Registry)
+			: undefined;
+	return { kind: "module", pipes, stubbed: false, registry };
 }
 
 /** The pipe a command works on: by --pipe (export name or pipe name), or the only one. */

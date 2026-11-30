@@ -19,6 +19,7 @@ usage: esteira <command> [options]
   resume <module|spec.json> --snapshot f   resumes a snapshot and draws how it went
   snapshot <file> [module|spec.json]       what a snapshot holds; its tree when the pipe is given
   validate <spec.json>                     every issue of a JSON spec
+  json <module|spec.json>                  the JSON spec of a pipe (pipe.toJSON), naming registered functions
 
 choosing the pipe
   --pipe <name>          export name or pipe name (needed when a module exports several)
@@ -48,6 +49,12 @@ running (run, resume)
 snapshot
   --state                print the state the snapshot holds
 
+json
+  --registry <module>    the registry whose functions, codecs and retry conditions are written by name
+                         (default: the registry export of the module, when it has one)
+  --out <file>           write the spec to a file
+  --strict               exit 1 when a node is left opaque (a spec pipe.fromJSON refuses)
+
 The module is imported, so its top-level code runs; export the pipes and keep side effects out of it.
 Exit codes: 0 ok (a suspended run too), 1 a failed run or an invalid spec, 2 a mistake in the command line.
 `;
@@ -72,6 +79,7 @@ const options = {
 	rerun: { type: "string", multiple: true },
 	signal: { type: "string", multiple: true },
 	state: { type: "boolean" },
+	strict: { type: "boolean" },
 	help: { type: "boolean", short: "h" },
 } as const;
 
@@ -122,6 +130,7 @@ const ACCEPTS: Record<string, readonly (keyof typeof options)[]> = {
 	],
 	snapshot: ["pipe", "registry", "mermaid", "link", "open", "out", "state"],
 	validate: ["registry"],
+	json: ["pipe", "registry", "out", "strict"],
 };
 
 function positionals(
@@ -205,6 +214,14 @@ async function dispatch(
 				file,
 				{ target, registry: v.registry, pipe: v.pipe },
 				{ ...draw(v), state: v.state },
+			);
+		}
+		case "json": {
+			const [target] = positionals(command, rest, 1, 1) as [string];
+			return commands.json(
+				io,
+				{ target, registry: v.registry, pipe: v.pipe },
+				{ out: v.out, strict: v.strict },
 			);
 		}
 		default: {

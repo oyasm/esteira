@@ -320,6 +320,72 @@ describe("snapshots and specs", () => {
 	});
 });
 
+describe("json: a pipe as a spec", () => {
+	test("a pipe of registered functions is a full spec, which validates and runs", async () => {
+		const r = await esteira(["json", fixtures, "--pipe", "registered"]);
+		expect(r.code).toBe(0);
+		expect(r.err).toBe("");
+		expect(JSON.parse(r.out)).toEqual({
+			name: "registered",
+			mode: "async",
+			stages: [
+				{ twice: { use: "twice" } },
+				{ plusOne: { use: "plusOne", retry: { times: 1 } } },
+			],
+		});
+		const saved = await esteira([
+			"json",
+			fixtures,
+			"--pipe",
+			"registered",
+			"--out",
+			"registered.json",
+			"--strict",
+		]);
+		expect(saved.code).toBe(0);
+		expect(saved.out).toBe("");
+		const valid = await esteira([
+			"validate",
+			"registered.json",
+			"--registry",
+			fixtures,
+		]);
+		expect(valid.out).toContain("✓ valid");
+		const ran = await esteira([
+			"run",
+			"registered.json",
+			"--registry",
+			fixtures,
+			"--input",
+			"3",
+		]);
+		expect(ran.out).toContain("output: 7");
+	});
+
+	test("inline functions are listed as opaque, and --strict exits 1", async () => {
+		const r = await esteira(["json", fixtures, "--pipe", "checkout"]);
+		expect(r.code).toBe(0);
+		expect(JSON.parse(r.out).stages[0].validate.opaque).toBe("step");
+		expect(r.err).toContain("opaque: validate (step): its function is inline");
+		expect(r.err).toContain(
+			"opaque: payment (strategy): its selector is a function",
+		);
+		expect(r.err).toContain("3 nodes are opaque");
+		expect(
+			(await esteira(["json", fixtures, "--pipe", "checkout", "--strict"]))
+				.code,
+		).toBe(1);
+	});
+
+	test("a spec comes back as it is", async () => {
+		const r = await esteira(["json", "calc.json"]);
+		expect(JSON.parse(r.out).stages).toEqual([
+			{ a: { use: "double", from: "$input" } },
+			{ b: { use: "inc", from: "$a" } },
+		]);
+	});
+});
+
 describe("mistakes in the command line", () => {
 	test("exit 2 with a hint", async () => {
 		for (const args of [
