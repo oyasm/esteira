@@ -3,14 +3,16 @@
  * and every version the engine still runs, by version. A stored run goes on with the pipe of its own version
  * when the engine still has it (so runs of an old deploy drain on the old code), else with the current pipe,
  * whose migrations (pipe(name, { migrate })) carry its snapshot forward; a snapshot neither can resume is
- * refused before the run is claimed. Layer: durable.
+ * refused before the run is claimed. When a migration ran, the claim writes the migrated snapshot along with
+ * the new version (claimOf). Layer: durable.
  */
 import { compiledOf } from "../declare/pipe";
-import type { SnapshotData } from "../domain/snapshot";
+import type { SnapshotData, WaitInfo } from "../domain/snapshot";
 import { versionOf } from "../domain/version";
 import { validateMarked } from "../persist/resume";
 import type { AnyPipe } from "../types";
 import type { RunRecord } from "./ports";
+import type { RecordChange } from "./record";
 import type { DurablePipe } from "./turn";
 
 /** A pipe of the engine, or the versions of a pipe with the current one first. */
@@ -113,4 +115,27 @@ export function resolveRun(table: PipeTable, record: RunRecord): ResolvedRun {
 		version,
 		snapshot: validateMarked(compiledOf(pipe), record.snapshot),
 	};
+}
+
+/** The waits of a snapshot as a RunRecord keeps them. */
+function waitsOf(snapshot: SnapshotData): WaitInfo[] {
+	return Object.entries(snapshot.suspended ?? {}).map(([path, wait]) => ({
+		path,
+		...wait,
+	}));
+}
+
+/**
+ * What the claim of a resolved run writes besides its status: the version that goes on with it and, when a
+ * migration moved its snapshot, the migrated snapshot (and the waits of a record that has any, from it), so
+ * the record never holds a new version with a snapshot of the old one, and the turn starts from (and
+ * compensates) the migrated snapshot without migrating it again.
+ */
+export function claimOf(record: RunRecord, run: ResolvedRun): RecordChange {
+	const { snapshot, version } = run;
+	if (!snapshot || snapshot.version === record.snapshot?.version)
+		return { version };
+	return record.waits.length > 0
+		? { version, snapshot, waits: waitsOf(snapshot) }
+		: { version, snapshot };
 }

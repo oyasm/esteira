@@ -530,3 +530,67 @@ describe("fire leaves a run no version can resume as it is", () => {
 		expect(await store.get("c")).toMatchObject({ status: "cancelled" });
 	});
 });
+
+describe("a migrated claim writes the migrated snapshot with the new version", () => {
+	/** deploy(): a v1 run failed at finish, after its wait was answered; and v2 with a migration from v1. */
+	async function failedInV1(check: (s: { hold: string }) => number) {
+		const { store, old, v1, effects } = deploy();
+		const started = await old.start("flow", "x", { runId: "r" });
+		const failed = await old.signal(
+			{ token: started.waits[0]?.token ?? "" },
+			"y",
+		);
+		const from = versionOf(compiledOf(v1));
+		const migrations: string[] = [];
+		const v2 = pipe<string, string>("flow", {
+			version: "2",
+			migrate: {
+				[from]: (s) => {
+					migrations.push(s.version);
+					return { ...s, version: "2" };
+				},
+			},
+		})(
+			{
+				hold: {
+					run: (s: { input: string }) => s.input,
+					undo: (held: string) => {
+						effects.push(`release ${held}`);
+					},
+				},
+			},
+			{ check },
+			{ approval: { wait: {} } },
+			{ finish: (s) => `${s.hold}:${s.check}` },
+		);
+		const next = createEngine({ pipes: { flow: v2 }, store });
+		return { store, next, failed, migrations, effects };
+	}
+
+	test("retry that fails before its first checkpoint keeps snapshot.version === version", async () => {
+		const { next, failed, migrations } = await failedInV1(() => {
+			throw new TypeError("check down");
+		});
+		expect(failed.status).toBe("error");
+		const retried = await next.retry("r");
+		expect(retried).toMatchObject({
+			status: "error",
+			version: "2",
+			error: { message: "check down" },
+		});
+		expect(retried.snapshot?.version).toBe(retried.version);
+		// Migrated before the claim only: the resume gets the migrated snapshot.
+		expect(migrations).toHaveLength(1);
+	});
+
+	test("cancel compensates the migrated snapshot, migrating it once", async () => {
+		const { next, migrations, effects } = await failedInV1(
+			(s) => s.hold.length,
+		);
+		const cancelled = await next.cancel("r");
+		expect(cancelled).toMatchObject({ status: "cancelled", version: "2" });
+		expect(cancelled.snapshot?.version).toBe("2");
+		expect(effects).toEqual(["hold x", "release x"]);
+		expect(migrations).toHaveLength(1);
+	});
+});

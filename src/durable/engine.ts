@@ -26,7 +26,7 @@ import type {
 import type { Command, Reply, SignalTarget } from "./protocol";
 import { admitSignal } from "./signal";
 import { cancelTurn, claim, type Deps, runTurn } from "./turn";
-import { pipeTable, resolveRun, versionsNamed } from "./versions";
+import { claimOf, pipeTable, resolveRun, versionsNamed } from "./versions";
 
 /** What createEngine needs: the pipes it runs, by name, and the ports it runs them over. */
 export interface EngineOptions {
@@ -220,8 +220,12 @@ export function createEngine(options: EngineOptions): Engine {
 				target,
 				payload,
 			);
-			// The claimed record keeps its waits, so that the turn schedules deadlines only for new ones.
-			const claimed = await claim(deps, record, { status: "running", version });
+			// The claimed record keeps its waits (migrated, with their tokens), so that the turn schedules
+			// deadlines only for new ones.
+			const claimed = await claim(deps, record, {
+				status: "running",
+				...claimOf(record, { pipe, version, snapshot }),
+			});
 			return runTurn(deps, claimed, pipe, (o) =>
 				pipe.resume(snapshot, { ...o, signals }),
 			);
@@ -230,11 +234,12 @@ export function createEngine(options: EngineOptions): Engine {
 		async retry(runId) {
 			const record = await load(runId, ["error", "running"]);
 			// Resolved before the claim: a snapshot no version can resume leaves the record as it is.
-			const { pipe, version, snapshot } = resolveRun(pipes, record);
+			const resolved = resolveRun(pipes, record);
+			const { pipe, snapshot } = resolved;
 			const claimed = await claim(deps, record, {
 				status: "running",
 				error: undefined,
-				version,
+				...claimOf(record, resolved),
 			});
 			const { input } = record;
 			return runTurn(deps, claimed, pipe, (o) =>
@@ -244,9 +249,13 @@ export function createEngine(options: EngineOptions): Engine {
 
 		async cancel(runId) {
 			const record = await load(runId, ["suspended", "error"]);
-			const { pipe, version } = resolveRun(pipes, record);
-			const claimed = await claim(deps, record, { status: "running", version });
-			return cancelTurn(deps, claimed, record, pipe);
+			const resolved = resolveRun(pipes, record);
+			// The claimed snapshot is the migrated one: pipe.cancel does not migrate it again.
+			const claimed = await claim(deps, record, {
+				status: "running",
+				...claimOf(record, resolved),
+			});
+			return cancelTurn(deps, claimed, record, resolved.pipe);
 		},
 
 		async fire(job) {

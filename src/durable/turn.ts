@@ -203,13 +203,14 @@ export async function runTurn(
 
 /**
  * Compensates a claimed run from its last snapshot (pipe.cancel) and writes it "cancelled", with the first
- * undo that failed as its error. When pipe.cancel throws, the run goes back to the status (and version) it had
- * and the error rises: a safety net, since the engine checks the snapshot against the pipe before it claims the run.
+ * undo that failed as its error. When pipe.cancel throws, the run goes back to the status, version, snapshot
+ * and waits it had and the error rises: a safety net, since the engine checks the snapshot against the pipe
+ * before it claims the run.
  */
 export async function cancelTurn(
 	deps: Deps,
 	claimed: RunRecord,
-	previous: Pick<RunRecord, "status" | "version">,
+	previous: Pick<RunRecord, "status" | "version" | "snapshot" | "waits">,
 	pipe: DurablePipe,
 ): Promise<RunRecord> {
 	const turn = openTurn(deps, claimed);
@@ -224,7 +225,8 @@ export async function cancelTurn(
 			const first = result.failed[0];
 			if (first) failed = errorInfo(first.error);
 		} catch (error) {
-			await turn.write({ status: previous.status, version: previous.version });
+			const { status, version, snapshot, waits } = previous;
+			await turn.write({ status, version, snapshot, waits });
 			throw error;
 		}
 	}
