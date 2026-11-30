@@ -346,6 +346,15 @@ export function monitor(options: MonitorOptions = {}): Monitor {
 					eachBelow(node, (below) => {
 						if (below.status === "pending") below.status = "skipped";
 					});
+				} else if (event.status === "restored") {
+					// A node restored whole never runs its descendants: they are restored with it, and shown
+					// like the other restored nodes (duration 0).
+					eachBelow(node, (below) => {
+						if (below.status !== "pending") return;
+						below.status = "restored";
+						below.duration = 0;
+						below.endedAt = event.at;
+					});
 				}
 				if (
 					(event.status === "error" || event.status === "timeout") &&

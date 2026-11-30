@@ -6,6 +6,9 @@ import { manualClock } from "./clock";
 import { monitor } from "./monitor";
 import { pipe } from "./pipe";
 import { renderTree } from "./render";
+import "./resume";
+import "./snapshot";
+import { toMermaid } from "./mermaid";
 import { deferred } from "./testing/deferred";
 import {
 	CardDeclined,
@@ -334,6 +337,37 @@ describe("monitor, synthetic events", () => {
 		expect(m.runs()[0]?.resumed).toBe(true);
 	});
 
+	test("a nested pipe restored whole marks its descendants restored", () => {
+		const m = monitor();
+		m(ev.runStart({ resumed: true }));
+		m(ev.start("(profile+orders)"));
+		m(ev.end("profile", "restored", { attempt: 0, duration: 0 }));
+		expect(nodeOf(m, "profile/raw")).toMatchObject({
+			status: "restored",
+			duration: 0,
+			attempts: 0,
+		});
+		expect(nodeOf(m, "profile/profile")?.status).toBe("restored");
+		expect(nodeOf(m, "orders")?.status).toBe("pending");
+	});
+
+	test("a nested pipe restored in part keeps the real status of what ran again", () => {
+		const m = monitor();
+		m(ev.runStart({ resumed: true }));
+		m(ev.start("payment"));
+		m(ev.choice("payment", "card"));
+		m(ev.start("payment:card"));
+		m(ev.end("payment:card/auth", "restored", { attempt: 0, duration: 0 }));
+		m(ev.start("payment:card/capture"));
+		m(ev.end("payment:card/capture", "ok", { duration: 9 }));
+		m(ev.end("payment:card", "ok", { duration: 10 }));
+		expect(statuses(m)).toMatchObject({
+			"payment:card": "ok",
+			"payment:card/auth": "restored",
+			"payment:card/capture": "ok",
+		});
+	});
+
 	test("run:end marks still running nodes aborted", () => {
 		const m = monitor();
 		m(ev.runStart());
@@ -470,6 +504,49 @@ describe("monitor, synthetic events", () => {
 });
 
 describe("monitor, real runs", () => {
+	test("resume: a nested pipe restored whole renders its children restored", async () => {
+		let declined = true;
+		const checkout = makeCheckout({
+			fetchOrders: () => ({ method: "card", total: 10 }),
+			capture: () => {
+				if (declined) throw new CardDeclined("no");
+				return { id: "card-ok", via: "card" };
+			},
+		});
+		let last: unknown;
+		const clock = manualClock();
+		const first = checkout
+			.run(
+				{ userId: "u1" },
+				{
+					runId: "res-1",
+					clock,
+					onSnapshot: (s) => {
+						last = s;
+					},
+				},
+			)
+			.catch(() => undefined);
+		await clock.runAll();
+		await first;
+		declined = false;
+		const live = monitor();
+		await checkout.resume(JSON.parse(JSON.stringify(last)), {
+			observers: [live],
+		});
+		const view = live.get("res-1");
+		expect(view?.resumed).toBe(true);
+		const text = renderTree(checkout.describe(), view);
+		expect(text).toContain("│  ├─ profile [pipe]  ↺ restored 0ms");
+		expect(text).toContain("│  │  ├─ raw  ↺ restored 0ms");
+		expect(text).toContain("│  │  └─ profile  ↺ restored 0ms");
+		expect(text).toContain("│     ├─ auth  ↺ restored 0ms");
+		expect(text).toContain("│     └─ capture  ✓ ok");
+		const chart = toMermaid(checkout.describe(), view);
+		expect(chart).toContain('n2["raw<br/>restored 0ms"]');
+		expect(chart).not.toContain("pending");
+	});
+
 	test("current answers which step is running mid-run", async () => {
 		// README: Testing
 		const raw = deferred<{ score: number }>();

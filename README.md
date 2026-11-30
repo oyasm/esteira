@@ -98,7 +98,7 @@ checkout  ✗ error 1.2s CardDeclined: insufficient funds
 └─ receipt  · pending
 ```
 
-`examples/checkout.ts` runs this pipe with the tree redrawn live: `bun examples/checkout.ts` (`ok`, `error` or `all`; `--plain` prints only the final trees, `--fast` removes the artificial delays).
+`examples/checkout.ts` runs this pipe with the tree redrawn live: `bun examples/checkout.ts [ok | error | resume | all]` (`--plain` prints only the final trees, `--fast` removes the artificial delays). The `resume` scenario fails at the card capture, passes the last snapshot through `JSON.stringify`/`JSON.parse`, resumes from it, and prints the resumed tree (completed steps `↺ restored`, not run again) and its `toMermaid` diagram.
 
 ## Concepts
 
@@ -286,17 +286,30 @@ A snapshot is plain data: `{ pipe, version, runId, input, at, state, trail }`. `
 > **Warning:** snapshots store step outputs in clear text, even when `capture` is off. `capture` only governs events. Use `encode` to mask or drop sensitive fields, or `snapshot: false` to keep a step out of the snapshot.
 
 ```ts
-await checkout.run(input, { onSnapshot: (snapshot) => save(snapshot) });
+let last: Snapshot<typeof checkout> | undefined;
+try {
+	await checkout.run(input, {
+		runId: "run-1",
+		onSnapshot: (snapshot) => {
+			last = snapshot;
+		},
+	});
+} catch (error) {
+	save(JSON.stringify(last)); // plain data: store it anywhere
+}
 // later, after a crash or a failure
-await checkout.resume(await load(runId));
+const snapshot = JSON.parse(load("run-1")) as Snapshot<typeof checkout>;
+await checkout.resume(snapshot); // same runId; completed steps are restored, not run again
 ```
 
-- **Codec:** `{ run, encode: (v: Date) => v.toISOString(), decode: (x: string) => new Date(x) }`, or `{ run, codec: codec(encode, decode) }`, turns an output into plain data and back (`Date`, `Map` and class instances do not survive `JSON.stringify`); `encode` can also mask fields. `encode` and `decode` need annotated types: it is the only place without inference.
+`Snapshot<P>` is discriminated by `at`: after `if (snapshot.at === "payment")`, `snapshot.state` has the encoded type of every step before `payment`.
+
+- **Codec:** `{ run, encode: (v: Date) => v.toISOString(), decode: (x: string) => new Date(x) }`, or `{ run, codec: codec(encode, decode) }` (`codec` is exported by `esteira`), turns an output into plain data and back (`Date`, `Map` and class instances do not survive `JSON.stringify`); `encode` can also mask fields. `encode` and `decode` need annotated types: it is the only place without inference.
 - **`snapshot: false`** leaves a step out of the snapshot; such a step runs again on resume.
 - **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot.
-- **`SnapshotMismatch`:** `version` is a hash of the structure of `describe()` plus codecs and `snapshot: false`; if the pipe changed, `resume` throws `SnapshotMismatch`. Changing the body of a function without changing the structure is **not** detected.
+- **`SnapshotMismatch`:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec and each `snapshot: false`. `resume` throws `SnapshotMismatch` when the snapshot does not fit the pipe: its `reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed) or `"path"` (an unknown path). Changing the body of a function without changing the structure is **not** detected.
 - Storing snapshots (file, database) is up to you.
 
 ## JSON definitions (0.3)
@@ -337,8 +350,9 @@ await checkout.resume(await load(runId));
 }
 ```
 
-- The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `InvalidSpec` with every issue found.
-- `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node.
+- The registry is `{ functions?, pipes?, codecs?, retryWhen? }`, each a record by name. A `use` node without `from` gets `(state, ctx)`; with `from` (a path or a template with `$paths` and `{ "$literal": x }`) it gets the resolved value.
+- The spec is validated when loaded: unregistered names, paths to steps that do not exist at that point, and repeated keys throw `InvalidSpec`, whose `issues` lists every problem found.
+- `pipe.toJSON()` returns the spec when every node is a registered reference; a node that is not (an inline function, say) comes out as an opaque node, `{ "opaque": "step", "path": "a", "reason": "function" }`, which `fromJSON` rejects.
 - A pipe built from JSON has **no static types**: its state, entry and output are `unknown`. It has no 12-stage limit.
 - Pass the parsed object, not the JSON text.
 
