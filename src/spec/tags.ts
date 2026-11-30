@@ -1,3 +1,7 @@
+/**
+ * The tags that tie a generated function to the spec it came from, so toJSON can write it back.
+ * Layer: spec
+ */
 import type { Context, InlinePipeSpec, SpecPath, Template } from "../types";
 
 /** What a function generated from a spec stands for (for toJSON). */

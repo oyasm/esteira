@@ -1,4 +1,15 @@
-import type { CompiledNode, CompiledPipe, StepNode } from "../domain/node";
+/**
+ * Serialization of a compiled pipe back to a JSON spec (toJSON): what it cannot express becomes an opaque node.
+ * Layer: spec
+ */
+import type {
+	CompiledNode,
+	CompiledPipe,
+	PipeNode,
+	StepNode,
+	StrategyNode,
+	WhenNode,
+} from "../domain/node";
 import type {
 	InlinePipeSpec,
 	NodeSpec,
@@ -28,7 +39,7 @@ function stagesOf(nodes: readonly CompiledNode[]): StageSpec[] {
 			return Object.fromEntries([[node.name, nodeOf(node)]]);
 		return {
 			parallel: Object.fromEntries(
-				(node.stages ?? []).map((branch) => [branch.name, nodeOf(branch)]),
+				node.stages.map((branch) => [branch.name, nodeOf(branch)]),
 			),
 			...(node.concurrency !== undefined
 				? { concurrency: node.concurrency }
@@ -37,72 +48,80 @@ function stagesOf(nodes: readonly CompiledNode[]): StageSpec[] {
 	});
 }
 
+/** The base spec of a step: a registered use, a value, or the spec of its target pipe. */
+function stepBase(node: StepNode): NodeSpec {
+	if (node.fn === undefined) {
+		return nodeOf(node.target);
+	}
+	const tag = tags.get(node.fn);
+	if (tag?.kind === "use")
+		return tag.from !== undefined
+			? { use: tag.name, from: tag.from }
+			: { use: tag.name };
+	if (tag?.kind === "value") return { value: tag.value };
+	return opaque(node, "function");
+}
+
+function stepOf(node: StepNode): NodeSpec {
+	const base = stepBase(node);
+	return "opaque" in base ? base : withPolicy(node, base);
+}
+
+function pipeOf(node: PipeNode): NodeSpec {
+	if (node.select === undefined) {
+		return {
+			pipe: {
+				name: node.pipe ?? node.name,
+				mode: node.mode,
+				stages: stagesOf(node.stages),
+			},
+		};
+	}
+	const tag = tags.get(node.select);
+	if (tag?.kind !== "select") return opaque(node, "from");
+	const ref: string | InlinePipeSpec =
+		typeof tag.pipe === "string"
+			? tag.pipe
+			: {
+					name: node.pipe ?? tag.pipe.name,
+					...(tag.pipe.mode !== undefined ? { mode: tag.pipe.mode } : {}),
+					stages: stagesOf(node.stages),
+				};
+	return tag.from !== undefined ? { pipe: ref, from: tag.from } : { pipe: ref };
+}
+
+function strategyOf(node: StrategyNode): NodeSpec {
+	const tag = tags.get(node.selector);
+	if (tag?.kind !== "selector") return opaque(node, "selector");
+	return {
+		strategy: tag.path,
+		cases: Object.fromEntries(
+			Object.entries(node.cases).map(([name, c]) => [name, nodeOf(c)]),
+		),
+		...(node.otherwise ? { otherwise: nodeOf(node.otherwise) } : {}),
+	};
+}
+
+function whenOf(node: WhenNode): NodeSpec {
+	const tag = tags.get(node.predicate);
+	if (tag?.kind !== "predicate") return opaque(node, "predicate");
+	const target = nodeOf(node.target);
+	return writtenWithThen.has(node.predicate)
+		? { when: tag.path, then: target }
+		: { when: tag.path, run: target };
+}
+
 function nodeOf(node: CompiledNode): NodeSpec {
 	switch (node.kind) {
-		case "step": {
-			let base: NodeSpec;
-			if (node.fn) {
-				const tag = tags.get(node.fn);
-				if (tag?.kind === "use")
-					base =
-						tag.from !== undefined
-							? { use: tag.name, from: tag.from }
-							: { use: tag.name };
-				else if (tag?.kind === "value") base = { value: tag.value };
-				else return opaque(node, "function");
-			} else if (node.target) {
-				base = nodeOf(node.target);
-				if ("opaque" in base && base.opaque !== undefined) return base;
-			} else return opaque(node, "function");
-			return withPolicy(node, base);
-		}
-		case "pipe": {
-			if (node.select === undefined) {
-				return {
-					pipe: {
-						name: node.pipe ?? node.name,
-						mode: node.mode,
-						stages: stagesOf(node.stages ?? []),
-					},
-				};
-			}
-			const tag = tags.get(node.select);
-			if (tag?.kind !== "select") return opaque(node, "from");
-			const ref: string | InlinePipeSpec =
-				typeof tag.pipe === "string"
-					? tag.pipe
-					: {
-							name: node.pipe ?? tag.pipe.name,
-							...(tag.pipe.mode !== undefined ? { mode: tag.pipe.mode } : {}),
-							stages: stagesOf(node.stages ?? []),
-						};
-			return tag.from !== undefined
-				? { pipe: ref, from: tag.from }
-				: { pipe: ref };
-		}
-		case "strategy": {
-			const tag = node.selector ? tags.get(node.selector) : undefined;
-			if (tag?.kind !== "selector") return opaque(node, "selector");
-			return {
-				strategy: tag.path,
-				cases: Object.fromEntries(
-					Object.entries(node.cases ?? {}).map(([name, c]) => [
-						name,
-						nodeOf(c),
-					]),
-				),
-				...(node.otherwise ? { otherwise: nodeOf(node.otherwise) } : {}),
-			};
-		}
-		case "when": {
-			const tag = node.predicate ? tags.get(node.predicate) : undefined;
-			if (tag?.kind !== "predicate") return opaque(node, "predicate");
-			const target = nodeOf(node.target);
-			return writtenWithThen.has(node.predicate)
-				? { when: tag.path, then: target }
-				: { when: tag.path, run: target };
-		}
-		default:
+		case "step":
+			return stepOf(node);
+		case "pipe":
+			return pipeOf(node);
+		case "strategy":
+			return strategyOf(node);
+		case "when":
+			return whenOf(node);
+		case "parallel":
 			return opaque(node, "function");
 	}
 }
@@ -153,6 +172,6 @@ export function toJSON(pipe: CompiledPipe): PipeSpec {
 	return {
 		name: pipe.name,
 		mode: pipe.mode,
-		stages: stagesOf(pipe.root.stages ?? []),
+		stages: stagesOf(pipe.root.stages),
 	};
 }

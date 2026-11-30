@@ -279,3 +279,58 @@ describe("validateSpec: registry", () => {
 		).not.toContain("(and");
 	});
 });
+
+describe("when with a policy on the when itself", () => {
+	const reg = (): Registry => ({
+		functions: { f: () => 1 },
+		retryWhen: { r: () => true },
+	});
+	const when = (
+		extra: Record<string, unknown>,
+		run: unknown = { use: "f" },
+	) => ({
+		name: "w",
+		stages: [{ s: { when: "$input", run, ...extra } }],
+	});
+	const issues = (spec: unknown) => validateSpec(spec, reg());
+
+	test("accepts { when, run, retry, timeout } like TypeScript", () => {
+		expect(
+			issues(when({ retry: { times: 2, when: "r" }, timeout: 50 })),
+		).toEqual([]);
+	});
+	test("accepts the policy inside run as well", () => {
+		expect(issues(when({}, { use: "f", retry: { times: 2 } }))).toEqual([]);
+	});
+	test("validates the policy values at the when pointer", () => {
+		const found = issues(when({ retry: { times: -1 } }));
+		expect(found.map((i) => i.pointer)).toEqual(["/stages/0/s/retry/times"]);
+	});
+	test("rejects the policy on both the when and its run", () => {
+		const found = issues(when({ timeout: 5 }, { use: "f", timeout: 9 }));
+		expect(found.map((i) => i.code)).toEqual(["invalid_policy"]);
+		expect(found[0]?.message).toContain("both");
+	});
+	test("rejects a policy when run is a strategy, a when or a retry on a value", () => {
+		const strategy = { strategy: "$input", cases: { a: { value: 1 } } };
+		expect(issues(when({ timeout: 5 }, strategy)).map((i) => i.code)).toEqual([
+			"invalid_policy",
+		]);
+		expect(
+			issues(when({ timeout: 5 }, { when: "$input", run: { use: "f" } })).map(
+				(i) => i.code,
+			),
+		).toEqual(["invalid_policy"]);
+		expect(
+			issues(when({ retry: { times: 1 } }, { value: 1 })).map((i) => i.code),
+		).toEqual(["invalid_policy"]);
+		expect(issues(when({ capture: false }, { value: 1 }))).toEqual([]);
+	});
+	test("the deprecated then takes no policy", () => {
+		const spec = {
+			name: "w",
+			stages: [{ s: { when: "$input", then: { use: "f" }, timeout: 5 } }],
+		};
+		expect(issues(spec).map((i) => i.code)).toEqual(["invalid_policy"]);
+	});
+});

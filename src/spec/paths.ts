@@ -1,3 +1,7 @@
+/**
+ * Paths into the state ("$a.b.0"): parsing, resolvers and the compiled templates of a spec.
+ * Layer: spec
+ */
 import { isPlainObject } from "../declare/nodes";
 import type { Context, Template } from "../types";
 

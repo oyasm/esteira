@@ -1,3 +1,7 @@
+/**
+ * Validation of paths and templates: JSON values, $paths and { $literal }.
+ * Layer: spec
+ */
 import { isPlainObject } from "../declare/nodes";
 import { parsePath } from "./paths";
 import { at, type Sink } from "./validate-shared";

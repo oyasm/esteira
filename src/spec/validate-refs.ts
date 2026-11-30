@@ -1,3 +1,7 @@
+/**
+ * Validation of the names a node refers to in the registry (functions and pipes).
+ * Layer: spec
+ */
 import { isPipe } from "../declare/pipe";
 import type { Mode } from "../types";
 import { at, hasOwnKey, own, type Sink } from "./validate-shared";
