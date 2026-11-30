@@ -106,9 +106,21 @@ type OutOk<X, O> = unknown extends O
 	: [X] extends [O]
 		? unknown
 		: OutErr<O>;
+/**
+ * never for a key the state S already has (a step of an earlier stage or of an earlier call of a chain, or input):
+ * the constraint of a stage does not guard the state (see the header of declare.ts). While the stage or the state
+ * is still provisional (a key that is string, a state that is any: rule A1), it passes.
+ */
+type Fresh<K, S> = string extends K
+	? unknown
+	: unknown extends S
+		? unknown
+		: K extends keyof S
+			? never
+			: unknown;
 type ParCheck<R, S, O> = R extends { parallel: infer B }
 	? {
-			parallel: { [J in keyof B]: CheckNode<B[J], S> } & OutOk<
+			parallel: { [J in keyof B]: CheckNode<B[J], S> & Fresh<J, S> } & OutOk<
 				R extends { settle: true }
 					? { [J in keyof B]: Settled<OutOf<B[J]>> }
 					: { [J in keyof B]: OutOf<B[J]> },
@@ -121,7 +133,7 @@ type KeyedCheck<R, S, O> = ([keyof R] extends [never]
 	: true extends IsUnion<keyof R>
 		? Many
 		: unknown) & {
-	[K in keyof R]: CheckNode<R[K], S> & OutOk<OutOf<R[K]>, O>;
+	[K in keyof R]: CheckNode<R[K], S> & OutOk<OutOf<R[K]>, O> & Fresh<K, S>;
 };
 // Rule A2: two distributive conditionals on R, each with one non-trivial branch and the other `unknown`.
 type ParPart<R, S, O> = R extends { parallel: unknown }
