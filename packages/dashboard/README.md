@@ -1,6 +1,6 @@
 # @esteira/dashboard
 
-React components to watch and operate [Esteira](../../README.md) durable runs (`@esteira/core/durable`). Private package, consumed by path; peers: `@esteira/core`, `react` and `react-dom` ^19. No other UI library: the components carry a small stylesheet (light and dark by `prefers-color-scheme`).
+React components to watch and operate [Esteira](../../README.md) durable runs (`@esteira/core/durable`). Install: `npm install @esteira/dashboard`; peers: `@esteira/core`, `react` and `react-dom` ^19. No other UI library: the components carry a small stylesheet (light and dark by `prefers-color-scheme`).
 
 Every component talks only to a `Transport`: `httpTransport` from [`@esteira/http`](../http/README.md) against a remote engine, or a local adapter over the server side of the protocol:
 

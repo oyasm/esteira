@@ -22,6 +22,8 @@ bun test && bun check && bun run lint && bun run test:golden && bun run test:api
   && bun run example -- all --plain --fast && bun run example:workflows && bun run example:errors
 ```
 
+Before a release, `bun run release:check` runs the gate (without the examples) and then what ships: `check:packages`, `pack:check` and `smoke:tarball` for `@esteira/core`, and `pack:check:packages` and `smoke:packages`, which build every `packages/*` (`scripts/build-package.ts`), check each tarball (files, `exports` and `bin` targets, real version ranges, the exports against `packages/<name>/api.snapshot.txt`) and install all of them from their tarballs in an empty project, on Node and on Bun.
+
 `bun run fmt` formats. `bun run bench` is separate: run it on a quiet machine, and a commit must not lose more than the agreed margin against `bench.baseline.json`. The type-perf ceilings in `tests/type-perf` do not go up without a justification in the commit. `tests/golden/` holds old snapshots and real specs that must keep loading and resuming.
 
 ## Layers

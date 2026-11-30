@@ -12,4 +12,4 @@ JSON spec (`PipeSpec`), so any UI can render it.
 - `blocksOf(spec)`: the flat list of blocks of the vertical column (parallel and strategy become lanes).
 - `liveTree(description, events)`: the run tree of a stream of events, by the reducer of `@esteira/core/observe`.
 
-Peer dependency: `@esteira/core`.
+Install: `npm install @esteira/ui-model`. Peer dependency: `@esteira/core`.

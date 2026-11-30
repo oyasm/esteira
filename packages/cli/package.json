@@ -1,21 +1,59 @@
 {
 	"name": "@esteira/cli",
-	"version": "0.0.0",
-	"private": true,
+	"version": "0.8.0",
 	"description": "The esteira command: list, draw (tree, Mermaid), run, resume and inspect pipes and snapshots from the terminal.",
-	"type": "module",
-	"bin": {
-		"esteira": "./src/main.ts"
+	"keywords": [
+		"esteira",
+		"cli",
+		"pipeline",
+		"workflow",
+		"mermaid",
+		"debug"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Hoyasumii/esteira.git",
+		"directory": "packages/cli"
 	},
+	"homepage": "https://github.com/Hoyasumii/esteira/tree/main/packages/cli#readme",
+	"bugs": {
+		"url": "https://github.com/Hoyasumii/esteira/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"type": "module",
+	"sideEffects": false,
+	"bin": {
+		"esteira": "./dist/main.js"
+	},
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
-		".": "./src/index.ts"
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22"
 	},
 	"scripts": {
 		"test": "bun test",
-		"typecheck": "bun check"
+		"typecheck": "bun check",
+		"build": "bun ../../scripts/build-package.ts cli"
 	},
 	"peerDependencies": {
-		"@esteira/core": "*"
+		"@esteira/core": "^0.8.0"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

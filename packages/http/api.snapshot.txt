@@ -1,0 +1,5 @@
+# @esteira/http
+type FetchHandlerOptions
+type HttpTransportOptions
+value fetchHandler
+value httpTransport

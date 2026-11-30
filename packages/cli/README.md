@@ -1,13 +1,13 @@
 # @esteira/cli
 
-The `esteira` command: see, run and debug [Esteira](../../README.md) pipes from the terminal. Private package, consumed by path; peer: `@esteira/core`. No other dependency (`node:util` `parseArgs`).
+The `esteira` command: see, run and debug [Esteira](../../README.md) pipes from the terminal. Install it next to the core: `npm install --save-dev @esteira/cli` (peer: `@esteira/core`). No other dependency (`node:util` `parseArgs`).
 
 ```sh
-bun run esteira -- <command> ...          # from the root of this repository
-bun packages/cli/src/main.ts <command> ... # the same, directly
+npx esteira <command> ...          # Node >= 22
+bunx --bun esteira <command> ...   # Bun: imports TypeScript modules as they are
 ```
 
-`src/main.ts` is the `bin` of the package (`#!/usr/bin/env bun`): Bun imports TypeScript modules as they are. On Node (>= 22.18) it works for modules Node can load by itself.
+The `bin` is `dist/main.js` and starts on Node. Node loads `.js` and `.mjs` modules, and `.ts` modules it can strip the types of by itself (Node >= 22.18; no `paths` of a tsconfig, no extensionless imports): for a TypeScript project, run it with Bun (`bunx --bun esteira ...`). In this repository, `bun run esteira -- <command> ...` runs the sources (`src/main.ts`).
 
 ## Where the pipes come from
 

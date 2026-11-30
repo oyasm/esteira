@@ -1,5 +1,6 @@
 node_modules/
 dist/
+packages/*/LICENSE
 .tmp/
 .DS_Store
 *.tgz

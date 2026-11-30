@@ -36,7 +36,7 @@ import { SpecEditor } from "@esteira/editor";
 Every structural change is an operation of `@esteira/ui-model` (`insertStage`, `moveStage`, `removeStage`,
 `renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`); the editor repeats none of
 their rules. The blocks carry class names (`block`, `block-<kind>`, `invalid`, `selected`, `lane`, ...) and no
-styles: `app/styles.css` is an example.
+styles: `app/styles.css` is an example, published as `@esteira/editor/styles.css` (`import "@esteira/editor/styles.css"` with a bundler that takes CSS).
 
 ## Run the example
 
@@ -59,4 +59,4 @@ its signal with a snapshot mismatch. `app/roundtrip.test.ts` runs these steps ov
 
 `bun run test:editor`: `bun:test` with happy-dom (`src/dom.ts`, preloaded by `bunfig.toml`).
 
-Peer dependencies: `@esteira/core`, `react` and `react-dom` ^19.
+Install: `npm install @esteira/editor` (it brings `@esteira/ui-model`). Peer dependencies: `@esteira/core`, `react` and `react-dom` ^19.

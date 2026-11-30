@@ -1,0 +1,45 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"noEmit": false,
+		"declaration": true,
+		"stripInternal": true,
+		"allowImportingTsExtensions": false,
+		"outDir": "./dist",
+		"rootDir": "./src",
+		"paths": {
+			"@esteira/core": [
+				"../../dist/index.d.ts"
+			],
+			"@esteira/core/*": [
+				"../../dist/*/index.d.ts"
+			],
+			"@esteira/ui-model": [
+				"../ui-model/dist/index.d.ts"
+			],
+			"@esteira/http": [
+				"../http/dist/index.d.ts"
+			],
+			"@esteira/otel": [
+				"../otel/dist/index.d.ts"
+			],
+			"@esteira/codegen": [
+				"../codegen/dist/index.d.ts"
+			],
+			"@esteira/cli": [
+				"../cli/dist/index.d.ts"
+			],
+			"@esteira/dashboard": [
+				"../dashboard/dist/index.d.ts"
+			],
+			"@esteira/editor": [
+				"../editor/dist/index.d.ts"
+			]
+		}
+	},
+	"files": [
+		"src/index.ts",
+		"src/main.ts"
+	],
+	"include": []
+}

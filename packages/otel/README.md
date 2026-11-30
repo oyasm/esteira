@@ -1,6 +1,6 @@
 # @esteira/otel
 
-OpenTelemetry spans for [Esteira](../../README.md) pipes: one span per node, nested as the pipe is, with no value in any span. Private package, consumed by path; peer of `@opentelemetry/api`.
+OpenTelemetry spans for [Esteira](../../README.md) pipes: one span per node, nested as the pipe is, with no value in any span. Install: `npm install @esteira/otel`; peer of `@opentelemetry/api`.
 
 ```ts
 import { otelObserver, otelTracing } from "@esteira/otel";

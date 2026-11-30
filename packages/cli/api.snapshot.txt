@@ -1,0 +1,8 @@
+# @esteira/cli
+type DrawOptions
+type Io
+value USAGE
+value cli
+value mermaidLiveLink
+value mermaidPage
+value snapshotView

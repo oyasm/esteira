@@ -1,6 +1,6 @@
 # @esteira/http
 
-The HTTP binding of an [Esteira](../../README.md) durable engine (`@esteira/core/durable`): `fetchHandler` serves an engine, `httpTransport` is the `Transport` that talks to it. Private package, consumed by path; peer of `@esteira/core`. Standard Web APIs only (`Request`, `Response`, `fetch`, streams).
+The HTTP binding of an [Esteira](../../README.md) durable engine (`@esteira/core/durable`): `fetchHandler` serves an engine, `httpTransport` is the `Transport` that talks to it. Install: `npm install @esteira/http`; peer of `@esteira/core`. Standard Web APIs only (`Request`, `Response`, `fetch`, streams).
 
 ## Server
 

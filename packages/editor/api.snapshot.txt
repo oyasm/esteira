@@ -1,0 +1,6 @@
+# @esteira/editor
+type SpecEditorProps
+value SpecEditor
+value copySpec
+value downloadSpec
+value specJSON

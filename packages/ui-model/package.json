@@ -1,18 +1,55 @@
 {
 	"name": "@esteira/ui-model",
-	"version": "0.0.0",
-	"private": true,
+	"version": "0.8.0",
 	"description": "Framework-free model for esteira editors and dashboards: registry manifest, spec validation and scope, immutable block operations, live run tree and column layout.",
+	"keywords": [
+		"esteira",
+		"editor",
+		"model",
+		"workflow",
+		"json"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Hoyasumii/esteira.git",
+		"directory": "packages/ui-model"
+	},
+	"homepage": "https://github.com/Hoyasumii/esteira/tree/main/packages/ui-model#readme",
+	"bugs": {
+		"url": "https://github.com/Hoyasumii/esteira/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
-		".": "./src/index.ts"
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22"
 	},
 	"scripts": {
 		"test": "bun test",
-		"typecheck": "bun check"
+		"typecheck": "bun check",
+		"build": "bun ../../scripts/build-package.ts ui-model"
 	},
 	"peerDependencies": {
-		"@esteira/core": "*"
+		"@esteira/core": "^0.8.0"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

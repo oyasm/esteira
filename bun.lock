@@ -13,30 +13,30 @@
     },
     "packages/cli": {
       "name": "@esteira/cli",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "bin": {
-        "esteira": "./src/main.ts",
+        "esteira": "./dist/main.js",
       },
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
       },
     },
     "packages/codegen": {
       "name": "@esteira/codegen",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
       },
     },
     "packages/dashboard": {
       "name": "@esteira/dashboard",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "@types/react": "^19.3.3",
@@ -46,16 +46,16 @@
         "react-dom": "^19.3.1",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
         "react": "^19",
         "react-dom": "^19",
       },
     },
     "packages/editor": {
       "name": "@esteira/editor",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "dependencies": {
-        "@esteira/ui-model": "workspace:*",
+        "@esteira/ui-model": "^0.8.0",
       },
       "devDependencies": {
         "@esteira/dashboard": "workspace:*",
@@ -68,24 +68,24 @@
         "react-dom": "^19.3.1",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
         "react": "^19",
         "react-dom": "^19",
       },
     },
     "packages/http": {
       "name": "@esteira/http",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
       },
     },
     "packages/otel": {
       "name": "@esteira/otel",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "devDependencies": {
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/context-async-hooks": "^3.1.1",
@@ -93,18 +93,18 @@
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
         "@opentelemetry/api": "^1.9.0",
       },
     },
     "packages/ui-model": {
       "name": "@esteira/ui-model",
-      "version": "0.0.0",
+      "version": "0.8.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "*",
+        "@esteira/core": "^0.8.0",
       },
     },
   },

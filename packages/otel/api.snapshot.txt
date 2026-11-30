@@ -1,0 +1,4 @@
+# @esteira/otel
+value ESTEIRA_TRACER_NAME
+value otelObserver
+value otelTracing

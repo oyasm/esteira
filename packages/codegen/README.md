@@ -1,6 +1,6 @@
 # @esteira/codegen
 
-Generates the TypeScript declaration of an [Esteira](../../README.md) pipe from its JSON spec: the pipe a block editor (or `pipe.toJSON()`) wrote, as code you can read, review, type-check and keep. Private package, consumed by path; peer of `esteira`, no other dependency.
+Generates the TypeScript declaration of an [Esteira](../../README.md) pipe from its JSON spec: the pipe a block editor (or `pipe.toJSON()`) wrote, as code you can read, review, type-check and keep. Install: `npm install @esteira/codegen`; peer of `esteira`, no other dependency.
 
 ```ts
 import { toTypeScript } from "@esteira/codegen";

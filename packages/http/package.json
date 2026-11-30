@@ -1,18 +1,56 @@
 {
 	"name": "@esteira/http",
-	"version": "0.0.0",
-	"private": true,
+	"version": "0.8.0",
 	"description": "HTTP binding of esteira durable engines: a fetch handler (commands and SSE events) and a Transport that talks to it.",
+	"keywords": [
+		"esteira",
+		"http",
+		"sse",
+		"fetch",
+		"workflow",
+		"durable"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Hoyasumii/esteira.git",
+		"directory": "packages/http"
+	},
+	"homepage": "https://github.com/Hoyasumii/esteira/tree/main/packages/http#readme",
+	"bugs": {
+		"url": "https://github.com/Hoyasumii/esteira/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
-		".": "./src/index.ts"
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22"
 	},
 	"scripts": {
 		"test": "bun test",
-		"typecheck": "bun check"
+		"typecheck": "bun check",
+		"build": "bun ../../scripts/build-package.ts http"
 	},
 	"peerDependencies": {
-		"@esteira/core": "*"
+		"@esteira/core": "^0.8.0"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

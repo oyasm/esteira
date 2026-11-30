@@ -1,19 +1,55 @@
 {
 	"name": "@esteira/otel",
-	"version": "0.0.0",
-	"private": true,
+	"version": "0.8.0",
 	"description": "OpenTelemetry spans for esteira pipes: one span per node, nested as the pipe is, with no value in any span.",
+	"keywords": [
+		"esteira",
+		"opentelemetry",
+		"tracing",
+		"observability"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Hoyasumii/esteira.git",
+		"directory": "packages/otel"
+	},
+	"homepage": "https://github.com/Hoyasumii/esteira/tree/main/packages/otel#readme",
+	"bugs": {
+		"url": "https://github.com/Hoyasumii/esteira/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
-		".": "./src/index.ts"
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22"
 	},
 	"scripts": {
 		"test": "bun test",
-		"typecheck": "bun check"
+		"typecheck": "bun check",
+		"build": "bun ../../scripts/build-package.ts otel"
 	},
 	"peerDependencies": {
 		"@opentelemetry/api": "^1.9.0",
-		"@esteira/core": "*"
+		"@esteira/core": "^0.8.0"
 	},
 	"devDependencies": {
 		"@opentelemetry/api": "^1.9.0",
