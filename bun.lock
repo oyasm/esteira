@@ -11,6 +11,16 @@
         "typescript-language-service": "npm:typescript@5.9.3",
       },
     },
+    "packages/http": {
+      "name": "esteira-http",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@types/bun": "^1.4.4",
+      },
+      "peerDependencies": {
+        "esteira": "*",
+      },
+    },
     "packages/otel": {
       "name": "esteira-otel",
       "version": "0.0.0",
@@ -113,6 +123,8 @@
     "bun-types": ["bun-types@1.4.5", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-ECHn+9dhL3wv0G6u0+7dQvrnaimXiRDxxerYBmhTaLyJEEuvTPWk2Fye3XIf5Y++JIIiHKfQw4Z7V5D8KuiXbg=="],
 
     "esteira": ["esteira@link:.", {}],
+
+    "esteira-http": ["esteira-http@workspace:packages/http"],
 
     "esteira-otel": ["esteira-otel@workspace:packages/otel"],
 

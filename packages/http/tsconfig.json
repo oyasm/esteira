@@ -1,0 +1,13 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"paths": {
+			"esteira": ["../../src/index.ts"],
+			"esteira/durable": ["../../src/durable/index.ts"],
+			"esteira/observe": ["../../src/observe/index.ts"],
+			"esteira/testing": ["../../src/testing/index.ts"]
+		}
+	},
+	"include": ["src"],
+	"exclude": ["node_modules", "dist"]
+}
