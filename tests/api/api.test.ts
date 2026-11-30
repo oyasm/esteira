@@ -17,6 +17,8 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
  * plan counted six values (walker, manualClock, deferred, recordEvents, memoryStore, runStoreContract); the
  * other three follow from the ports having three implementable shapes. Types: ManualScheduler (its due and
  * fireDue are the point) and ContractApi (the { describe, test, expect } a suite takes).
+ * 0.9: @esteira/core/testing grows from 9 to 10 values: eventStoreContract, the suite for the third port a host
+ * implements (RunStore and Scheduler already have one); it cannot be an option of the other two suites.
  * 0.7: @esteira/core/observe grows from 3 to 5 values: applyEvent, the pure reducer of the monitor, and
  * createRunView, which builds the pending view it folds into; a UI keeps a RunView of its own from the events
  * (a live stream) and neither fits as an option of monitor(), which owns its state. @esteira/core/spec grows from 2
@@ -29,7 +31,7 @@ const BUDGET: Record<string, { values: number; types: number }> = {
 	"@esteira/core/observe": { values: 5, types: 3 },
 	"@esteira/core/spec": { values: 3, types: 4 },
 	"@esteira/core/durable": { values: 1, types: 5 },
-	"@esteira/core/testing": { values: 9, types: 9 },
+	"@esteira/core/testing": { values: 10, types: 9 },
 };
 
 function render(): string {

@@ -2,6 +2,8 @@
 
 ## Unreleased (0.9)
 
+- `@esteira/core/testing` gains `eventStoreContract(make, api?)`, the contract suite of an `EventStore`: unknown run reads empty, order, `read(runId, after)`, isolation between runs, copies in and out, empty append, and two concurrent appends losing nothing with each batch contiguous. `memoryEvents()` passes it. The docs warn that snapshots and records hold values in clear text and sketch a `sealedStore` wrapper that encrypts them.
+
 ## 0.8.0 (2026-11-30)
 
 The first published version. The sections below it (0.7 and earlier) record the development before publishing: none of them was released.
