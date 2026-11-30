@@ -23,4 +23,5 @@ export const stepKind: KindDef<StepNode> = {
 		if (node.options?.snapshot === false) marks.snapshot = false;
 		return marks;
 	},
+	entries: (node) => [node],
 };

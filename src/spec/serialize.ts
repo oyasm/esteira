@@ -5,6 +5,8 @@
 import type {
 	CompiledNode,
 	CompiledPipe,
+	NodeKind,
+	NodeMap,
 	PipeNode,
 	StepNode,
 	StrategyNode,
@@ -111,19 +113,28 @@ function whenOf(node: WhenNode): NodeSpec {
 		: { when: tag.path, run: target };
 }
 
+/**
+ * The spec of a node, by kind. Exhaustive over NodeKind, so a new kind fails to compile until toJSON writes
+ * it (or makes it opaque). A parallel group is written by stagesOf as a stage; as a node it is opaque.
+ */
+const SERIALIZE: {
+	readonly [K in NodeKind]: (node: NodeMap[K]) => NodeSpec;
+} = {
+	step: stepOf,
+	pipe: pipeOf,
+	strategy: strategyOf,
+	when: whenOf,
+	parallel: (node) => opaque(node, "function"),
+};
+
+function serializerOf<K extends NodeKind>(
+	node: NodeMap[K] & { readonly kind: K },
+): (node: NodeMap[K]) => NodeSpec {
+	return SERIALIZE[node.kind];
+}
+
 function nodeOf(node: CompiledNode): NodeSpec {
-	switch (node.kind) {
-		case "step":
-			return stepOf(node);
-		case "pipe":
-			return pipeOf(node);
-		case "strategy":
-			return strategyOf(node);
-		case "when":
-			return whenOf(node);
-		case "parallel":
-			return opaque(node, "function");
-	}
+	return serializerOf(node)(node);
 }
 
 /** Adds the policy of a step to the spec of its target; a policy JSON cannot express makes the node opaque. */

@@ -1,0 +1,118 @@
+/**
+ * Validation of a snapshot before resume: its plain shape, then the pipe, version and paths it was taken
+ * from. Every failure is an EsteiraError "snapshot-mismatch" with the reason and its own message.
+ *
+ * Layer: persist
+ */
+
+import { EsteiraError, type EsteiraErrorDetails } from "../domain/errors";
+import { kindOf } from "../domain/kinds";
+import type { CompiledPipe } from "../domain/node";
+import { versionOf } from "../domain/version";
+import type { SnapshotData, TrailEntry } from "../types";
+import { persistOf } from "./kinds";
+
+/** Builds the EsteiraError "snapshot-mismatch" that resume throws, with its own message. */
+function mismatch(
+	details: EsteiraErrorDetails["snapshot-mismatch"],
+	message: string,
+): EsteiraError<"snapshot-mismatch"> {
+	return new EsteiraError("snapshot-mismatch", details, message);
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+function isPlain(value: unknown): value is Record<string, unknown> {
+	if (!isRecord(value)) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+function shape(message: string): EsteiraError<"snapshot-mismatch"> {
+	return mismatch({ reason: "shape" }, `esteira: ${message}`);
+}
+
+/** True for a path that names a top-level stage (any branch of a parallel group). */
+function isStageKey(pipe: CompiledPipe, key: string): boolean {
+	return pipe.root.stages.some((stage) =>
+		kindOf(stage)
+			.entries(stage)
+			.some((entry) => entry.path === key),
+	);
+}
+
+const isTrailEntry = (entry: unknown): entry is TrailEntry =>
+	isRecord(entry) &&
+	typeof entry.path === "string" &&
+	typeof entry.status === "string";
+
+/** Type guard for the plain shape of a snapshot (the pipe is not consulted). */
+function isSnapshotData(snapshot: unknown): snapshot is SnapshotData {
+	return (
+		isRecord(snapshot) &&
+		typeof snapshot.pipe === "string" &&
+		typeof snapshot.version === "string" &&
+		typeof snapshot.runId === "string" &&
+		(snapshot.at === null || typeof snapshot.at === "string") &&
+		isPlain(snapshot.state) &&
+		Array.isArray(snapshot.trail) &&
+		snapshot.trail.every(isTrailEntry)
+	);
+}
+
+/** Reports the first field that breaks the shape, with its own message. */
+function shapeError(snapshot: unknown): EsteiraError<"snapshot-mismatch"> {
+	if (!isRecord(snapshot)) return shape("a snapshot must be an object");
+	for (const key of ["pipe", "version", "runId"] as const) {
+		if (typeof snapshot[key] !== "string")
+			return shape(`snapshot.${key} must be a string`);
+	}
+	if (snapshot.at !== null && typeof snapshot.at !== "string")
+		return shape("snapshot.at must be a string or null");
+	if (!isPlain(snapshot.state))
+		return shape("snapshot.state must be a plain object");
+	return shape("snapshot.trail must be an array of { path, status }");
+}
+
+/** Checks that the snapshot was taken from this pipe, at this version, with paths the pipe has. */
+function checkAgainstPipe(pipe: CompiledPipe, data: SnapshotData): void {
+	if (data.pipe !== pipe.name) {
+		throw mismatch(
+			{ reason: "pipe", expected: pipe.name, actual: data.pipe },
+			`esteira: snapshot of pipe "${data.pipe}" cannot resume pipe "${pipe.name}"`,
+		);
+	}
+	const version = versionOf(pipe);
+	if (data.version !== version) {
+		throw mismatch(
+			{ reason: "version", expected: version, actual: data.version },
+			`esteira: snapshot version ${data.version} does not match pipe "${pipe.name}" (${version}): its structure changed`,
+		);
+	}
+	for (const path of Object.keys(data.state)) {
+		const node = pipe.byPath.get(path);
+		if (node === undefined || !persistOf(node).stored || path === "") {
+			throw mismatch(
+				{ reason: "path", path },
+				`esteira: snapshot.state has "${path}", which is not a node of pipe "${pipe.name}"`,
+			);
+		}
+	}
+	if (data.at !== null && !isStageKey(pipe, data.at)) {
+		throw mismatch(
+			{ reason: "path", path: data.at },
+			`esteira: snapshot.at "${data.at}" is not a top-level step of pipe "${pipe.name}"`,
+		);
+	}
+}
+
+/** Checks a snapshot against the pipe; throws EsteiraError "snapshot-mismatch", or returns it typed as plain data. */
+export function validateSnapshot(
+	pipe: CompiledPipe,
+	snapshot: unknown,
+): SnapshotData {
+	if (!isSnapshotData(snapshot)) throw shapeError(snapshot);
+	checkAgainstPipe(pipe, snapshot);
+	return snapshot;
+}

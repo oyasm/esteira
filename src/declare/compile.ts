@@ -29,7 +29,13 @@ import {
 	noAsyncInSync,
 	validateName,
 } from "./compile-options";
-import { type PipeDef, pipeDefOf, type StageDef, shapeOf } from "./nodes";
+import {
+	type NodeShape,
+	type PipeDef,
+	pipeDefOf,
+	type StageDef,
+	shapeOf,
+} from "./nodes";
 
 export { declarationError, validateName };
 
@@ -117,23 +123,27 @@ function compileRun(value: Record<string, unknown>, at: At): StepNode {
 	);
 }
 
+/**
+ * The compiler of each node shape (what the literal looks like, not the kind it compiles to: a function and
+ * { run } both give a step). Exhaustive over NodeShape, so a new shape fails to compile until it compiles.
+ */
+const COMPILE: {
+	readonly [S in NodeShape]: (value: unknown, at: At) => CompiledNode;
+} = {
+	function: compileFunction,
+	pipe: compileMount,
+	mount: compileMount,
+	run: (value, at) => compileRun(literalOf(value, at), at),
+	when: (value, at) => compileWhen(literalOf(value, at), at, compileValue),
+	strategy: (value, at) =>
+		compileStrategy(literalOf(value, at), at, compileValue),
+};
+
 function compileValue(value: unknown, at: At): CompiledNode {
 	const shape = shapeOf(value);
 	if (typeof shape === "object")
 		throw declarationError(shape.code, shape.message, at);
-	switch (shape) {
-		case "function":
-			return compileFunction(value, at);
-		case "pipe":
-		case "mount":
-			return compileMount(value, at);
-		case "run":
-			return compileRun(literalOf(value, at), at);
-		case "when":
-			return compileWhen(literalOf(value, at), at, compileValue);
-		case "strategy":
-			return compileStrategy(literalOf(value, at), at, compileValue);
-	}
+	return COMPILE[shape](value, at);
 }
 
 function compileStages(def: PipeDef, prefix: string): CompiledNode[] {

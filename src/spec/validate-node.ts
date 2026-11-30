@@ -13,8 +13,11 @@ import {
 	CASE_FORBIDDEN,
 	hasOwnKey,
 	KINDS,
-	type Kind,
+	listKeys,
 	POLICY,
+	SHAPE_DEFS,
+	SPEC_SHAPES,
+	type SpecShape,
 	type Walker,
 	whenTargetKey,
 } from "./validate-shared";
@@ -31,11 +34,7 @@ interface Site {
 type Shape = Record<string, unknown>;
 
 /** The one kind a node is, or undefined after reporting why it has none (or several, or is opaque). */
-function kindOf(
-	w: Walker,
-	node: Shape,
-	site: Site,
-): Exclude<Kind, "opaque"> | undefined {
+function kindOf(w: Walker, node: Shape, site: Site): SpecShape | undefined {
 	const { pointer, path } = site;
 	const kinds = KINDS.filter((kind) => Object.hasOwn(node, kind));
 	if (kinds.includes("opaque")) {
@@ -54,19 +53,14 @@ function kindOf(
 		"invalid_shape",
 		pointer,
 		kinds.length === 0
-			? "a node needs one of the keys use, pipe, strategy, when or value"
-			: `a node has only one of the keys use, pipe, strategy, when and value (found ${kinds.join(", ")})`,
+			? `a node needs one of the keys ${listKeys(SPEC_SHAPES, "or")}`
+			: `a node has only one of the keys ${listKeys(SPEC_SHAPES, "and")} (found ${kinds.join(", ")})`,
 		path,
 	);
 	return undefined;
 }
 
-function checkKeys(
-	w: Walker,
-	node: Shape,
-	kind: Exclude<Kind, "opaque">,
-	site: Site,
-): void {
+function checkKeys(w: Walker, node: Shape, kind: SpecShape, site: Site): void {
 	const allowed = allowedKeys(kind, node);
 	for (const key of Object.keys(node)) {
 		if (allowed.includes(key)) continue;
@@ -187,7 +181,10 @@ function checkWhenPolicy(w: Walker, node: Shape, site: Site): void {
 	if (key === undefined || !isPlainObject(target)) return;
 	const where = at(site.pointer, key);
 	const inner = KINDS.find((kind) => Object.hasOwn(target, kind));
-	if (inner === "strategy" || inner === "when" || inner === "opaque")
+	if (
+		inner === "opaque" ||
+		(inner !== undefined && !SHAPE_DEFS[inner].takesWhenPolicy)
+	)
 		w.issue(
 			"invalid_policy",
 			where,
@@ -236,37 +233,27 @@ function checkWhenNode(w: Walker, node: Shape, site: Site): void {
 	checkWhenPolicy(w, node, site);
 }
 
-function checkBody(
-	w: Walker,
-	node: Shape,
-	kind: Exclude<Kind, "opaque">,
-	site: Site,
-): void {
-	switch (kind) {
-		case "use":
-			checkUse(w, node, site.pointer, site.path);
-			checkFrom(w, node, site);
-			break;
-		case "pipe":
-			checkPipeNode(w, node, site);
-			break;
-		case "strategy":
-			checkStrategyNode(w, node, site);
-			break;
-		case "when":
-			checkWhenNode(w, node, site);
-			break;
-		case "value":
-			checkTemplate(
-				w,
-				node.value,
-				at(site.pointer, "value"),
-				site.path,
-				site.avail,
-			);
-			break;
-	}
-}
+/** The body check of each spec shape. Exhaustive over SpecShape, so a new shape fails to compile until checked. */
+const CHECK_BODY: {
+	readonly [S in SpecShape]: (w: Walker, node: Shape, site: Site) => void;
+} = {
+	use(w, node, site) {
+		checkUse(w, node, site.pointer, site.path);
+		checkFrom(w, node, site);
+	},
+	pipe: checkPipeNode,
+	strategy: checkStrategyNode,
+	when: checkWhenNode,
+	value(w, node, site) {
+		checkTemplate(
+			w,
+			node.value,
+			at(site.pointer, "value"),
+			site.path,
+			site.avail,
+		);
+	},
+};
 
 /** One node of a spec: its kind, its keys, its body and its policy. */
 export function checkNode(
@@ -285,6 +272,6 @@ export function checkNode(
 	const kind = kindOf(w, node, site);
 	if (kind === undefined) return;
 	checkKeys(w, node, kind, site);
-	checkBody(w, node, kind, site);
+	CHECK_BODY[kind](w, node, site);
 	checkPolicy(w, node, pointer, path, mode);
 }

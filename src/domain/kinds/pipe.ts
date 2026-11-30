@@ -8,4 +8,5 @@ export const pipeKind: KindDef<PipeNode> = {
 	describe: (node) =>
 		node.path !== "" && node.pipe !== undefined ? { pipe: node.pipe } : {},
 	structure: () => ({}),
+	entries: (node) => [node],
 };

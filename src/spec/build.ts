@@ -24,7 +24,7 @@ import { compileTemplate, pathResolver, type State } from "./paths";
 import { writtenWithThen } from "./serialize";
 import { NO_CTX, tagged } from "./tags";
 import { validateSpec } from "./validate";
-import { whenTargetKey } from "./validate-shared";
+import { SPEC_SHAPES, type SpecShape, whenTargetKey } from "./validate-shared";
 
 type Spec = Record<string, unknown>;
 type Fn = (value: unknown, ctx: unknown) => unknown;
@@ -95,14 +95,11 @@ class Builder {
 
 	node(spec: NodeSpec, path: string, mode: Mode): unknown {
 		const s = spec as Spec;
-		if (typeof s.use === "string") return this.use(s, s.use);
-		if (Object.hasOwn(s, "value")) return this.value(s);
-		if (Object.hasOwn(s, "pipe")) return this.mount(s, mode);
-		if (typeof s.strategy === "string") return this.strategy(s, path, mode);
-		return this.when(s, path, mode);
+		return BUILD[shapeOf(s)](this, s, path, mode);
 	}
 
-	use(s: Spec, name: string): unknown {
+	use(s: Spec): unknown {
+		const name = s.use as string;
 		const fn = (this.registry.functions as Record<string, Fn>)[name] as Fn;
 		const hasFrom = Object.hasOwn(s, "from");
 		const from = hasFrom ? compileTemplate(s.from as Template) : undefined;
@@ -179,12 +176,20 @@ class Builder {
 		const policy = policyKeys(s);
 		if (legacy || Object.keys(policy).length === 0) {
 			// The target is passed whole as run (never spread), so a registry ref set on it is kept.
-			const target = this.node((legacy ? s.then : s.run) as NodeSpec, path, mode);
+			const target = this.node(
+				(legacy ? s.then : s.run) as NodeSpec,
+				path,
+				mode,
+			);
 			return { when: predicate, run: target };
 		}
 		// Policy on the when node is the policy of its target: build the target with it, so the registry
 		// ref stays on the built target, and mount it as the then target (same compiled node as { when, run, ...policy }).
-		const target = this.node({ ...(s.run as Spec), ...policy } as NodeSpec, path, mode);
+		const target = this.node(
+			{ ...(s.run as Spec), ...policy } as NodeSpec,
+			path,
+			mode,
+		);
 		return { when: predicate, then: target };
 	}
 
@@ -236,12 +241,35 @@ class Builder {
 	}
 }
 
-const POLICY_KEYS = ["retry", "timeout", "capture", "codec", "snapshot"] as const;
+type BuildFn = (b: Builder, s: Spec, path: string, mode: Mode) => unknown;
+
+/** The declaration node each spec shape builds; exhaustive over SpecShape, so a new shape must be built. */
+const BUILD: { readonly [S in SpecShape]: BuildFn } = {
+	use: (b, s) => b.use(s),
+	value: (b, s) => b.value(s),
+	pipe: (b, s, _path, mode) => b.mount(s, mode),
+	strategy: (b, s, path, mode) => b.strategy(s, path, mode),
+	when: (b, s, path, mode) => b.when(s, path, mode),
+};
+
+/** The shape of a validated spec node, which has exactly one shape key (when, as the last branch was before). */
+function shapeOf(s: Spec): SpecShape {
+	return SPEC_SHAPES.find((key) => Object.hasOwn(s, key)) ?? "when";
+}
+
+const POLICY_KEYS = [
+	"retry",
+	"timeout",
+	"capture",
+	"codec",
+	"snapshot",
+] as const;
 
 /** The policy keys present on a spec node. */
 function policyKeys(s: Spec): Spec {
 	const policy: Spec = {};
-	for (const key of POLICY_KEYS) if (Object.hasOwn(s, key)) policy[key] = s[key];
+	for (const key of POLICY_KEYS)
+		if (Object.hasOwn(s, key)) policy[key] = s[key];
 	return policy;
 }
 

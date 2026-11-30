@@ -3,6 +3,7 @@
  * outputs, kept choices). Restored values and preset choices are ignored inside a retried attempt.
  * Layer: exec.
  */
+import { kindOf } from "../domain/kinds";
 import type { CompiledNode, CompiledPipe } from "../domain/node";
 import { updateOutputs } from "./checkpoint";
 import { emitRestored } from "./emit";
@@ -13,9 +14,9 @@ import type { Frame, State } from "./state";
 /** Index of the top-level stage where runFrom starts (a parallel branch starts its whole group). */
 function startIndex(pipe: CompiledPipe, path: string): number {
 	const index = pipe.root.stages.findIndex((stage) =>
-		stage.kind === "parallel"
-			? stage.stages.some((branch) => branch.path === path)
-			: stage.path === path,
+		kindOf(stage)
+			.entries(stage)
+			.some((entry) => entry.path === path),
 	);
 	if (index >= 0) return index;
 	throw new RangeError(

@@ -10,4 +10,5 @@ export const parallelKind: KindDef<ParallelNode> = {
 			? { policy: { concurrency: node.concurrency } }
 			: {},
 	structure: () => ({}),
+	entries: (node) => node.stages,
 };

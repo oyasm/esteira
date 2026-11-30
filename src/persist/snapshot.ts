@@ -8,6 +8,7 @@
  */
 
 import { EsteiraError } from "../domain/errors";
+import { kindOf } from "../domain/kinds";
 import { type CompiledPipe, optionsOf } from "../domain/node";
 import { versionOf } from "../domain/version";
 import type { AnyRunOptions, Checkpoint } from "../exec/hooks";
@@ -64,14 +65,13 @@ export function atOf(
 	outputs: ReadonlyMap<string, unknown>,
 ): string | null {
 	for (const stage of pipe.root.stages) {
-		if (stage.kind === "parallel") {
-			const [first] = stage.stages;
-			if (
-				first !== undefined &&
-				!stage.stages.every((branch) => outputs.has(branch.path))
-			)
-				return first.name;
-		} else if (!outputs.has(stage.path)) return stage.name;
+		const entries = kindOf(stage).entries(stage);
+		const [first] = entries;
+		if (
+			first !== undefined &&
+			!entries.every((entry) => outputs.has(entry.path))
+		)
+			return first.name;
 	}
 	return null;
 }

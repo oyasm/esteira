@@ -7,4 +7,5 @@ export const whenKind: KindDef<WhenNode> = {
 	functions: (node) => [node.predicate],
 	describe: () => ({}),
 	structure: () => ({}),
+	entries: (node) => [node],
 };

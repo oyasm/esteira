@@ -21,4 +21,9 @@ export interface KindDef<N extends CompiledNode> {
 	functions(node: N): readonly NodeFn<unknown>[];
 	describe(node: N): DescriptionExtras;
 	structure(node: N): StructureMarks;
+	/**
+	 * The nodes a top-level stage of this kind stands for when runFrom or snapshot.at names a stage: the
+	 * branches of a parallel group, the node itself for any other kind.
+	 */
+	entries(node: N): readonly CompiledNode[];
 }

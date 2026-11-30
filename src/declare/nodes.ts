@@ -36,14 +36,8 @@ export type NodeShape =
 	| "when"
 	| "strategy";
 
-/** The keys that tell a literal node apart, and the shape each one stands for. */
-const SHAPE_OF_KEY = {
-	run: "run",
-	when: "when",
-	strategy: "strategy",
-	pipe: "mount",
-} as const;
-const SHAPE_KEYS = ["run", "when", "strategy", "pipe"] as const;
+/** @internal A shape written as an object literal, told apart by one key. */
+export type LiteralShape = Exclude<NodeShape, "function" | "pipe">;
 
 const RUN_KEYS = [
 	"run",
@@ -56,33 +50,57 @@ const RUN_KEYS = [
 	"snapshot",
 ] as const;
 
-/** @internal Keys each literal node accepts. A when accepts the keys of a run; the deprecated { when, then } only these two. */
-export const NODE_KEYS: {
-	readonly [K in Exclude<NodeShape, "function" | "pipe">]: readonly string[];
-} = {
-	mount: ["pipe", "from"],
-	run: RUN_KEYS,
-	when: ["when", ...RUN_KEYS],
-	strategy: ["strategy", "cases", "otherwise"],
+/** What recognition knows about a literal shape: the key that tells it apart and the keys it accepts. */
+interface LiteralDef {
+	readonly key: string;
+	readonly accepts: readonly string[];
+}
+
+/**
+ * @internal The literal shapes, in the order messages list their keys. Exhaustive over LiteralShape, so a new
+ * shape fails to compile until its key is given. A when accepts the keys of a run; the deprecated
+ * { when, then } only these two.
+ */
+export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
+	run: { key: "run", accepts: RUN_KEYS },
+	when: { key: "when", accepts: ["when", ...RUN_KEYS] },
+	strategy: { key: "strategy", accepts: ["strategy", "cases", "otherwise"] },
+	mount: { key: "pipe", accepts: ["pipe", "from"] },
 };
 const WHEN_THEN_KEYS: readonly string[] = ["when", "then"];
 
+const isLiteralShape = (name: string): name is LiteralShape =>
+	Object.hasOwn(LITERAL_SHAPES, name);
+
+/** Each shape key with its shape, in declaration order. */
+const SHAPE_BY_KEY: ReadonlyMap<string, LiteralShape> = new Map(
+	Object.keys(LITERAL_SHAPES)
+		.filter(isLiteralShape)
+		.map((shape) => [LITERAL_SHAPES[shape].key, shape]),
+);
+const SHAPE_KEYS: readonly string[] = [...SHAPE_BY_KEY.keys()];
+
+/** "a, b or c": the keys of a message, joined with the last word given. */
+function listKeys(keys: readonly string[], last: "or" | "and"): string {
+	return keys.length < 2
+		? keys.join("")
+		: `${keys.slice(0, -1).join(", ")} ${last} ${keys.at(-1)}`;
+}
+
 /** The keys that tell a literal node apart; in a when, run is the target, not a shape of its own. */
-function shapeKeys(
-	value: Record<string, unknown>,
-): (keyof typeof SHAPE_OF_KEY)[] {
+function shapeKeys(value: Record<string, unknown>): string[] {
 	const found = SHAPE_KEYS.filter((key) => Object.hasOwn(value, key));
 	return found.includes("when") ? found.filter((key) => key !== "run") : found;
 }
 
 /** Keys a node of this shape accepts, given the value (a when written with then keeps the old two keys). */
 function allowedKeys(
-	shape: Exclude<NodeShape, "function" | "pipe">,
+	shape: LiteralShape,
 	value: Record<string, unknown>,
 ): readonly string[] {
 	return shape === "when" && Object.hasOwn(value, "then")
 		? WHEN_THEN_KEYS
-		: NODE_KEYS[shape];
+		: LITERAL_SHAPES[shape].accepts;
 }
 
 /** @internal A plain object: created by a literal, Object.create(null) or new Object. */
@@ -127,16 +145,16 @@ export function shapeOf(
 	}
 	const found = shapeKeys(value);
 	const [only] = found;
-	if (found.length !== 1 || only === undefined) {
+	const shape = only === undefined ? undefined : SHAPE_BY_KEY.get(only);
+	if (found.length !== 1 || shape === undefined) {
 		return {
 			code: "invalid-node",
 			message:
 				found.length === 0
-					? "an object node needs one of the keys run, when, strategy or pipe"
-					: `an object node has only one of the keys run, when, strategy and pipe (found ${found.join(", ")})`,
+					? `an object node needs one of the keys ${listKeys(SHAPE_KEYS, "or")}`
+					: `an object node has only one of the keys ${listKeys(SHAPE_KEYS, "and")} (found ${found.join(", ")})`,
 		};
 	}
-	const shape = SHAPE_OF_KEY[only];
 	if (
 		shape === "when" &&
 		Object.hasOwn(value, "then") &&

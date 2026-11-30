@@ -30,25 +30,52 @@ export interface Walker extends Sink {
 }
 
 export type Code = SpecIssue["code"];
-export const KINDS = [
+/**
+ * The keys that tell a spec node apart, one per shape, in the order the messages list them. The spec is
+ * dispatched by these keys, not by NodeKind: a use, a value and a pipe all build a step or a mounted pipe.
+ */
+export const SPEC_SHAPES = [
 	"use",
 	"pipe",
 	"strategy",
 	"when",
 	"value",
-	"opaque",
 ] as const;
+export type SpecShape = (typeof SPEC_SHAPES)[number];
+/** The shape keys plus opaque, which toJSON writes and validation rejects. */
+export const KINDS = [...SPEC_SHAPES, "opaque"] as const;
 export type Kind = (typeof KINDS)[number];
 export const POLICY = ["retry", "timeout", "capture", "codec", "snapshot"];
-export const ALLOWED: {
-	readonly [K in Exclude<Kind, "opaque">]: readonly string[];
-} = {
-	use: ["use", "from", ...POLICY],
-	pipe: ["pipe", "from", ...POLICY],
-	strategy: ["strategy", "cases", "otherwise"],
-	when: ["when", "run", "then", ...POLICY],
-	value: ["value", "capture", "codec", "snapshot"],
+
+/** What validation knows about each spec shape. */
+export interface ShapeDef {
+	/** The keys a node of this shape accepts. */
+	readonly accepts: readonly string[];
+	/** Whether it can be the run of a when that carries policy (the policy goes on it). */
+	readonly takesWhenPolicy: boolean;
+}
+
+/** Exhaustive over SpecShape, so a new shape fails to compile until its keys are listed. */
+export const SHAPE_DEFS: { readonly [S in SpecShape]: ShapeDef } = {
+	use: { accepts: ["use", "from", ...POLICY], takesWhenPolicy: true },
+	pipe: { accepts: ["pipe", "from", ...POLICY], takesWhenPolicy: true },
+	strategy: {
+		accepts: ["strategy", "cases", "otherwise"],
+		takesWhenPolicy: false,
+	},
+	when: { accepts: ["when", "run", "then", ...POLICY], takesWhenPolicy: false },
+	value: {
+		accepts: ["value", "capture", "codec", "snapshot"],
+		takesWhenPolicy: true,
+	},
 };
+
+/** "a, b or c": the keys of a message, joined with the last word given. */
+export function listKeys(keys: readonly string[], last: "or" | "and"): string {
+	return keys.length < 2
+		? keys.join("")
+		: `${keys.slice(0, -1).join(", ")} ${last} ${keys.at(-1)}`;
+}
 /** Which key holds the target of a when spec: run, the deprecated then, both (invalid) or none (invalid). */
 export function whenTargetKey(
 	node: Record<string, unknown>,
@@ -60,12 +87,12 @@ export function whenTargetKey(
 }
 /** The keys a node of this kind accepts; a when written with the deprecated then takes no policy. */
 export function allowedKeys(
-	kind: Exclude<Kind, "opaque">,
+	kind: SpecShape,
 	node: Record<string, unknown>,
 ): readonly string[] {
 	return kind === "when" && whenTargetKey(node) === "then"
 		? ["when", "then"]
-		: ALLOWED[kind];
+		: SHAPE_DEFS[kind].accepts;
 }
 export const STEP_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 export const RESERVED = new Set(["input", "parent", "parallel", ...FORBIDDEN]);

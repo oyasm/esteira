@@ -2,7 +2,13 @@
  * The work of a node by kind, for one attempt: the function of a step, a mounted pipe, the case of a
  * strategy, the target of a when, the branches of a parallel group. Layer: exec.
  */
-import type { CompiledNode, PipeNode, StrategyNode } from "../domain/node";
+import type {
+	CompiledNode,
+	NodeKind,
+	NodeMap,
+	PipeNode,
+	StrategyNode,
+} from "../domain/node";
 import { decideWhen, invoke } from "./call";
 import { choose } from "./choose";
 import type { Driver } from "./driver";
@@ -22,6 +28,38 @@ export interface Runners {
 	readonly unrecorded: StageRunner;
 }
 
+/** The work of one attempt of a node of one kind. */
+type Work<N extends CompiledNode> = (
+	r: Runners,
+	d: Driver,
+	f: Frame,
+	node: N,
+	level: Level,
+	scope: Scope,
+	attempt: number,
+) => Maybe<unknown>;
+
+/**
+ * The work of each kind. Exhaustive over NodeKind, so a new kind fails to compile until it runs. A step and
+ * a when run as targets (no events of their own beyond the node's); see runTarget.
+ */
+const WORK: { readonly [K in NodeKind]: Work<NodeMap[K]> } = {
+	step: runTarget,
+	when: runTarget,
+	pipe: runNested,
+	strategy: runStrategy,
+	parallel: (r, d, f, node, level, scope) =>
+		d.parallel(f, node, level, scope, (branch, inner, s) =>
+			r.stage(d, f, branch, inner, s),
+		),
+};
+
+function workOf<K extends NodeKind>(
+	node: NodeMap[K] & { readonly kind: K },
+): Work<NodeMap[K]> {
+	return WORK[node.kind];
+}
+
 /** The work of a node, by kind, for one attempt. */
 export function body(
 	r: Runners,
@@ -32,19 +70,7 @@ export function body(
 	scope: Scope,
 	attempt: number,
 ): Maybe<unknown> {
-	switch (node.kind) {
-		case "step":
-		case "when":
-			return runTarget(r, d, f, node, level, scope, attempt);
-		case "pipe":
-			return runNested(r, d, f, node, level, scope, attempt);
-		case "strategy":
-			return runStrategy(r, d, f, node, level, scope, attempt);
-		case "parallel":
-			return d.parallel(f, node, level, scope, (branch, inner, s) =>
-				r.stage(d, f, branch, inner, s),
-			);
-	}
+	return workOf(node)(r, d, f, node, level, scope, attempt);
 }
 
 /**
