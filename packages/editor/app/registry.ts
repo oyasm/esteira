@@ -1,6 +1,6 @@
 /**
  * The in-memory registry of the example app: one function for each name of the example manifest, so the
- * spec in the editor can be run with pipe.fromJSON. Layer: editor (example)
+ * spec in the editor can be built with pipe.fromJSON by the example server. Its `approve` is the validate of the wait. Layer: editor (example)
  */
 import { pipe } from "esteira";
 import type { Registry } from "esteira/spec";
@@ -18,7 +18,13 @@ export const registry: Registry = {
 		payManual: () => later({ paid: "manual" }),
 		charge: (amount: unknown) => later(Number(amount) || 0, 80),
 		refund: () => undefined,
-		approve: (payload: unknown) => payload,
+		approve: (payload: unknown) => {
+			if (typeof payload !== "object" || payload === null)
+				throw new TypeError("the answer must be an object");
+			if (!("approved" in payload) || typeof payload.approved !== "boolean")
+				throw new TypeError("approved (boolean) is required");
+			return { approved: payload.approved };
+		},
 	},
 	pipes: { enrich: pipe("enrich")({ score: () => later(3) }) },
 	codecs: {},

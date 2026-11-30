@@ -10,7 +10,7 @@
 	"scripts": {
 		"test": "bun test",
 		"typecheck": "bun check",
-		"dev": "bun ./app/index.html"
+		"dev": "bun app/server.ts"
 	},
 	"dependencies": {
 		"esteira-ui-model": "workspace:*"
@@ -21,6 +21,8 @@
 		"react-dom": "^19"
 	},
 	"devDependencies": {
+		"esteira-dashboard": "workspace:*",
+		"esteira-http": "workspace:*",
 		"@types/bun": "^1.4.4",
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",

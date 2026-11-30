@@ -1,58 +1,104 @@
 /**
- * The example app: the editor with the example manifest, the live JSON of the spec, and a run button
- * that builds the spec with pipe.fromJSON over an in-memory registry and shows renderTree. Layer: editor (example)
+ * The example app: the editor on the left and, on the right, a Run button over the dashboard components
+ * (run list, actions, tree, timeline) of the server in app/server.ts. Run registers the spec (POST
+ * /api/pipes) and starts it; approving the wait is done in the dashboard. Layer: editor (example)
  */
-import { pipe } from "esteira";
-import { monitor, renderTree } from "esteira/observe";
 import type { PipeSpec } from "esteira/spec";
+import { httpTransport } from "esteira-http";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import {
+	DashboardStyles,
+	RunActions,
+	RunList,
+	RunTimeline,
+	RunTree,
+} from "../../dashboard/src";
 import { spec as example, manifest } from "../src/fixtures";
-import { SpecEditor, specJSON } from "../src/index";
-import { registry } from "./registry";
+import { SpecEditor } from "../src/index";
 
-async function runSpec(spec: PipeSpec, input: unknown): Promise<string> {
-	const runnable = pipe.fromJSON(spec, registry);
-	const watch = monitor();
-	const runId = `run-${Date.now()}`;
-	const outcome = await runnable.start(input, { observers: [watch], runId });
-	const tree = renderTree(runnable.describe(), watch.get(runId));
-	return `${tree}\n\nstatus: ${outcome.status}`;
+const transport = httpTransport(`${location.origin}/api`);
+
+// The answer the wait takes (its validate is the `approve` function of the registry).
+const approvalSchema = {
+	type: "object",
+	properties: {
+		approved: { type: "boolean", title: "Approved", default: true },
+	},
+};
+
+/** Registers the spec on the server and starts a run of it; resolves the run id, or throws a message. */
+async function registerAndStart(spec: PipeSpec, input: unknown) {
+	const registered = await fetch("/api/pipes", {
+		method: "POST",
+		body: JSON.stringify(spec),
+	});
+	if (!registered.ok) throw new Error(JSON.stringify(await registered.json()));
+	const started = await transport.request({
+		type: "start",
+		pipe: spec.name,
+		input,
+	});
+	if (started.type === "error") throw new Error(started.error.message);
+	if (started.type !== "run" || !started.run) throw new Error("no run started");
+	return started.run.runId;
 }
 
-function RunPanel(props: { readonly spec: PipeSpec }) {
+interface RunBarProps {
+	readonly spec: PipeSpec;
+	readonly onStarted: (runId: string) => void;
+}
+
+function RunBar({ spec, onStarted }: RunBarProps) {
 	const [input, setInput] = useState('{"userId": "u1"}');
-	const [output, setOutput] = useState("");
+	const [error, setError] = useState("");
 	const run = () =>
 		Promise.resolve()
-			.then(() => runSpec(props.spec, JSON.parse(input)))
-			.then(setOutput, (error: unknown) => setOutput(String(error)));
+			.then(() => registerAndStart(spec, JSON.parse(input)))
+			.then(
+				(runId) => {
+					setError("");
+					onStarted(runId);
+				},
+				(failure: unknown) => setError(String(failure)),
+			);
 	return (
 		<section className="run">
 			<label className="field">
 				<span>input</span>
-				<input
-					value={input}
-					onChange={(event) => setInput(event.target.value)}
-				/>
+				<input value={input} onChange={(e) => setInput(e.target.value)} />
 			</label>
 			<button type="button" onClick={run}>
-				run
+				Run
 			</button>
-			<pre>{output}</pre>
+			{error ? <p className="refused">{error}</p> : null}
 		</section>
 	);
 }
 
 function App() {
 	const [spec, setSpec] = useState(example);
+	const [runId, setRunId] = useState<string>();
 	return (
 		<div className="app">
+			<DashboardStyles />
 			<SpecEditor spec={spec} manifest={manifest} onChange={setSpec} />
-			<aside className="output">
-				<RunPanel spec={spec} />
-				<h3>JSON</h3>
-				<pre className="json">{specJSON(spec)}</pre>
+			<aside className="output esteira-dash">
+				<RunBar spec={spec} onStarted={setRunId} />
+				<RunList transport={transport} onSelect={setRunId} />
+				{runId ? (
+					<>
+						<RunActions
+							transport={transport}
+							runId={runId}
+							schemas={{ approval: approvalSchema }}
+						/>
+						<RunTree transport={transport} runId={runId} />
+						<RunTimeline transport={transport} runId={runId} />
+					</>
+				) : (
+					<p className="hint">Run the spec, or select a run.</p>
+				)}
 			</aside>
 		</div>
 	);

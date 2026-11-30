@@ -4,8 +4,12 @@
 		"jsx": "react-jsx",
 		"paths": {
 			"esteira": ["../../src/index.ts"],
+			"esteira/durable": ["../../src/durable/index.ts"],
 			"esteira/observe": ["../../src/observe/index.ts"],
+			"esteira/testing": ["../../src/testing/index.ts"],
 			"esteira/spec": ["../../src/spec/index.ts"],
+			"esteira-dashboard": ["../dashboard/src/index.ts"],
+			"esteira-http": ["../http/src/index.ts"],
 			"esteira-ui-model": ["../ui-model/src/index.ts"]
 		}
 	},

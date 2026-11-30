@@ -48,6 +48,8 @@
         "@types/bun": "^1.4.4",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
+        "esteira-dashboard": "workspace:*",
+        "esteira-http": "workspace:*",
         "happy-dom": "^21.0.4",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",

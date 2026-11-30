@@ -38,11 +38,22 @@ Every structural change is an operation of `esteira-ui-model` (`insertStage`, `m
 their rules. The blocks carry class names (`block`, `block-<kind>`, `invalid`, `selected`, `lane`, ...) and no
 styles: `app/styles.css` is an example.
 
-## Example app
+## Run the example
 
-`bun run editor:dev` (from the root) serves `app/index.html` with Bun's HTML bundler: the editor with an
-example manifest, the live JSON of the spec, and a "run" button that builds the spec with `pipe.fromJSON` over
-an in-memory registry and prints `renderTree` of the run (the example suspends at its `wait`).
+`bun run editor:dev` (from the root, port 3000 or `PORT`) starts `app/server.ts`: an in-memory engine
+(`memoryStore` and `memoryEvents` of `esteira/testing`) over an example registry, `esteira-http` under `/api`
+and the app at `/`, served by Bun's HTML bundler. The page has the editor on the left and, on the right, the
+components of `esteira-dashboard` (`RunList`, `RunActions`, `RunTree`, `RunTimeline`) over `httpTransport`.
+
+1. Edit the spec (the default one ends in a `wait` named `approval`).
+2. Press **Run**: the app posts the spec to `POST /api/pipes`, which validates it and builds it with
+   `pipe.fromJSON` over the registry (an invalid spec is answered 422 with its `issues`), then starts a run.
+3. The run suspends at the wait; answer it with **Approve** in `RunActions` (its `validate` is the `approve`
+   function of `app/registry.ts`, which wants `{ approved: boolean }`) and watch the tree and the timeline follow.
+
+`createEngine` takes a fixed map of pipes, so registering one builds a new engine over the same store and
+events (`app/host.ts`); runs and history survive, and a suspended run of an older version of the pipe refuses
+its signal with a snapshot mismatch. `app/roundtrip.test.ts` runs these steps over HTTP.
 
 ## Tests
 
