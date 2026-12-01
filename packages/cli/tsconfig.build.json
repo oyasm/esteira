@@ -34,6 +34,9 @@
 			],
 			"@esteira/editor": [
 				"../editor/dist/index.d.ts"
+			],
+			"@esteira/mcp": [
+				"../mcp/dist/index.d.ts"
 			]
 		}
 	},

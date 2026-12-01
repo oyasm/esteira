@@ -1,0 +1,8 @@
+# @esteira/mcp
+type ChildOptions
+type CliResult
+type ProjectOptions
+type RunCli
+type ServerOptions
+value childCli
+value createServer

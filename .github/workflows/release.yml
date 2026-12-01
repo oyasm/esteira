@@ -40,6 +40,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           npm publish --provenance --access public
-          for name in ui-model http otel codegen cli dashboard editor; do
+          for name in ui-model http otel codegen cli dashboard editor mcp; do
             (cd "packages/$name" && npm publish --provenance --access public)
           done

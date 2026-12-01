@@ -25,7 +25,7 @@ npm install @esteira/core    # or: bun add @esteira/core, pnpm add @esteira/core
 - Runs on Bun, Node >= 22 and in the browser (no `node:` imports).
 - Five entry points: `@esteira/core`, `@esteira/core/observe`, `@esteira/core/spec`, `@esteira/core/durable` and `@esteira/core/testing` (see [API](#api)).
 
-The companion packages are installed the same way, each with `@esteira/core` as a peer: `@esteira/cli`, `@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard` and `@esteira/editor` (see [Packages](#packages)).
+The companion packages are installed the same way, each with `@esteira/core` as a peer: `@esteira/cli`, `@esteira/otel`, `@esteira/http`, `@esteira/ui-model`, `@esteira/codegen`, `@esteira/dashboard`, `@esteira/editor` and `@esteira/mcp` (see [Packages](#packages)).
 
 ## Quick start
 
@@ -178,7 +178,7 @@ Nodes are **object literals**. There are no helper functions such as `step()` or
 | Conditional    | `{ when, run, ...policy }`                                                   | `T \| undefined`              |
 | Strategy       | `{ strategy, cases, otherwise? }`                                            | the union of the case outputs |
 | Map            | `{ map, run, concurrency?, settle?, retry?, timeout?, capture? }`            | the list of results (`R[]`)   |
-| Parallel stage | `{ parallel: { a, b }, concurrency?, settle? }`                              | one key per branch            |
+| Parallel stage | `{ parallel: { a, b }, concurrency?, settle?, needs? }`                      | one key per branch            |
 
 `run` is a function or a mounted pipe (`{ pipe, from }`). A node is recognized by the keys `run`, `when`, `strategy`, `pipe` or `map` (in a conditional and in a map, `run` is the target).
 
@@ -200,6 +200,45 @@ Each branch is a named step and enters the state; branches receive the state fro
 With `settle: true` every branch runs to its end and enters the state as `{ ok: true, value }` or `{ ok: false, error }` (the original error): a failure no longer cancels the siblings, and the group ends `ok`. The failed branch still ends `error` in the events, the trail and the monitor. An abort of the run, or an error from `onSnapshot`, still fails the run. `concurrency` works as without settle, and a sync pipe runs the branches one after the other.
 
 Snapshots store each outcome: `{ ok: true, value }` (the value through the branch codec, if any) or `{ ok: false, error: { name, message } }`. `resume` restores a failed branch as that stored form, without running it again; `resume(snapshot, { rerun: ["cargo"] })` runs the paths given again (with everything below them). `settle` is part of the snapshot `version`. In JSON it is `"settle": true` on the parallel stage.
+
+### Parallel with needs
+
+```ts
+{
+	parallel: {
+		build: buildApp,
+		lint: runLint,
+		test: (s: { input: Repo; build: Build }) => runTests(s.build),
+		deploy: (s: { input: Repo; build: Build; test: Tested; lint: Lint }) => deploy(s.build),
+	},
+	needs: { test: ["build"], deploy: ["build", "test", "lint"] },
+	concurrency: 2,
+}
+```
+
+`needs` makes the group a graph of branches (a DAG): `{ [branch]: names of sibling branches it waits for }`. See `examples/ci.ts` (`bun run example:ci`).
+
+- **Start.** A branch starts only after every branch it needs ended `ok` (or `restored`). Among the ready ones the order is the declaration order, and `concurrency` still limits how many run at once. A branch without `needs` behaves as before.
+- **State.** A branch with `needs` receives the state from before the group plus the outputs of all its ancestors, the transitive closure of its `needs` (`deploy` above sees `build`, `test` and `lint`, and `test` sees only `build`). With `settle: true` they come as `{ ok, value }` outcomes.
+- **Failure without `settle`.** As in any group: the first failure cancels the running branches (`ctx.signal` aborts), the ones not started end `skipped` (that includes every dependent), and the group rejects with the original error.
+- **Failure with `settle`.** The dependents of a branch that failed, direct and transitive, do not run: they end `skipped` (a `node:end` without `node:start`) and enter the state as `{ ok: false, error }`, the error being an `EsteiraError` with code `"dependency"` and `details: { path, needs }`. The other branches go on and the group ends `ok`.
+- **Suspension.** A branch held back by a suspended ancestor (a `wait`) emits no event and stays `pending`; the group suspends when the rest ends, and on `resume` the restored branches count as done and free their dependents. A sync pipe runs the branches in a stable topological order, ties broken by declaration order.
+- **Rerun.** `resume(snapshot, { rerun: ["test"] })` runs `test` again but does not run again the dependents that had completed: they stay restored. Name them in `rerun` as well to run them again.
+- **Version.** The order of the names inside a list of `needs` does not change the snapshot `version`; the set of dependencies does.
+- **Declaration.** A name that is not a sibling, a branch that needs itself and a cycle are `EsteiraError` `"declaration"` with code `"invalid-needs"` (also from `pipe.fromJSON`).
+
+> **Annotate `s` in a branch with `needs`:** `test: (s: { input: Repo; build: Build }) => ...`. The output of a sibling cannot be inferred inside the same object literal (the same limit as the item of a `map`), so the branch states what it reads and the declaration checks the annotation against the state before the group plus the outputs of its ancestors (as outcomes with `settle`); a mismatch is a type error with a message that starts with "esteira:". Only branches written as functions get the wider state; a branch written as `{ run, retry, ... }` or `{ pipe, from }` with `needs` receives the wider state at runtime, but its type does not know it. To give such a branch a retry, write it as a function that runs a nested pipe, which carries the policies (and pass the signal on):
+
+```ts
+const runTests = pipe<Build, Tested>("tests")({
+	result: { run: (s, ctx) => tests(s.input, ctx.signal), retry: { times: 2 } },
+});
+
+// in the group:
+test: (s: { input: Repo; build: Build }, ctx) => runTests.run(s.build, { signal: ctx.signal }),
+```
+
+In JSON, `"needs": { "test": ["build"] }` goes on the parallel stage, and inside `test` the ancestors are in scope: `"$build"` resolves to the output of `build` (and `"$build"` in `lint`, which does not need it, is a `validateSpec` issue). `needs` appears in `describe()` (`policy.needs`, only the branches that have dependencies), in `renderTree` (`needs=build,lint` on the branch line), in `toMermaid` (an edge from each ancestor to its dependent) and in the snapshot `version`, in every case only when present: a pipe without `needs` keeps its version, so its stored snapshots keep resuming.
 
 ### Strategy
 
@@ -269,6 +308,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   | `"declaration"`       | a declaration cannot run (thrown where it is declared)   | `code`, `pipe`, `path`                                      |
   | `"invalid-spec"`      | `pipe.fromJSON` got a spec it cannot load                | `issues`, `pipe`                                            |
   | `"snapshot-mismatch"` | `resume` got a snapshot this pipe cannot resume          | `reason`, `expected?`, `actual?`, `path?`                   |
+  | `"dependency"`        | a branch did not run because a branch it needs failed (only inside the outcomes of a group with `settle`) | `path`, `needs`                                 |
 
   ```ts
   import { EsteiraError } from "@esteira/core";
@@ -285,6 +325,33 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
 - **Clock:** every `now`, retry delay and timeout goes through `options.clock` (the system clock by default; any object with `now()` and `sleep(ms, signal?)`), so tests can use a manual clock.
 
+
+### Steps that run processes
+
+`ctx.signal` is cooperative: Esteira aborts it (timeout, abort of the run, a failing sibling or map item) but cannot stop a process the step started. Pass the signal on, so the abort kills the process:
+
+```ts
+import { spawn } from "node:child_process";
+
+const build = {
+	run: (s: { input: Repo }, ctx: Context<Repo>) =>
+		new Promise<void>((resolve, reject) => {
+			const child = spawn("npm", ["run", "build"], { cwd: s.input.dir, signal: ctx.signal });
+			child.on("error", (error) => (ctx.signal.aborted ? undefined : reject(error))); // a failure to spawn; an abort is settled on close
+			child.on("close", (code) =>
+				ctx.signal.aborted
+					? reject(ctx.signal.reason)
+					: code === 0
+						? resolve()
+						: reject(new Error(`build exited with ${code}`)),
+			);
+		}),
+	timeout: { ms: 600_000, settle: true },
+	retry: { times: 1 },
+};
+```
+
+Settle the promise on `"close"`, not on the `"error"` event: on an abort Node (and Bun) emit `"error"` with an `AbortError` at once, before the process has exited, so rejecting there would let the retry start with the old process still alive. In Bun, `Bun.spawn({ cmd, signal: ctx.signal })` does the same (await `child.exited`). With a retry, prefer `timeout: { ms, settle: true }`: the attempt fails with `"timeout"` at once, but the next one starts only after the aborted process has exited, so two attempts never run the same process at the same time.
 
 ## Concurrency is I/O concurrency
 
@@ -349,7 +416,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **`onSnapshot`** is called after each completed step and awaited before the next one. The guarantee is **at least once**: if the process dies after a step's side effect and before its snapshot is stored, that step runs again on resume. Steps with side effects must be idempotent; `ctx.runId` and `ctx.path` are the same on resume, so `${ctx.runId}:${ctx.path}` is a ready idempotency key.
 - **If `onSnapshot` throws**, the run stops with that error, unwrapped (`failureOf(error).phase === "snapshot"`). When a step fails, `failureOf(error).snapshot` is the last snapshot (only when `onSnapshot` was given).
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot. `resume(snapshot, { rerun: [path] })` runs the given paths again (and everything below them) although the snapshot holds them; an unknown path is a `TypeError`.
-- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false` and each `settle`. `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path), `"items"` (the list of a map it stopped in has another length now) or `"signal"` (a signal for a path or token that is not waiting in it). Changing the body of a function without changing the structure is **not** detected.
+- **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false`, each `settle` and each `needs` (only when present; the order of the names inside a list of `needs` does not matter). `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path), `"items"` (the list of a map it stopped in has another length now) or `"signal"` (a signal for a path or token that is not waiting in it). Changing the body of a function without changing the structure is **not** detected.
 - **Manual version:** `pipe(name, { version: "2026-11" })` (or `pipe.sync(name, { version })`, or `"version"` at the root of a JSON spec) stores that string as the snapshot `version` in place of the hash, and `resume` compares with it. Snapshots then resume across any change of the steps (bodies, order, new steps), and a different version throws `"snapshot-mismatch"` with reason `"version"`: change it when old snapshots must stop resuming. `toJSON()` writes it back. Without it, nothing changes.
 - **Migrations:** `pipe(name, { version: "3", migrate: { "1": (s) => ({ ...s, version: "2", state: rename(s.state) }), "2": (s) => ({ ...s, version: "3" }) } })` carries old snapshots forward instead of refusing them. The key is the version a snapshot has (a manual version or the hash `"1:…"`); `resume` and `cancel` run the migration of that version, then of the version it returned, until the snapshot has the version of the pipe, and then check it as usual. Migrations are synchronous, pure functions of plain data (they may run more than once); what one throws rises as it is (`failureOf` phase `"snapshot"`), a result that is not a snapshot is `"snapshot-mismatch"` `"shape"` and a chain that does not move forward is `"version"`. TypeScript only: `migrate` is not part of the JSON spec. For durable runs, see [Deploying a new version](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md#deploying-a-new-version).
 - Storing snapshots (file, database) is up to you.
@@ -381,6 +448,7 @@ Project documents: [SECURITY.md](https://github.com/Hoyasumii/esteira/blob/main/
 | `@esteira/dashboard` | React components to list, watch and operate durable runs |
 | `@esteira/editor` | a React block editor whose state is the JSON spec |
 | `@esteira/cli` | the `esteira` command: list, draw (tree, Mermaid, mermaid.live link, HTML page), run, resume and inspect pipes and snapshots |
+| `@esteira/mcp` | the `esteira-mcp` server (Model Context Protocol): tools for an AI to write a JSON spec, validate, draw and generate it, and to run and inspect pipes |
 
 Each has its own README in [`packages/`](https://github.com/Hoyasumii/esteira/tree/main/packages). The dashboard and the editor are experimental: they are tested in a simulated DOM, not yet in every browser.
 

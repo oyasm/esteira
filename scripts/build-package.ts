@@ -27,6 +27,7 @@ export const PACKAGES = [
 	"cli",
 	"dashboard",
 	"editor",
+	"mcp",
 ] as const;
 
 /** Files copied into dist as they are: package -> [source, name in dist]. */

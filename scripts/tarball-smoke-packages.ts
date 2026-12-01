@@ -2,7 +2,8 @@
  * Smoke of every package from its tarball: packs @esteira/core and each packages/* into a scratch directory,
  * installs all the .tgz (plus the peers react, react-dom and @opentelemetry/api, from the registry) into an
  * empty project, and runs one .mjs on Node >= 22 and on Bun that imports every package and uses it once. The
- * esteira bin then draws and serializes a pipe of a module of that project. The scratch directory is
+ * esteira bin then draws and serializes a pipe of a module of that project, and the esteira-mcp bin answers an
+ * initialize over stdio. The scratch directory is
  * ESTEIRA_SMOKE_DIR or the system temporary directory. Layer: tooling (not shipped).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -33,6 +34,7 @@ import { toTypeScript } from "@esteira/codegen";
 import { DashboardStyles, RunList } from "@esteira/dashboard";
 import { SpecEditor, specJSON } from "@esteira/editor";
 import { fetchHandler, httpTransport } from "@esteira/http";
+import { childCli, createServer } from "@esteira/mcp";
 import { ESTEIRA_TRACER_NAME, otelObserver } from "@esteira/otel";
 import { blocksOf, ghostRegistry, validateSpecWith } from "@esteira/ui-model";
 import { createElement } from "react";
@@ -72,6 +74,10 @@ const out = [];
 const io = { out: (t) => out.push(t), err() {}, raw() {}, isTTY: false, cwd: process.cwd(), tmpdir: process.cwd(), open() {} };
 assert.equal(await cli(["tree", "flows.mjs"], io), 0);
 assert.match(out.join("\\n"), /plusOne/);
+
+// mcp: the server is built over the manifest, unconnected
+assert.equal(typeof createServer({ manifest }).connect, "function");
+assert.equal(typeof childCli, "function");
 console.log("ok " + (typeof Bun === "undefined" ? "node " + process.versions.node : "bun " + Bun.version));
 `;
 
@@ -154,6 +160,33 @@ try {
 	if (!link.startsWith("https://mermaid.live/edit#pako:"))
 		throw new Error(`esteira mermaid --link printed:\n${link}`);
 	console.log("ok bin esteira (tree, json --strict, mermaid --link)");
+
+	// the MCP bin, as a client starts it: one initialize on stdin, the answer on stdout
+	const hello = {
+		jsonrpc: "2.0",
+		id: 1,
+		method: "initialize",
+		params: {
+			protocolVersion: "2025-06-18",
+			capabilities: {},
+			clientInfo: { name: "smoke", version: "0" },
+		},
+	};
+	const served = Bun.spawnSync(
+		[join(project, "node_modules/.bin/esteira-mcp"), "--allow-run"],
+		{
+			cwd: project,
+			stdin: Buffer.from(`${JSON.stringify(hello)}\n`),
+			stderr: "pipe",
+			timeout: 30_000,
+		},
+	);
+	const answer = served.stdout.toString();
+	if (!answer.includes('"name":"esteira"'))
+		throw new Error(
+			`esteira-mcp answered:\n${answer}\n${served.stderr.toString()}`,
+		);
+	console.log("ok bin esteira-mcp (initialize)");
 	console.log("smoke:packages: ok");
 } finally {
 	rmSync(work, { recursive: true, force: true });

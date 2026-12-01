@@ -18,7 +18,8 @@ Every commit passes all of this:
 bun test && bun check && bun run lint && bun run test:golden && bun run test:api \
   && bun run test:bundle && bun run test:type-perf && bun run smoke \
   && bun run test:otel && bun run test:http && bun run test:ui-model && bun run test:codegen \
-  && bun run test:dashboard && bun run test:editor && bun run test:cli && bun run test:vitest \
+  && bun run test:dashboard && bun run test:editor && bun run test:cli && bun run test:mcp \
+  && bun run test:vitest \
   && bun run example -- all --plain --fast && bun run example:workflows && bun run example:errors && bun run example:long
 ```
 
@@ -31,7 +32,7 @@ Every package has the same version. To release: set it in `package.json` and in 
 ```sh
 npm login
 npm publish   # @esteira/core
-for p in ui-model http otel codegen cli dashboard editor; do (cd packages/$p && npm publish); done
+for p in ui-model http otel codegen cli dashboard editor mcp; do (cd packages/$p && npm publish); done
 ```
 
 `bun run fmt` formats. `bun run bench` is separate: run it on a quiet machine, and a commit must not lose more than the agreed margin against `bench.baseline.json`. The type-perf ceilings in `tests/type-perf` do not go up without a justification in the commit. `tests/golden/` holds old snapshots and real specs that must keep loading and resuming.
@@ -50,7 +51,7 @@ domain  <-  declare  <-  exec  <-  persist | spec | observe  <-  durable  <-  pa
 - `src/persist`, `src/spec`, `src/observe`: snapshots and resume, the JSON adapter, presenters (events, monitor, render, Mermaid).
 - `src/durable`: the ports and the engine over them.
 - `src/testing`: helpers and contract suites.
-- `packages/*`: external adapters (otel, http, ui-model, codegen, dashboard, editor, cli); they use only the public entries of `@esteira/core`.
+- `packages/*`: external adapters (otel, http, ui-model, codegen, dashboard, editor, cli, mcp); they use only the public entries of `@esteira/core`.
 
 `src/layers.test.ts` reads the imports of every file and fails when one points outward. Every module starts with a header comment saying its responsibility and its layer.
 

@@ -1,0 +1,17 @@
+{
+	"extends": "../../tsconfig.json",
+	"compilerOptions": {
+		"jsx": "react-jsx",
+		"paths": {
+			"@esteira/core": ["../../src/index.ts"],
+			"@esteira/core/observe": ["../../src/observe/index.ts"],
+			"@esteira/core/spec": ["../../src/spec/index.ts"],
+			"@esteira/core/durable": ["../../src/durable/index.ts"],
+			"@esteira/cli": ["../cli/src/index.ts"],
+			"@esteira/codegen": ["../codegen/src/index.ts"],
+			"@esteira/ui-model": ["../ui-model/src/index.ts"]
+		}
+	},
+	"include": ["src"],
+	"exclude": ["node_modules", "dist"]
+}

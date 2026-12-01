@@ -1,0 +1,67 @@
+{
+	"name": "@esteira/mcp",
+	"version": "0.8.0",
+	"description": "MCP server of esteira: tools for an AI to write, validate, draw, generate, run and inspect pipes.",
+	"keywords": [
+		"esteira",
+		"mcp",
+		"model-context-protocol",
+		"workflow",
+		"ai"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Hoyasumii/esteira.git",
+		"directory": "packages/mcp"
+	},
+	"homepage": "https://github.com/Hoyasumii/esteira/tree/main/packages/mcp#readme",
+	"bugs": {
+		"url": "https://github.com/Hoyasumii/esteira/issues"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"type": "module",
+	"sideEffects": false,
+	"bin": {
+		"esteira-mcp": "./dist/main.js"
+	},
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js",
+			"default": "./dist/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"test": "bun test",
+		"typecheck": "bun check",
+		"build": "bun ../../scripts/build-package.ts mcp"
+	},
+	"dependencies": {
+		"@esteira/cli": "^0.8.0",
+		"@esteira/codegen": "^0.8.0",
+		"@esteira/ui-model": "^0.8.0",
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"zod": "^4.0.0"
+	},
+	"peerDependencies": {
+		"@esteira/core": "^0.8.0"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.4"
+	}
+}
