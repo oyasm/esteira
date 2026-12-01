@@ -3,16 +3,19 @@
  * strategy and replace a node by another. Immutable and total, like the ones in stage-ops. Layer: ui-model
  */
 
-import type { PipeSpec } from "@esteira/core/spec";
+import type { PipeSpec, SpecIssue } from "@esteira/core/spec";
 import {
+	ancestorsOf,
 	done,
 	freeStepName,
 	indexIssue,
 	issue,
+	needsOf,
 	parallelOf,
 	refused,
 	renameKey,
 	stagePointer,
+	withNeeds,
 	withStages,
 } from "./edit";
 import { isPipeSpec } from "./guards";
@@ -24,7 +27,7 @@ import {
 	updateAt,
 } from "./pointer";
 import { selectBlock, shapeOf } from "./select";
-import type { EditResult, NodeSpec } from "./types";
+import type { EditResult, NodeSpec, ParallelStage } from "./types";
 
 const NOT_NODES: readonly string[] = ["root", "stage", "parallel"];
 
@@ -81,7 +84,71 @@ export function removeBranch(
 			),
 		);
 	const rest = Object.entries(group.parallel).filter(([key]) => key !== name);
-	const next = { ...group, parallel: Object.fromEntries(rest) };
+	const needs = Object.fromEntries(
+		Object.entries(needsOf(group))
+			.filter(([key]) => key !== name)
+			.map(([key, list]) => [key, list.filter((need) => need !== name)]),
+	);
+	const next = withNeeds(
+		{ ...group, parallel: Object.fromEntries(rest) },
+		needs,
+	);
+	return done(withStages(spec, spec.stages.with(index, next)));
+}
+
+function needsIssues(
+	group: ParallelStage,
+	branch: string,
+	needs: readonly string[],
+	pointer: string,
+): SpecIssue[] {
+	const at = childPointer(pointer, "needs");
+	const bad = (message: string) => [issue("invalid_needs", at, message)];
+	if (!Object.hasOwn(group.parallel, branch))
+		return [issue("unknown_path", pointer, `no branch "${branch}"`)];
+	if (!Array.isArray(needs) || needs.some((need) => typeof need !== "string"))
+		return bad("needs must be an array of branch names");
+	const current = needsOf(group);
+	for (const [index, need] of needs.entries()) {
+		if (!Object.hasOwn(group.parallel, need))
+			return bad(
+				`"${branch}" needs "${need}", which is not a branch of the group`,
+			);
+		if (need === branch) return bad(`"${branch}" cannot need itself`);
+		if (needs.indexOf(need) !== index)
+			return bad(`"${branch}" needs "${need}" more than once`);
+		if (ancestorsOf(need, current).has(branch))
+			return bad(`"${branch}" needs "${need}", which would form a cycle`);
+	}
+	return [];
+}
+
+/**
+ * Sets the branches that a branch of the parallel group at pointer waits for (an empty list removes its needs,
+ * and a group left with none loses the key). The needs must be other branches of the group and form no cycle;
+ * otherwise the spec comes back as it was with an invalid_needs issue.
+ * @example
+ * setNeeds(spec, "/stages/1", "test", ["build"]).spec.stages[1].needs; // { test: ["build"] }
+ */
+export function setNeeds(
+	spec: PipeSpec,
+	pointer: string,
+	branch: string,
+	needs: readonly string[],
+): EditResult {
+	const block = selectBlock(spec, pointer);
+	const tokens = parsePointer(pointer);
+	const index = tokens?.length === 2 ? Number(tokens[1]) : Number.NaN;
+	const group =
+		block?.kind === "parallel" ? parallelOf(spec.stages[index]) : undefined;
+	if (!group)
+		return refused(
+			spec,
+			issue("invalid_shape", pointer, "no parallel stage here"),
+		);
+	const issues = needsIssues(group, branch, needs, pointer);
+	if (issues.length > 0) return refused(spec, ...issues);
+	const next = withNeeds(group, { ...needsOf(group), [branch]: needs });
 	return done(withStages(spec, spec.stages.with(index, next)));
 }
 

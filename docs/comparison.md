@@ -41,7 +41,7 @@ XState models behaviour as state machines and statecharts: explicit states, even
 - **Choose XState** when the problem is reactive: a UI, a protocol, a process that moves between states in response to many kinds of events, possibly cycling, with parallel regions and history states.
 - **Choose Esteira** when the problem is a pipeline: a mostly forward sequence of steps with branching, fan-out and compensation, where each step needs the typed results of those before it.
 
-Esteira has no cycles or arbitrary transitions (it has no "go back to an earlier step"), no events other than signals to a `wait`, and no actor model.
+Esteira has dependencies between the branches of a group (`needs`, a DAG), but no cycles or arbitrary transitions (it has no "go back to an earlier step"), no events other than signals to a `wait`, and no actor model.
 
 ## Inngest
 

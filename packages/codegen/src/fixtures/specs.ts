@@ -279,3 +279,44 @@ export const long: PipeSpec = {
 		},
 	],
 };
+
+/** A parallel group with needs: test reads build, deploy reads build (a dependency of test) and test. */
+export const graph: PipeSpec = {
+	name: "graph",
+	mode: "async",
+	stages: [
+		{ first: { use: "double", from: "$input.n" } },
+		{
+			parallel: {
+				build: { use: "double", from: "$first" },
+				lint: { value: "$first" },
+				test: { use: "double", from: "$build" },
+				deploy: {
+					value: { built: "$build", tested: "$test", first: "$first" },
+				},
+			},
+			needs: { test: ["build"], deploy: ["test", "lint"] },
+			concurrency: 2,
+		},
+		{ out: { value: { build: "$build", test: "$test", deploy: "$deploy" } } },
+	],
+};
+
+/** The same group with settle: a failing build skips test and deploy, which read it as an outcome. */
+export const graphSettled: PipeSpec = {
+	name: "graphSettled",
+	mode: "async",
+	stages: [
+		{
+			parallel: {
+				build: { when: "$input.fail", run: { use: "ship" } },
+				lint: { value: 1 },
+				test: { value: "$build" },
+				deploy: { value: ["$build", "$test", "$lint"] },
+			},
+			needs: { test: ["build"], deploy: ["test", "lint"] },
+			settle: true,
+		},
+		{ out: { value: { test: "$test", deploy: "$deploy", lint: "$lint" } } },
+	],
+};

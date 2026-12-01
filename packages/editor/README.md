@@ -28,13 +28,14 @@ import { SpecEditor } from "@esteira/editor";
 - The policy panel of the selected block (its "policy" button): `retry`, `timeout`, `capture`, `codec`,
   `snapshot`, each shown only when the block takes it.
 - Stages are reordered by drag and drop (or the arrows) and have buttons to insert, remove, wrap with the next
-  one in parallel, unwrap a parallel stage and convert a step to a map. Renaming a step renames what reads it.
+  one in parallel, unwrap a parallel stage and convert a step to a map. A branch of a parallel stage has a
+  checkbox per sibling to choose what it `needs`. Renaming a step renames what reads it.
 - Live validation: the issues of `validateSpecWith` show on the block their pointer is in; an operation the
   model refuses shows its issues and leaves the spec as it was.
 - "copy JSON" and "download" give the spec; `specJSON`, `copySpec` and `downloadSpec` are exported too.
 
 Every structural change is an operation of `@esteira/ui-model` (`insertStage`, `moveStage`, `removeStage`,
-`renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`); the editor repeats none of
+`renameStep`, `wrapInParallel`, `unwrapParallel`, `convertToMap`, `setPolicy`, `setNeeds`); the editor repeats none of
 their rules. The blocks carry class names (`block`, `block-<kind>`, `invalid`, `selected`, `lane`, ...) and no
 styles: `app/styles.css` is an example, published as `@esteira/editor/styles.css` (`import "@esteira/editor/styles.css"` with a bundler that takes CSS).
 

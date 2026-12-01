@@ -8,9 +8,9 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { EsteiraError, failureOf, pipe } from "@esteira/core";
 import type { PipeSpec } from "@esteira/core/spec";
 import { recordEvents } from "@esteira/core/testing";
-import { toTypeScript } from "./index";
 import { CASES, type Run, registryOf, sourceOf } from "./fixtures/cases";
 import * as examples from "./fixtures/examples";
+import { toTypeScript } from "./index";
 
 /** What both pipes are used through. */
 interface Runnable {
@@ -187,6 +187,17 @@ describe("toTypeScript and fromJSON", () => {
 		]);
 		expect(await statuses("booking")).toEqual([["error"]]);
 		expect(await statuses("policies")).toEqual([["ok"], ["ok"]]);
+	});
+
+	test("a parallel group with needs describes the same as the one fromJSON builds", async () => {
+		for (const name of ["graph", "graphSettled"]) {
+			const c = CASES.find((each) => each.name === name);
+			if (c === undefined) throw new Error(name);
+			const module = await import(`${DIR}${name}.ts`);
+			const loaded = pipe.fromJSON(c.spec, registryOf(c));
+			expect(module.generated.describe()).toEqual(loaded.describe());
+			expect(sourceOf(c)).toContain("needs: {");
+		}
 	});
 
 	test("a spec over 12 stages is one chain of .pipe(...) with the paths of the spec", () => {

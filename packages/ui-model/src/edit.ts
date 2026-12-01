@@ -105,6 +105,45 @@ export function setAt(
 	return updateAt(spec, tokens.slice(0, -1), write, isPipeSpec) ?? spec;
 }
 
+/** The needs of a group as a record of branch to the branches it waits for (empty when it has none). */
+export function needsOf(
+	group: ParallelStage,
+): Readonly<Record<string, readonly string[]>> {
+	return isRecord(group.needs) ? group.needs : {};
+}
+
+/** The group with these needs, keys in the order of the branches; empty lists and an empty record are dropped. */
+export function withNeeds(
+	group: ParallelStage,
+	needs: Readonly<Record<string, readonly string[]>>,
+): ParallelStage {
+	const { needs: _old, ...rest } = group;
+	const ordered = Object.keys(group.parallel).flatMap((name) => {
+		const list = needs[name];
+		return list !== undefined && list.length > 0 ? [[name, list] as const] : [];
+	});
+	return ordered.length === 0
+		? rest
+		: { ...rest, needs: Object.fromEntries(ordered) };
+}
+
+/** The branches whose output a branch can read through needs: its needs and, transitively, theirs. */
+export function ancestorsOf(
+	name: string,
+	needs: Readonly<Record<string, readonly string[]>>,
+): Set<string> {
+	const out = new Set<string>();
+	const walk = (current: string): void => {
+		for (const parent of needs[current] ?? [])
+			if (!out.has(parent)) {
+				out.add(parent);
+				walk(parent);
+			}
+	};
+	walk(name);
+	return out;
+}
+
 /** The step names a stage declares: its key, or the branches of a parallel group. */
 export function stageNames(stage: StageSpec): string[] {
 	const group = parallelOf(stage);

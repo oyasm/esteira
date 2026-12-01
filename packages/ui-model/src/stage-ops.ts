@@ -9,11 +9,13 @@ import {
 	issue,
 	nameIssues,
 	namesOf,
+	needsOf,
 	parallelOf,
 	refused,
 	renameKey,
 	stageNames,
 	stagePointer,
+	withNeeds,
 	withStages,
 } from "./edit";
 import { isStageSpec } from "./guards";
@@ -107,8 +109,20 @@ export function removeStage(spec: PipeSpec, index: number): EditResult {
 /** The stage with one of its steps under another name, keys in the same order. */
 function renamedKey(stage: StageSpec, from: string, to: string): StageSpec {
 	const group = parallelOf(stage);
+	const swap = (name: string) => (name === from ? to : name);
 	const renamed = group
-		? { ...group, parallel: renameKey(group.parallel, from, to) }
+		? withNeeds(
+				{
+					...group,
+					parallel: renameKey(group.parallel, from, to),
+				} as typeof group,
+				Object.fromEntries(
+					Object.entries(needsOf(group)).map(([key, list]) => [
+						swap(key),
+						list.map(swap),
+					]),
+				),
+			)
 		: renameKey(stage, from, to);
 	return isStageSpec(renamed) ? renamed : stage;
 }
@@ -135,9 +149,12 @@ export function renameStep(
 		readsName(tokens, depth, from) ? tokens.with(depth, to) : undefined;
 	const stages = spec.stages.map((stage, at) => {
 		if (at < index) return stage;
-		return at === index
-			? renamedKey(stage, from, to)
-			: rewriteStage(stage, rewrite);
+		if (at !== index) return rewriteStage(stage, rewrite);
+		const renamed = renamedKey(stage, from, to);
+		// Branches with needs read their ancestors' outputs as $name.
+		return parallelOf(renamed)?.needs
+			? rewriteStage(renamed, rewrite)
+			: renamed;
 	});
 	return done(withStages(spec, stages));
 }

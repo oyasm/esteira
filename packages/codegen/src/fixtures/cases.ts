@@ -8,7 +8,16 @@ import { toTypeScript } from "../index";
 import type { CodegenImports, CodegenOptions } from "../options";
 import * as examples from "./examples";
 import * as golden from "./golden";
-import { approvals, booking, expressions, fan, long, policies } from "./specs";
+import {
+	approvals,
+	booking,
+	expressions,
+	fan,
+	graph,
+	graphSettled,
+	long,
+	policies,
+} from "./specs";
 
 export interface Run {
 	readonly input: unknown;
@@ -107,6 +116,18 @@ export const CASES: readonly Case[] = [
 			{ input: { n: 1, go: true, list: [1, 2] } },
 			{ input: { n: 2, go: false, list: [] } },
 		],
+	},
+	{
+		name: "graph",
+		spec: graph,
+		fixture: "examples",
+		runs: [{ input: { n: 2 } }],
+	},
+	{
+		name: "graphSettled",
+		spec: graphSettled,
+		fixture: "examples",
+		runs: [{ input: { fail: false } }, { input: { fail: true } }],
 	},
 	{
 		name: "long",

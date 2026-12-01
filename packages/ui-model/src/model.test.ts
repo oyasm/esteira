@@ -64,6 +64,38 @@ describe("validateSpecWith", () => {
 	});
 });
 
+describe("scopeAt with needs", () => {
+	const ci = {
+		name: "ci",
+		stages: [
+			{
+				parallel: {
+					build: { use: "findUser" },
+					lint: { use: "payPix" },
+					test: { use: "charge", from: "$build" },
+					ship: { use: "charge", from: "$test" },
+				},
+				needs: { test: ["build"], ship: ["test"] },
+			},
+		],
+	} as unknown as PipeSpec;
+
+	test("a branch sees its ancestors (transitively) and not the other siblings", () => {
+		const at = (branch: string) =>
+			scopeAt(ci, `/stages/0/parallel/${branch}`, manifest)
+				.map((entry) => entry.path)
+				.filter((path) => !path.includes("."));
+		expect(at("build")).toEqual(["$input", "$parent"]);
+		expect(at("test")).toEqual(["$input", "$parent", "$build"]);
+		expect(at("ship")).toEqual(["$input", "$parent", "$test", "$build"]);
+		expect(
+			scopeAt(ci, "/stages/0/parallel/test", manifest).find(
+				(entry) => entry.path === "$build",
+			)?.schema,
+		).toBeDefined();
+	});
+});
+
 describe("scopeAt", () => {
 	test("a step sees the input, the parent and the steps before it", () => {
 		expect(paths("/stages/2/review")).toContain("$profile");

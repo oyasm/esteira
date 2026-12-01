@@ -22,7 +22,7 @@ export function namesOf(stage: unknown): string[] {
 		: Object.keys(stage);
 }
 
-/** The literal of a stage: { name: node } or { parallel: { ... }, concurrency?, settle? }. */
+/** The literal of a stage: { name: node } or { parallel: { ... }, concurrency?, settle?, needs? }. */
 export function stageCode(gen: Generator, stage: unknown, level: Level): Code {
 	if (!isSpec(stage))
 		throw new TypeError("@esteira/codegen: a stage must be an object");
@@ -34,13 +34,19 @@ export function stageCode(gen: Generator, stage: unknown, level: Level): Code {
 				nodeCode(gen, node, name, level),
 			]),
 		);
+	const needs = isSpec(stage.needs) ? stage.needs : {};
 	const entries: Entry[] = [
 		[
 			"parallel",
 			object(
 				Object.entries(branches).map(([name, node]) => [
 					name,
-					nodeCode(gen, node, name, level),
+					nodeCode(
+						gen,
+						node,
+						name,
+						needs[name] === undefined ? level : { ...level, annotated: true },
+					),
 				]),
 			),
 		],
@@ -48,6 +54,14 @@ export function stageCode(gen: Generator, stage: unknown, level: Level): Code {
 	if (stage.concurrency !== undefined)
 		entries.push(["concurrency", JSON.stringify(stage.concurrency)]);
 	if (stage.settle === true) entries.push(["settle", "true"]);
+	const needed = Object.entries(needs).filter(
+		([, list]) => Array.isArray(list) && list.length > 0,
+	);
+	if (needed.length > 0)
+		entries.push([
+			"needs",
+			object(needed.map(([name, list]) => [name, JSON.stringify(list)])),
+		]);
 	return object(entries);
 }
 

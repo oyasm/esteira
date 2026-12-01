@@ -25,6 +25,11 @@ export interface Level {
 	readonly scope: Scope;
 	readonly mode: Mode;
 	readonly item: boolean;
+	/**
+	 * Whether the state `s` is annotated `any`: a branch with `needs` reads sibling outputs that TypeScript
+	 * cannot infer inside the same literal, the same limit as the item of a map.
+	 */
+	readonly annotated?: boolean;
 }
 
 export const isSpec = (value: unknown): value is Spec =>
@@ -45,6 +50,8 @@ const text = (s: Spec, key: string): string => String(s[key]);
  */
 function lambda(level: Level, body: Code, returns?: string): Code {
 	const ctx = /\bctx\b/.test(print(body)) ? ", ctx" : "";
+	if (level.annotated === true && !level.item)
+		return arrow(`(s: any${ctx ? ", ctx: any" : ""})`, body);
 	if (!level.item) return arrow(`(s${ctx})`, body);
 	const type = returns === undefined ? "" : `: ${returns}`;
 	return arrow(`(s: any${ctx ? ", ctx: any" : ""})${type}`, body);

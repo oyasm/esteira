@@ -3,7 +3,13 @@
  * registry, validation and scope for the editor, immutable block operations, the live run tree and the
  * vertical layout. Layer: ui-model
  */
-export { addBranch, removeBranch, renameCase, replaceNode } from "./block-ops";
+export {
+	addBranch,
+	removeBranch,
+	renameCase,
+	replaceNode,
+	setNeeds,
+} from "./block-ops";
 export { freeStepName, setAt } from "./edit";
 export { isPipeSpec } from "./guards";
 export { blocksOf } from "./layout";

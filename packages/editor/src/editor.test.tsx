@@ -322,6 +322,27 @@ describe("SpecEditor", () => {
 		expect(find(row, ".drag-handle").getAttribute("draggable")).toBe("true");
 	});
 
+	test("chooses the needs of a branch through setNeeds", () => {
+		const mounted = mount(spec);
+		const group = block(mounted, "/stages/1");
+		const boxes = group.querySelectorAll<HTMLInputElement>(
+			'fieldset[aria-label="needs of orders"] input',
+		);
+		expect(boxes).toHaveLength(1);
+		const check = () =>
+			act(() => {
+				find(
+					group,
+					'fieldset[aria-label="needs of orders"] input',
+				).dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
+			});
+		check();
+		const stage = mounted.current().stages[1] as { needs?: unknown };
+		expect(stage.needs).toEqual({ orders: ["profile"] });
+		check();
+		expect(mounted.current().stages[1]).not.toHaveProperty("needs");
+	});
+
 	test("adds and removes branches, renames a case and swaps the kind through the model", () => {
 		const mounted = mount(spec);
 		const group = block(mounted, "/stages/1");

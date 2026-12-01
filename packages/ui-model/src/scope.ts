@@ -4,7 +4,7 @@
  * Layer: ui-model
  */
 import type { PipeSpec } from "@esteira/core/spec";
-import { stageNames } from "./edit";
+import { ancestorsOf, needsOf, stageNames } from "./edit";
 import { child, isRecord, parsePointer } from "./pointer";
 import { type Cursor, shapeOf, stepInto } from "./select";
 import type {
@@ -122,6 +122,22 @@ function enter(
 			base: walk.base,
 			scope: [...walk.base, ...stepsOf(before, manifest)],
 		};
+	}
+	if (
+		via === "parallel" &&
+		isRecord(from.value) &&
+		isRecord(from.value.parallel)
+	) {
+		const group = from.value.parallel;
+		const needs = needsOf(from.value as never);
+		const name = index === undefined ? "" : index;
+		const steps = [...ancestorsOf(name, needs)].map((ancestor): Entry => {
+			const schema = outputOf(child(group, ancestor), manifest);
+			return schema
+				? { path: ancestor, origin: "step", schema }
+				: { path: ancestor, origin: "step" };
+		});
+		return { base: walk.base, scope: [...walk.scope, ...steps] };
 	}
 	if (via === "run" && shapeOf(from.value) === "map") {
 		const scope = nested(walk.scope, "item");

@@ -97,7 +97,7 @@ export function wrapInParallel(
 	return done(withStages(spec, stages));
 }
 
-/** Splits a parallel stage into one stage per branch, in order; not with settle (the branches would stop being outcomes). */
+/** Splits a parallel stage into one stage per branch, in order; not with settle (the branches would stop being outcomes) nor with needs (they would lose the order). */
 export function unwrapParallel(spec: PipeSpec, index: number): EditResult {
 	const bad = indexIssue(index, spec.stages.length, stagePointer(index));
 	if (bad.length > 0) return refused(spec, ...bad);
@@ -114,6 +114,15 @@ export function unwrapParallel(spec: PipeSpec, index: number): EditResult {
 				"invalid_policy",
 				stagePointer(index),
 				"a group with settle gives outcomes ({ ok, value }): remove settle first",
+			),
+		);
+	if (group.needs)
+		return refused(
+			spec,
+			issue(
+				"invalid_needs",
+				stagePointer(index),
+				"a group with needs cannot be split: remove its needs first",
 			),
 		);
 	const singles = Object.entries(group.parallel).map(([name, node]) => ({

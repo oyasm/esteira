@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "@esteira/core";
 import type { PipeSpec } from "@esteira/core/spec";
+import { removeBranch, setNeeds } from "./block-ops";
 import { manifest, spec } from "./fixtures";
 import { validateSpecWith } from "./manifest";
 import {
@@ -161,6 +162,114 @@ describe("renameStep", () => {
 			renameStep(base, "user", "parent").issues.map((i) => i.code),
 		).toEqual(["reserved_name"]);
 		expect(renameStep(base, "user", "user").issues).toEqual([]);
+	});
+});
+
+describe("needs", () => {
+	const ci: PipeSpec = {
+		name: "ci",
+		stages: [
+			{
+				parallel: {
+					build: { use: "findUser" },
+					lint: { use: "payPix" },
+					test: { use: "charge", from: "$build" },
+				},
+				needs: { test: ["build"] },
+			},
+			{ done: { value: "$test" } },
+		],
+	};
+	const code = (r: { issues: { code: string }[] }) =>
+		r.issues.map((i) => i.code);
+
+	test("setNeeds sets, replaces and clears, keeping the order of the branches", () => {
+		const { spec: next, issues } = setNeeds(base, "/stages/1", "orders", [
+			"profile",
+		]);
+		expect(issues).toEqual([]);
+		expect((next.stages[1] as { needs: unknown }).needs).toEqual({
+			orders: ["profile"],
+		});
+		expect(base.stages[1]).not.toHaveProperty("needs");
+		const cleared = setNeeds(next, "/stages/1", "orders", []).spec;
+		expect(cleared.stages[1]).not.toHaveProperty("needs");
+		const two = setNeeds(ci, "/stages/0", "lint", ["build"]).spec;
+		expect((two.stages[0] as { needs: unknown }).needs).toEqual({
+			lint: ["build"],
+			test: ["build"],
+		});
+		expect(validateSpecWith(two, manifest)).toEqual([]);
+	});
+
+	test("setNeeds refuses unknown names, itself, duplicates, cycles and a stage that is not a group", () => {
+		expect(code(setNeeds(ci, "/stages/0", "test", ["nope"]))).toEqual([
+			"invalid_needs",
+		]);
+		expect(code(setNeeds(ci, "/stages/0", "test", ["test"]))).toEqual([
+			"invalid_needs",
+		]);
+		expect(code(setNeeds(ci, "/stages/0", "test", ["build", "build"]))).toEqual(
+			["invalid_needs"],
+		);
+		const cycle = setNeeds(ci, "/stages/0", "build", ["test"]);
+		expect(code(cycle)).toEqual(["invalid_needs"]);
+		expect(cycle.spec).toBe(ci);
+		expect(code(setNeeds(ci, "/stages/0", "ghost", []))).toEqual([
+			"unknown_path",
+		]);
+		expect(code(setNeeds(ci, "/stages/1", "done", []))).toEqual([
+			"invalid_shape",
+		]);
+		expect(code(setNeeds(ci, "/nowhere", "test", []))).toEqual([
+			"invalid_shape",
+		]);
+	});
+
+	test("validateSpecWith reports a bad needs as invalid_needs", () => {
+		const bad = {
+			...ci,
+			stages: [
+				{ ...ci.stages[0], needs: { build: ["test"], test: ["build"] } },
+			],
+		} as unknown as PipeSpec;
+		expect(validateSpecWith(bad, manifest).map((i) => i.code)).toContain(
+			"invalid_needs",
+		);
+	});
+
+	test("renameStep renames a branch in needs and the reads of its ancestors", () => {
+		const { spec: next } = renameStep(ci, "build", "compile");
+		const group = next.stages[0] as {
+			parallel: Record<string, unknown>;
+			needs: unknown;
+		};
+		expect(Object.keys(group.parallel)).toEqual(["compile", "lint", "test"]);
+		expect(group.needs).toEqual({ test: ["compile"] });
+		expect(group.parallel.test).toEqual({ use: "charge", from: "$compile" });
+		const dependent = renameStep(ci, "test", "verify").spec.stages[0] as {
+			needs: unknown;
+		};
+		expect(dependent.needs).toEqual({ verify: ["build"] });
+		expect(validateSpecWith(next, manifest)).toEqual([]);
+	});
+
+	test("removeBranch drops the branch from needs and the key of the branch", () => {
+		const a = removeBranch(ci, 0, "build").spec.stages[0];
+		expect(a).not.toHaveProperty("needs");
+		const b = removeBranch(ci, 0, "test").spec.stages[0];
+		expect(b).not.toHaveProperty("needs");
+		const three = setNeeds(ci, "/stages/0", "lint", ["build", "test"]).spec;
+		const c = removeBranch(three, 0, "build").spec.stages[0] as {
+			needs: unknown;
+		};
+		expect(c.needs).toEqual({ lint: ["test"] });
+	});
+
+	test("unwrapParallel refuses a group with needs", () => {
+		const result = unwrapParallel(ci, 0);
+		expect(code(result)).toEqual(["invalid_needs"]);
+		expect(result.spec).toBe(ci);
 	});
 });
 
