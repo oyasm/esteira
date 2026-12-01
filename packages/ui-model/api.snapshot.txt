@@ -36,6 +36,7 @@ value replaceNode
 value scopeAt
 value selectBlock
 value setAt
+value setNeeds
 value setPolicy
 value unwrapParallel
 value updateAt

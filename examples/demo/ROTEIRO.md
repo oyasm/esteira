@@ -75,8 +75,8 @@ es run loja.ts --pipe reembolso --input @dados/reembolso/pedido-p1001.json
 ```
 
 A execução para em `aprovacao` e o CLI pergunta a resposta. Digite
-`{"aprovado": true, "por": "Marina"}` (ou `@dados/respostas/aprovar.json`) e ela continua de onde parou. Tente antes `{"aprovado": "sim"}`: a
-validação recusa e a execução continua esperando.
+`{"aprovado": true, "por": "Marina"}` (ou `@dados/respostas/aprovar.json`) e ela continua de onde parou. Tente antes `{"aprovado": "sim"}` (ou só `true`): a
+validação recusa, o erro aparece embaixo do campo e a pergunta volta; nada rodou e a execução continua esperando.
 
 Fora do terminal (um job, outra máquina), o mesmo fluxo em dois passos:
 

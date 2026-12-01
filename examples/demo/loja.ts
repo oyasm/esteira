@@ -300,9 +300,13 @@ export const reembolso = pipe<PedidoDeReembolso, string>("reembolso")(
 				validate: (raw: unknown): Decisao => {
 					const d = raw as Partial<Decisao> | null;
 					if (typeof d?.aprovado !== "boolean")
-						throw new TypeError("aprovado precisa ser true ou false");
+						throw new TypeError(
+							'aprovado precisa ser true ou false: responda {"aprovado": true, "por": "seu nome"}',
+						);
 					if (typeof d.por !== "string" || d.por === "")
-						throw new TypeError("por precisa ser o nome de quem decidiu");
+						throw new TypeError(
+							'por precisa ser o nome de quem decidiu: responda {"aprovado": true, "por": "seu nome"}',
+						);
 					return { aprovado: d.aprovado, por: d.por };
 				},
 			},

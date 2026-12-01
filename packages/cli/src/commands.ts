@@ -6,6 +6,7 @@
  */
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import { failureOf } from "@esteira/core";
 import {
 	monitor,
 	type RunView,
@@ -205,13 +206,49 @@ const isSuspension = (
 
 type Go = (options: Record<string, unknown>) => Promise<Outcome>;
 
-/** Runs (or resumes) with a monitor, then prints the tree, the outcome and what the flags ask. */
+/** A suspended snapshot being resumed, and the waits it is waiting on. */
+interface Waiting {
+	readonly snapshot: SnapshotData;
+	readonly waits: readonly WaitLike[];
+}
+
+/** A payload refused by the validate of its wait: nothing ran and the snapshot is still valid. */
+interface Refusal {
+	readonly path: string;
+	readonly message: string;
+}
+
+/** The refusal behind a failed outcome, when the validate of a wait refused a signal (phase "signal"). */
+function refusalOf(outcome: Outcome): Refusal | undefined {
+	if (outcome.status !== "error") return undefined;
+	const where = failureOf(outcome.error);
+	if (where?.phase !== "signal") return undefined;
+	const e = outcome.error as { message?: unknown } | null;
+	return {
+		path: where.path,
+		message: typeof e?.message === "string" ? e.message : String(outcome.error),
+	};
+}
+
+/** The waits of a suspended snapshot, as a suspension lists them. */
+const waitsOf = (snapshot: SnapshotData): WaitLike[] =>
+	Object.entries(snapshot.suspended ?? {}).map(([path, wait]) => ({
+		...(wait as Omit<WaitLike, "path">),
+		path,
+	}));
+
+/**
+ * Runs (or resumes) with a monitor, then prints the tree, the outcome and what the flags ask. waiting is the
+ * suspended snapshot being resumed: when a signal is refused it is the snapshot kept, and in an interactive
+ * terminal its waits are asked again.
+ */
 async function execute(
 	s: Session,
 	p: LoadedPipe,
 	flags: RunFlags,
 	go: Go,
 	runId: string,
+	waiting?: Waiting,
 ): Promise<number> {
 	const { io } = s;
 	const live = monitor();
@@ -261,14 +298,18 @@ async function execute(
 			stop?.();
 		}
 		view = live.get(runId);
-		if (!s.json) {
+		if (!s.json && !refusalOf(outcome)) {
 			if (watching) draw();
 			else io.out(s.tree(renderTree(description, view)));
 			if (!s.classic) io.out(summaryLine(s, view));
 		}
 	}
 
-	const snapshot = outcome.status === "ok" ? last : (outcome.snapshot ?? last);
+	const refusal = refusalOf(outcome);
+	const snapshot =
+		outcome.status === "ok"
+			? last
+			: (outcome.snapshot ?? (refusal ? waiting?.snapshot : undefined) ?? last);
 	let saved: string | undefined;
 	if (flags.save && snapshot) {
 		saved = pathOf(io.cwd, flags.save);
@@ -296,28 +337,48 @@ async function execute(
 		if (saved) s.note(s.m.snapshotSaved(saved));
 		else s.note(s.m.noSnapshot);
 	}
-	await drawRun(s, p.name, description, view, flags);
+	if (!refusal) await drawRun(s, p.name, description, view, flags);
 
-	if (outcome.status === "suspended") {
-		const answered = await answerWaits(s, outcome.waits);
-		if (answered)
-			return execute(
-				s,
-				p,
-				flags,
-				(options) =>
-					settle(async () => ({
-						status: "ok",
-						output: await p.resume(outcome.snapshot, {
-							...options,
-							signals: answered,
-						}),
-					})),
-				outcome.snapshot.runId,
-			);
-		if (!flags.save) s.note(s.m.saveHint);
-	}
+	if (outcome.status === "suspended")
+		return askAndResume(s, p, flags, {
+			snapshot: outcome.snapshot,
+			waits: outcome.waits,
+		});
+	if (refusal && waiting && s.rich())
+		return askAndResume(s, p, flags, waiting, refusal);
 	return outcome.status === "error" ? 1 : 0;
+}
+
+/**
+ * In an interactive terminal, asks a payload for each wait and resumes with them (a refused one is asked
+ * again, its error under the field); 0 when nothing is answered, the run staying suspended.
+ */
+async function askAndResume(
+	s: Session,
+	p: LoadedPipe,
+	flags: RunFlags,
+	waiting: Waiting,
+	refusal?: Refusal,
+): Promise<number> {
+	const answered = await answerWaits(s, waiting.waits, refusal);
+	if (answered)
+		return execute(
+			s,
+			p,
+			flags,
+			(options) =>
+				settle(async () => ({
+					status: "ok",
+					output: await p.resume(waiting.snapshot, {
+						...options,
+						signals: answered,
+					}),
+				})),
+			waiting.snapshot.runId,
+			waiting,
+		);
+	if (!flags.save) s.note(s.m.saveHint);
+	return 0;
 }
 
 function paintWait(s: Session, text: string): string {
@@ -332,10 +393,14 @@ function paintWait(s: Session, text: string): string {
 		);
 }
 
-/** In an interactive terminal, asks a JSON payload for each wait; undefined when every one is skipped. */
+/**
+ * In an interactive terminal, asks a JSON payload for each wait; undefined when every one is skipped. A
+ * refusal of a previous answer is shown under its wait.
+ */
 async function answerWaits(
 	s: Session,
 	waits: readonly WaitLike[],
+	refusal?: Refusal,
 ): Promise<Record<string, unknown> | undefined> {
 	const rich = s.rich();
 	if (!rich || waits.length === 0) return undefined;
@@ -346,10 +411,14 @@ async function answerWaits(
 		let value: unknown;
 		const answer = await ui.prompt(s.m.answerWait(wait.path), {
 			text: true,
-			detail:
-				wait.data === undefined
+			detail: [
+				...(refusal?.path === wait.path
+					? [s.paint.tone("error", `✗ ${refusal.message}`)]
+					: []),
+				...(wait.data === undefined
 					? []
-					: [`${s.m.waitData}: ${toJSON(wait.data, false)}`],
+					: [`${s.m.waitData}: ${toJSON(wait.data, false)}`]),
+			],
 			check: (typed) => {
 				const text = String(typed).trim();
 				try {
@@ -485,6 +554,7 @@ export async function resume(
 				output: await p.resume(snapshot, { ...options, ...extra }),
 			})),
 		snapshot.runId,
+		{ snapshot, waits: waitsOf(snapshot) },
 	);
 }
 

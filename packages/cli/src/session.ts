@@ -25,7 +25,10 @@ export class Session {
 		level: ColorLevel,
 		/** --json: one JSON document on stdout, nothing else there. */
 		readonly json = false,
+		/** The interactive screens to use instead of the real ones (tests). */
+		rich?: Rich,
 	) {
+		if (rich) this.#rich = Promise.resolve(rich);
 		this.m = messages(locale);
 		this.paint = painter(mode === "plain" ? 0 : level);
 	}
