@@ -13,7 +13,7 @@ A pipe is a list of named steps. Each step's name is its key in the accumulated 
 - what each step received and returned (events with `capture`, redacted);
 - where a run failed (`failureOf(error)`) and where to resume it.
 
-On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](https://github.com/Hoyasumii/esteira/blob/main/docs/comparison.md) says honestly when another tool is the better choice.
+On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](https://github.com/oyasm/esteira/blob/main/docs/comparison.md) says honestly when another tool is the better choice.
 
 ## Install
 
@@ -59,7 +59,7 @@ orders  ✓ ok 14ms
 └─ receipt  ✓ ok 0ms
 ```
 
-Step by step, with a failure and a resume: [docs/guides/first-flow.md](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/first-flow.md).
+Step by step, with a failure and a resume: [docs/guides/first-flow.md](https://github.com/oyasm/esteira/blob/main/docs/guides/first-flow.md).
 
 ### A larger example
 
@@ -278,11 +278,11 @@ Snapshots keep one record per finished item (`state["charges/~3"]`), and `state[
 
 ### Wait
 
-`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [human approval](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/human-approval.md).
+`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [human approval](https://github.com/oyasm/esteira/blob/main/docs/guides/human-approval.md).
 
 ### Undo
 
-`{ charge: { run: chargeCard, undo: (c: Charge) => refund(c) } }` compensates a step that completed when the run fails later: see [compensation (saga)](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/saga.md).
+`{ charge: { run: chargeCard, undo: (c: Charge) => refund(c) } }` compensates a step that completed when the run fails later: see [compensation (saga)](https://github.com/oyasm/esteira/blob/main/docs/guides/saga.md).
 
 ### Nested pipes and the parent state
 
@@ -319,7 +319,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   	if (e instanceof EsteiraError && e.code === "timeout") console.log(e.details.path, e.details.timeout);
   }
   ```
-- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` or `abort`; after a compensation, `compensation` lists the undos that failed (see [compensation (saga)](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/saga.md)).
+- **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` or `abort`; after a compensation, `compensation` lists the undos that failed (see [compensation (saga)](https://github.com/oyasm/esteira/blob/main/docs/guides/saga.md)).
 - **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
 - **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`). The node does not wait for the aborted function, so with a retry the next attempt may overlap a function that ignores its signal. `timeout: { ms, settle: true }` prevents that: the attempt still fails with `"timeout"` at once, but the retry starts only after the aborted function settles (resolves or rejects); an abort of the run stops the wait. Without a retry, `run` rejects at once, as with `timeout: ms`. JSON accepts the same object (`"timeout": { "ms": 2000, "settle": true }`).
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
@@ -382,7 +382,7 @@ As in async mode, the first error ends the run.
 
 ## Observing a run
 
-Pass observers in `run(input, { observers })`: an observer is a function that receives each event (`run:start`, `node:start`, `node:end`, `node:retry`, `node:choice`, `node:items`, `node:undo`, `run:end`). **Values are off by default**: no event carries an input or an output unless you pass `capture` (with a `redact`). `monitor()` keeps the state of the last runs, `renderTree` and `toMermaid` draw a pipe, with or without a run, and `around` wraps every attempt of every node for a host. A host that keeps a `RunView` of its own (a UI) builds it with `createRunView(pipe.describe())` and `applyEvent(view, event)` from `@esteira/core/observe`; `specSchema` from `@esteira/core/spec` is the JSON Schema of a `PipeSpec`. All of it, with OpenTelemetry and the dashboard, is in [docs/guides/observability.md](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/observability.md).
+Pass observers in `run(input, { observers })`: an observer is a function that receives each event (`run:start`, `node:start`, `node:end`, `node:retry`, `node:choice`, `node:items`, `node:undo`, `run:end`). **Values are off by default**: no event carries an input or an output unless you pass `capture` (with a `redact`). `monitor()` keeps the state of the last runs, `renderTree` and `toMermaid` draw a pipe, with or without a run, and `around` wraps every attempt of every node for a host. A host that keeps a `RunView` of its own (a UI) builds it with `createRunView(pipe.describe())` and `applyEvent(view, event)` from `@esteira/core/observe`; `specSchema` from `@esteira/core/spec` is the JSON Schema of a `PipeSpec`. All of it, with OpenTelemetry and the dashboard, is in [docs/guides/observability.md](https://github.com/oyasm/esteira/blob/main/docs/guides/observability.md).
 
 ## Snapshots and resume
 
@@ -390,7 +390,7 @@ A snapshot is plain data: `{ format, pipe, version, runId, input, at, state, tra
 
 > **Warning:** snapshots store step outputs in clear text, even when `capture` is off. `capture` only governs events. Use `encode` to mask or drop sensitive fields, or `snapshot: false` to keep a step out of the snapshot.
 >
-> The same holds for durable records: a `RunRecord` keeps the snapshot, the input and the output as plain values. Protect them per step with `encode` or `snapshot: false`, or encrypt them in your `RunStore` (see [durable ports](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md)).
+> The same holds for durable records: a `RunRecord` keeps the snapshot, the input and the output as plain values. Protect them per step with `encode` or `snapshot: false`, or encrypt them in your `RunStore` (see [durable ports](https://github.com/oyasm/esteira/blob/main/docs/guides/durable-ports.md)).
 
 ```ts
 let last: Snapshot<typeof checkout> | undefined;
@@ -418,7 +418,7 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 - **`pipe.resume(snapshot, options)`** skips completed nodes (they end with status `restored`), keeps the case a strategy had chosen, keeps completed parallel branches, and runs the rest. `run:start` has `resumed: true` and the run id of the snapshot. `resume(snapshot, { rerun: [path] })` runs the given paths again (and everything below them) although the snapshot holds them; an unknown path is a `TypeError`.
 - **Snapshot mismatch:** `version` is a hash of the structure of `describe()` (names, kinds, paths, modes and cases; policies such as `retry`, `timeout` and `concurrency` do not count) plus a mark for each codec, each `snapshot: false`, each `settle` and each `needs` (only when present; the order of the names inside a list of `needs` does not matter). `resume` throws `EsteiraError` with code `"snapshot-mismatch"` when the snapshot does not fit the pipe: its `details.reason` is `"shape"` (not a snapshot), `"pipe"` (another pipe), `"version"` (the structure changed), `"path"` (an unknown path), `"items"` (the list of a map it stopped in has another length now) or `"signal"` (a signal for a path or token that is not waiting in it). Changing the body of a function without changing the structure is **not** detected.
 - **Manual version:** `pipe(name, { version: "2026-11" })` (or `pipe.sync(name, { version })`, or `"version"` at the root of a JSON spec) stores that string as the snapshot `version` in place of the hash, and `resume` compares with it. Snapshots then resume across any change of the steps (bodies, order, new steps), and a different version throws `"snapshot-mismatch"` with reason `"version"`: change it when old snapshots must stop resuming. `toJSON()` writes it back. Without it, nothing changes.
-- **Migrations:** `pipe(name, { version: "3", migrate: { "1": (s) => ({ ...s, version: "2", state: rename(s.state) }), "2": (s) => ({ ...s, version: "3" }) } })` carries old snapshots forward instead of refusing them. The key is the version a snapshot has (a manual version or the hash `"1:…"`); `resume` and `cancel` run the migration of that version, then of the version it returned, until the snapshot has the version of the pipe, and then check it as usual. Migrations are synchronous, pure functions of plain data (they may run more than once); what one throws rises as it is (`failureOf` phase `"snapshot"`), a result that is not a snapshot is `"snapshot-mismatch"` `"shape"` and a chain that does not move forward is `"version"`. TypeScript only: `migrate` is not part of the JSON spec. For durable runs, see [Deploying a new version](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md#deploying-a-new-version).
+- **Migrations:** `pipe(name, { version: "3", migrate: { "1": (s) => ({ ...s, version: "2", state: rename(s.state) }), "2": (s) => ({ ...s, version: "3" }) } })` carries old snapshots forward instead of refusing them. The key is the version a snapshot has (a manual version or the hash `"1:…"`); `resume` and `cancel` run the migration of that version, then of the version it returned, until the snapshot has the version of the pipe, and then check it as usual. Migrations are synchronous, pure functions of plain data (they may run more than once); what one throws rises as it is (`failureOf` phase `"snapshot"`), a result that is not a snapshot is `"snapshot-mismatch"` `"shape"` and a chain that does not move forward is `"version"`. TypeScript only: `migrate` is not part of the JSON spec. For durable runs, see [Deploying a new version](https://github.com/oyasm/esteira/blob/main/docs/guides/durable-ports.md#deploying-a-new-version).
 - Storing snapshots (file, database) is up to you.
 
 
@@ -426,16 +426,16 @@ await checkout.resume(snapshot); // same runId; completed steps are restored, no
 
 | Guide | For |
 | --- | --- |
-| [Your first flow](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/first-flow.md) | declare, run, watch, fail and resume one flow |
-| [JSON definitions and the editor](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/json-and-editor.md) | flows as data, `validateSpec`, expressions, the block editor, codegen |
-| [Human approval](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/human-approval.md) | `wait`, `start`, `resume` with `signals`, deadlines |
-| [Compensation (saga)](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/saga.md) | `undo`, `pipe.cancel`, what is and is not undone |
-| [Durable runs and ports](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/durable-ports.md) | `createEngine`, implementing a `RunStore`, the contract suites |
-| [Observability](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/observability.md) | monitor, `renderTree`, Mermaid, OpenTelemetry, `around`, dashboard |
-| [Testing](https://github.com/Hoyasumii/esteira/blob/main/docs/guides/testing.md) | `walker`, `replace`, `manualClock`, `deferred`, `recordEvents` |
-| [Comparison](https://github.com/Hoyasumii/esteira/blob/main/docs/comparison.md) | Effect, Temporal, XState, Inngest: when to choose another tool |
+| [Your first flow](https://github.com/oyasm/esteira/blob/main/docs/guides/first-flow.md) | declare, run, watch, fail and resume one flow |
+| [JSON definitions and the editor](https://github.com/oyasm/esteira/blob/main/docs/guides/json-and-editor.md) | flows as data, `validateSpec`, expressions, the block editor, codegen |
+| [Human approval](https://github.com/oyasm/esteira/blob/main/docs/guides/human-approval.md) | `wait`, `start`, `resume` with `signals`, deadlines |
+| [Compensation (saga)](https://github.com/oyasm/esteira/blob/main/docs/guides/saga.md) | `undo`, `pipe.cancel`, what is and is not undone |
+| [Durable runs and ports](https://github.com/oyasm/esteira/blob/main/docs/guides/durable-ports.md) | `createEngine`, implementing a `RunStore`, the contract suites |
+| [Observability](https://github.com/oyasm/esteira/blob/main/docs/guides/observability.md) | monitor, `renderTree`, Mermaid, OpenTelemetry, `around`, dashboard |
+| [Testing](https://github.com/oyasm/esteira/blob/main/docs/guides/testing.md) | `walker`, `replace`, `manualClock`, `deferred`, `recordEvents` |
+| [Comparison](https://github.com/oyasm/esteira/blob/main/docs/comparison.md) | Effect, Temporal, XState, Inngest: when to choose another tool |
 
-Project documents: [SECURITY.md](https://github.com/Hoyasumii/esteira/blob/main/SECURITY.md), [CONTRIBUTING.md](https://github.com/Hoyasumii/esteira/blob/main/CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md).
+Project documents: [SECURITY.md](https://github.com/oyasm/esteira/blob/main/SECURITY.md), [CONTRIBUTING.md](https://github.com/oyasm/esteira/blob/main/CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md).
 
 ## Packages
 
@@ -450,7 +450,7 @@ Project documents: [SECURITY.md](https://github.com/Hoyasumii/esteira/blob/main/
 | `@esteira/cli` | the `esteira` command: list, draw (tree, Mermaid, mermaid.live link, HTML page), run, resume and inspect pipes and snapshots |
 | `@esteira/mcp` | the `esteira-mcp` server (Model Context Protocol): tools for an AI to write a JSON spec, validate, draw and generate it, and to run and inspect pipes |
 
-Each has its own README in [`packages/`](https://github.com/Hoyasumii/esteira/tree/main/packages). The dashboard and the editor are experimental: they are tested in a simulated DOM, not yet in every browser.
+Each has its own README in [`packages/`](https://github.com/oyasm/esteira/tree/main/packages). The dashboard and the editor are experimental: they are tested in a simulated DOM, not yet in every browser.
 
 ## API
 

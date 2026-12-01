@@ -12,12 +12,12 @@
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/Hoyasumii/esteira.git",
+		"url": "git+https://github.com/oyasm/esteira.git",
 		"directory": "packages/mcp"
 	},
-	"homepage": "https://github.com/Hoyasumii/esteira/tree/main/packages/mcp#readme",
+	"homepage": "https://github.com/oyasm/esteira/tree/main/packages/mcp#readme",
 	"bugs": {
-		"url": "https://github.com/Hoyasumii/esteira/issues"
+		"url": "https://github.com/oyasm/esteira/issues"
 	},
 	"publishConfig": {
 		"access": "public"
