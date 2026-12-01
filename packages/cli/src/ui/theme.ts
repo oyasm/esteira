@@ -1,6 +1,6 @@
 /**
  * Colors for the terminal without a library: a painter for 16, 256 and true colors (or none), a gradient, a
- * rounded box and the palette of the statuses. Pure strings, so the colored output needs no React and the
+ * rounded box and the palette of the statuses (the brand and code colors of the site). Pure strings, so the colored output needs no React and the
  * Ink screens use the same palette. Layer: cli
  */
 
@@ -9,30 +9,33 @@ export type ColorLevel = 0 | 1 | 2 | 3;
 
 type Rgb = readonly [number, number, number];
 
-/** The brand gradient: teal, violet, pink. */
+/** The brand gradient: the tomato reds of the site, from the strong red to the red on dark (no orange). */
 export const BRAND: readonly Rgb[] = [
-	[0, 210, 255],
-	[123, 97, 255],
-	[255, 78, 205],
+	[207, 43, 31],
+	[229, 56, 43],
+	[240, 74, 60],
 ];
 
-/** The color of each status (and of the tones of boxes). */
+/**
+ * The color of each status (and of the tones of boxes): the code colors of the site (the --code-* set of
+ * the "Esteira" collection), made for a dark terminal. Error, timeout and aborted share the magenta.
+ */
 export const TONES = {
-	ok: [52, 211, 153],
-	error: [248, 113, 113],
-	running: [56, 189, 248],
-	suspended: [250, 204, 21],
-	restored: [192, 132, 252],
-	undone: [192, 132, 252],
-	aborted: [251, 146, 60],
-	timeout: [248, 113, 113],
-	pending: [128, 128, 128],
-	skipped: [128, 128, 128],
-	accent: [123, 97, 255],
-	tag: [96, 165, 250],
-	muted: [140, 140, 150],
-	info: [56, 189, 248],
-	warn: [250, 204, 21],
+	ok: [61, 203, 133],
+	error: [240, 85, 158],
+	running: [90, 162, 255],
+	suspended: [240, 188, 31],
+	restored: [166, 139, 255],
+	undone: [166, 139, 255],
+	aborted: [240, 85, 158],
+	timeout: [240, 85, 158],
+	pending: [148, 139, 129],
+	skipped: [148, 139, 129],
+	accent: [240, 74, 60],
+	tag: [166, 139, 255],
+	muted: [166, 157, 146],
+	info: [90, 162, 255],
+	warn: [240, 188, 31],
 } as const satisfies Record<string, Rgb>;
 
 export type Tone = keyof typeof TONES;
@@ -40,19 +43,19 @@ export type Tone = keyof typeof TONES;
 /** The basic color nearest to each tone, for 16 colors. */
 const BASIC: Record<Tone, number> = {
 	ok: 32,
-	error: 31,
-	running: 36,
+	error: 35,
+	running: 34,
 	suspended: 33,
-	restored: 35,
-	undone: 35,
-	aborted: 33,
-	timeout: 31,
+	restored: 95,
+	undone: 95,
+	aborted: 35,
+	timeout: 35,
 	pending: 90,
 	skipped: 90,
-	accent: 35,
-	tag: 34,
+	accent: 31,
+	tag: 95,
 	muted: 90,
-	info: 36,
+	info: 34,
 	warn: 33,
 };
 
@@ -83,7 +86,7 @@ export function painter(level: ColorLevel): Paint {
 	const rgb = (color: Rgb, text: string) =>
 		level === 0 || text === ""
 			? text
-			: `${ESC}${level === 1 ? "36" : rgbCode(color, level)}m${text}${ESC}39m`;
+			: `${ESC}${level === 1 ? "31" : rgbCode(color, level)}m${text}${ESC}39m`;
 	return {
 		level,
 		tone: (tone, text) =>
@@ -96,7 +99,7 @@ export function painter(level: ColorLevel): Paint {
 		italic: wrap("3", "23"),
 		gradient: (text, stops = BRAND) => {
 			if (level === 0) return text;
-			if (level === 1) return `${ESC}35m${text}${ESC}39m`;
+			if (level === 1) return `${ESC}31m${text}${ESC}39m`;
 			const chars = [...text];
 			const span = Math.max(1, chars.length - 1);
 			return (
