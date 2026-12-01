@@ -177,6 +177,8 @@ export interface ParallelSpec {
 	readonly concurrency?: number;
 	/** Every branch enters the state as { ok, value } or { ok: false, error }; a failure does not cancel the others. */
 	readonly settle?: true;
+	/** The branches each branch waits for, by name; a branch sees their outputs (and their ancestors') as $paths. */
+	readonly needs?: { readonly [branch: string]: readonly string[] };
 }
 /** One key (the step name) with its node, or a parallel group. */
 export type StageSpec = { readonly [key: string]: NodeSpec } | ParallelSpec;

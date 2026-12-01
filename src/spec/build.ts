@@ -72,15 +72,17 @@ class Builder {
 
 	stage(stage: StageSpec, level: Level): unknown {
 		if (Object.hasOwn(stage, "parallel")) {
-			const { parallel, concurrency, settle } = stage as {
+			const { parallel, concurrency, settle, needs } = stage as {
 				parallel: Record<string, NodeSpec>;
 				concurrency?: number;
 				settle?: true;
+				needs?: Record<string, string[]>;
 			};
 			return {
 				parallel: this.nodes(parallel, "", level),
 				...(concurrency !== undefined ? { concurrency } : {}),
 				...(settle === true ? { settle } : {}),
+				...(needs !== undefined ? { needs } : {}),
 			};
 		}
 		const [name, node] = Object.entries(stage)[0] as [string, NodeSpec];

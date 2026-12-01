@@ -218,4 +218,65 @@ describe("renderTree", () => {
 			["p  ✓ ok", "├─ a  ↺ restored 0ms", "└─ b  ⊘ aborted 7ms"].join("\n"),
 		);
 	});
+
+	describe("needs", () => {
+		const group = (needs: Record<string, string[]>) =>
+			d("p", "pipe", "", [
+				d(
+					"(build+lint+test)",
+					"parallel",
+					"g",
+					[
+						d("build", "step", "g:build"),
+						d("lint", "step", "g:lint"),
+						d("test", "step", "g:test"),
+					],
+					{ policy: { settle: true, needs } },
+				),
+			]);
+
+		test("shows needs on the branch line, not on the group line", () => {
+			expect(renderTree(group({ test: ["build", "lint"] }))).toBe(
+				[
+					"p",
+					"└─ parallel  settle",
+					"   ├─ build",
+					"   ├─ lint",
+					"   └─ test  needs=build,lint",
+				].join("\n"),
+			);
+		});
+
+		test("a dependent skipped by a failed dependency", () => {
+			const run = viewOf({
+				children: [
+					leaf("g", {
+						kind: "parallel",
+						children: [
+							leaf("g:build", { name: "build", status: "error", duration: 3 }),
+							leaf("g:lint", { name: "lint", duration: 4 }),
+							leaf("g:test", {
+								name: "test",
+								status: "skipped",
+								attempts: 0,
+							}),
+						],
+					}),
+				],
+			});
+			expect(renderTree(group({ test: ["build"] }), run)).toBe(
+				[
+					"p  ✓ ok",
+					"└─ parallel  settle  ✓ ok",
+					"   ├─ build  ✗ error 3ms",
+					"   ├─ lint  ✓ ok 4ms",
+					"   └─ test  needs=build  – skipped",
+				].join("\n"),
+			);
+		});
+
+		test("a group without needs is unchanged", () => {
+			expect(renderTree(group({}))).not.toContain("needs");
+		});
+	});
 });

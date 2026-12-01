@@ -3,6 +3,7 @@
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
+import type { SpecIssue } from "../domain/errors";
 import type { Mode } from "../types";
 import {
 	at,
@@ -134,6 +135,115 @@ function checkConcurrency(
 		w.issue("invalid_policy", where, "concurrency must be an integer > 0");
 }
 
+/** The code of a needs issue. */
+const INVALID_NEEDS: SpecIssue["code"] = "invalid_needs";
+
+/**
+ * The needs of a parallel stage: a record of branch name to an array of sibling names, none repeated, none the
+ * branch itself, no cycle. Returns the direct dependencies that are valid, for the scope of paths.
+ */
+function checkNeeds(
+	w: Walker,
+	stage: Record<string, unknown>,
+	pointer: string,
+	names: ReadonlySet<string>,
+	prefix: string,
+): Map<string, string[]> {
+	const deps = new Map<string, string[]>();
+	if (stage.needs === undefined) return deps;
+	const np = at(pointer, "needs");
+	if (!isPlainObject(stage.needs)) {
+		w.issue(
+			INVALID_NEEDS,
+			np,
+			"needs must be an object of branch names to arrays of branch names",
+		);
+		return deps;
+	}
+	const issue = (where: string, message: string, name?: string) =>
+		w.issue(
+			INVALID_NEEDS,
+			where,
+			message,
+			name === undefined ? undefined : `${prefix}${name}`,
+		);
+	for (const [name, list] of Object.entries(stage.needs)) {
+		const kp = at(np, name);
+		if (!names.has(name)) {
+			issue(kp, `needs names "${name}", which is not a branch of the group`);
+			continue;
+		}
+		if (!Array.isArray(list)) {
+			issue(kp, `needs of "${name}" must be an array of branch names`, name);
+			continue;
+		}
+		const valid: string[] = [];
+		list.forEach((item: unknown, index) => {
+			const ip = at(kp, index);
+			if (typeof item !== "string")
+				issue(ip, `needs of "${name}" must be an array of branch names`, name);
+			else if (!names.has(item))
+				issue(
+					ip,
+					`"${name}" needs "${item}", which is not a branch of the group`,
+					name,
+				);
+			else if (item === name) issue(ip, `"${name}" cannot need itself`, name);
+			else if (valid.includes(item))
+				issue(ip, `"${name}" needs "${item}" more than once`, name);
+			else valid.push(item);
+		});
+		deps.set(name, valid);
+	}
+	checkCycles(deps, np, issue);
+	return deps;
+}
+
+/** Reports the edge that closes each cycle of needs (DFS over the valid dependencies). */
+function checkCycles(
+	deps: ReadonlyMap<string, readonly string[]>,
+	np: string,
+	issue: (where: string, message: string, name?: string) => void,
+): void {
+	const state = new Map<string, 1 | 2>();
+	const stack: string[] = [];
+	const visit = (name: string): void => {
+		state.set(name, 1);
+		stack.push(name);
+		(deps.get(name) ?? []).forEach((parent, index) => {
+			const seen = state.get(parent);
+			if (seen === 1) {
+				const loop = [...stack.slice(stack.indexOf(parent)), parent];
+				issue(
+					at(at(np, name), index),
+					`needs forms a cycle: ${loop.join(" -> ")}`,
+					name,
+				);
+			} else if (seen === undefined) visit(parent);
+		});
+		stack.pop();
+		state.set(name, 2);
+	};
+	for (const name of deps.keys()) if (!state.has(name)) visit(name);
+}
+
+/** The branch names whose output a branch can read: its needs and, transitively, theirs. */
+function ancestorsOf(
+	name: string,
+	deps: ReadonlyMap<string, readonly string[]>,
+): Set<string> {
+	const out = new Set<string>();
+	const walk = (n: string) => {
+		for (const p of deps.get(n) ?? [])
+			if (!out.has(p)) {
+				out.add(p);
+				walk(p);
+			}
+	};
+	walk(name);
+	return out;
+}
+
 function checkParallel(
 	w: Walker,
 	stage: Record<string, unknown>,
@@ -141,11 +251,16 @@ function checkParallel(
 	env: StageEnv,
 ): void {
 	for (const key of Object.keys(stage)) {
-		if (key !== "parallel" && key !== "concurrency" && key !== "settle")
+		if (
+			key !== "parallel" &&
+			key !== "concurrency" &&
+			key !== "settle" &&
+			key !== "needs"
+		)
 			w.issue(
 				"invalid_shape",
 				at(pointer, key),
-				`a parallel stage accepts only parallel, concurrency and settle (found "${key}")`,
+				`a parallel stage accepts only parallel, concurrency, settle and needs (found "${key}")`,
 			);
 	}
 	checkConcurrency(w, stage, pointer, env.mode);
@@ -159,11 +274,21 @@ function checkParallel(
 		);
 		return;
 	}
+	const deps = checkNeeds(
+		w,
+		stage,
+		pointer,
+		new Set(Object.keys(branches)),
+		env.prefix,
+	);
 	const before = new Set(env.avail);
 	for (const [name, node] of Object.entries(branches)) {
 		const bp = at(at(pointer, "parallel"), name);
+		const scope = deps.has(name)
+			? new Set([...before, ...ancestorsOf(name, deps)])
+			: before;
 		if (env.claim(name, bp))
-			w.node(node, bp, `${env.prefix}${name}`, before, env.mode);
+			w.node(node, bp, `${env.prefix}${name}`, scope, env.mode);
 		env.avail.add(name);
 	}
 }

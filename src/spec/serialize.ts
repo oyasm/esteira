@@ -91,6 +91,7 @@ function stagesOf(nodes: readonly CompiledNode[], ix: Index): StageSpec[] {
 				? { concurrency: node.concurrency }
 				: {}),
 			...(node.settle ? { settle: node.settle } : {}),
+			...(node.needs ? { needs: structuredClone(node.needs) } : {}),
 		};
 	});
 }

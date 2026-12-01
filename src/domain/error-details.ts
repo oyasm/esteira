@@ -59,7 +59,8 @@ export interface SpecIssue {
 		| "invalid_policy"
 		| "mode_mismatch"
 		| "opaque_node"
-		| "invalid_registry";
+		| "invalid_registry"
+		| "invalid_needs";
 	/** JSON Pointer (RFC 6901) into the spec: "/stages/3/payment/cases/card/use". */
 	readonly pointer: string;
 	/** Esteira path of the node, when there is one: "payment:card". */

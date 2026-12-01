@@ -106,6 +106,14 @@ const defs: Schema = {
 			},
 			concurrency: COUNT,
 			settle: { const: true },
+			needs: {
+				type: "object",
+				additionalProperties: {
+					type: "array",
+					items: { type: "string" },
+					uniqueItems: true,
+				},
+			},
 		},
 		["parallel"],
 	),

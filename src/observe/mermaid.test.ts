@@ -177,3 +177,42 @@ describe("toMermaid", () => {
 		expect(toMermaid(makeCheckout().describe())).toBe(staticChart);
 	});
 });
+
+describe("toMermaid with needs", () => {
+	const tree = (policy?: Description["policy"]) =>
+		d("p", "pipe", "", [
+			{
+				...d("(a+b+c)", "parallel", "g", [
+					d("a", "step", "g:a"),
+					d("b", "step", "g:b"),
+					d("c", "step", "g:c"),
+				]),
+				...(policy ? { policy } : {}),
+			},
+			d("z", "step", "z"),
+		]);
+
+	test("draws an edge from each needed branch to its dependent", () => {
+		expect(toMermaid(tree({ needs: { c: ["a", "b"] } }))).toBe(
+			[
+				"flowchart TD",
+				'  n0(["p"])',
+				'  n1["a"]',
+				'  n2["b"]',
+				'  n3["c"]',
+				'  n4["z"]',
+				"  n1 --> n3",
+				"  n2 --> n3",
+				"  n0 --> n1",
+				"  n0 --> n2",
+				"  n3 --> n4",
+			].join("\n"),
+		);
+	});
+
+	test("a group without needs is drawn as before", () => {
+		const chart = toMermaid(tree());
+		expect(chart).toContain("  n0 --> n1\n  n0 --> n2\n  n0 --> n3");
+		expect(chart).toContain("  n1 --> n4\n  n2 --> n4\n  n3 --> n4");
+	});
+});

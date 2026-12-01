@@ -127,11 +127,20 @@ function renderRoot(description: Description, run?: RunView): string {
 	return run ? head + stateText(rootShown(run)) : head;
 }
 
-function renderNode(d: Description, scope: Scope): string {
+function renderNode(
+	d: Description,
+	scope: Scope,
+	needs?: readonly string[],
+): string {
 	const label = OBSERVE_KINDS[d.kind].render.label ?? d.name;
 	const otherMode = d.mode !== scope.mode ? d.mode : undefined;
 	const head = withTags(label, chainTags(kindChain(d), otherMode));
-	const text = head + policyText(d);
+	const text =
+		head +
+		policyText(d) +
+		(needs !== undefined && needs.length > 0
+			? `  needs=${needs.join(",")}`
+			: "");
 	return scope.nodes
 		? text + stateText(nodeShown(scope.nodes.get(d.path)))
 		: text;
@@ -172,9 +181,14 @@ function walk(
 	lines: string[],
 ): void {
 	const children = childrenOf(d, scope);
+	const needs = d.kind === "parallel" ? mergedPolicy(d)?.needs : undefined;
 	children.forEach((child, i) => {
 		const last = i === children.length - 1;
-		lines.push(below + (last ? "└─ " : "├─ ") + renderNode(child, scope));
+		lines.push(
+			below +
+				(last ? "└─ " : "├─ ") +
+				renderNode(child, scope, needs?.[child.name]),
+		);
 		walk(child, below + (last ? "   " : "│  "), scope, lines);
 	});
 }

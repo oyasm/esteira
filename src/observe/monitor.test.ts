@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
+import type { Description } from "../domain/node";
 import { manualClock } from "../exec/clock";
 import { deferred } from "../testing/deferred";
 import {
@@ -231,6 +232,41 @@ describe("monitor, synthetic events", () => {
 		m(ev.start("review"));
 		m(ev.end("review", "skipped"));
 		expect(nodeOf(m, "review")?.status).toBe("skipped");
+	});
+
+	test("a branch skipped by its dependency ends skipped without a start", () => {
+		const m = monitor();
+		const branch = (name: string): Description => ({
+			name,
+			kind: "step",
+			path: `g:${name}`,
+			mode: "async",
+			children: [],
+		});
+		const description: Description = {
+			name: "checkout",
+			kind: "pipe",
+			path: "",
+			mode: "async",
+			children: [
+				{
+					name: "(a+b)",
+					kind: "parallel",
+					path: "g",
+					mode: "async",
+					policy: { settle: true, needs: { b: ["a"] } },
+					children: [branch("a"), branch("b")],
+				},
+			],
+		};
+		m(ev.runStart({ description }));
+		m(ev.start("g", 1, 0, { kind: "parallel" }));
+		m(ev.start("g:a"));
+		m(ev.end("g:a", "error"));
+		m(ev.end("g:b", "skipped", { duration: 0 }));
+		expect(statuses(m)["g:a"]).toBe("error");
+		expect(statuses(m)["g:b"]).toBe("skipped");
+		expect(nodeOf(m, "g:b")?.attempts).toBe(1);
 	});
 
 	test("retry counts attempts and resets descendants of a nested pipe", () => {

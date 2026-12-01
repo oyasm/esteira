@@ -113,7 +113,7 @@ export class MermaidDrawing {
 			case "subgraph":
 				return this.box(d, children, depth);
 			case "branches":
-				return this.branches(children, depth);
+				return this.branches(d, children, depth);
 			case "choice":
 				return this.choice(d, children, depth);
 			case "gate":
@@ -121,14 +121,35 @@ export class MermaidDrawing {
 		}
 	}
 
-	/** Parallel branches share the entries and exits of the group. */
-	private branches(children: readonly Description[], depth: number): Part {
+	/**
+	 * Parallel branches share the entries and exits of the group. With `needs`, an edge goes from each needed
+	 * branch to its dependent; a dependent is no entry of the group and a needed branch is no exit of it.
+	 */
+	private branches(
+		d: Description,
+		children: readonly Description[],
+		depth: number,
+	): Part {
+		const needs = mergedPolicy(d, fuse)?.needs;
+		const parts = new Map<string, Part>();
 		const entries: Port[] = [];
 		const exits: Port[] = [];
+		const needed = new Set<string>();
+		for (const list of Object.values(needs ?? {})) {
+			for (const name of list) needed.add(name);
+		}
 		for (const branch of children) {
 			const part = this.declare(branch, depth);
-			entries.push(...part.entries);
-			exits.push(...part.exits);
+			parts.set(branch.name, part);
+			if (!needs?.[branch.name]) entries.push(...part.entries);
+			if (!needed.has(branch.name)) exits.push(...part.exits);
+		}
+		for (const branch of children) {
+			for (const name of needs?.[branch.name] ?? []) {
+				const from = parts.get(name);
+				const to = parts.get(branch.name);
+				if (from && to) this.link(from.exits, to.entries);
+			}
 		}
 		return { entries, exits };
 	}
