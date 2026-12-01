@@ -387,9 +387,11 @@ function failedNeeds(
 }
 
 /**
- * settle: every queued member that needs member i (directly or not) is skipped, in topological order:
+ * settle: every queued or held member that needs member i (directly or not) is skipped, in topological order:
  * node:end "skipped" and, in the results, { ok: false, error: EsteiraError "dependency" }. The outcome is kept
- * (checkpointed) like any settled outcome; the group waits for that before it ends.
+ * (checkpointed) like any settled outcome; the group waits for that before it ends. A failure wins over a
+ * suspension, as in sync: a held member (something else it needs suspended) is skipped too, and counted in
+ * left again, since hold took it out.
  */
 function skipDependents(g: GroupRun, i: number): void {
 	const needs = g.needs;
@@ -398,7 +400,9 @@ function skipDependents(g: GroupRun, i: number): void {
 	const isBad = (j: number) => bad[j] === true;
 	for (const c of needs.graph.descendants[i] ?? []) {
 		const member = g.members[c];
-		if (g.status[c] !== QUEUED || member === undefined) continue;
+		const at = g.status[c];
+		if ((at !== QUEUED && at !== HELD) || member === undefined) continue;
+		if (at === HELD) g.left++;
 		g.status[c] = DONE;
 		bad[c] = true;
 		const names = failedNeeds(needs.graph, g.members, c, isBad);

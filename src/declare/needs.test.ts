@@ -82,7 +82,7 @@ describe("needs in a parallel group (declaration)", () => {
 		expect(group?.policy).toEqual({
 			concurrency: 2,
 			settle: true,
-			needs: { test: ["build"], deploy: ["test", "lint"] },
+			needs: { test: ["build"], deploy: ["lint", "test"] },
 		});
 		expect(Object.keys(group?.policy?.needs ?? {})).toEqual(["test", "deploy"]);
 	});

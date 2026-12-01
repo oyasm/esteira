@@ -79,9 +79,10 @@ type Needs = Readonly<Record<string, readonly string[]>>;
 /**
  * The needs of a group, checked and frozen: a record of arrays of names, each a sibling of the key, none
  * repeated, none the key itself, and no cycle. Branches with an empty list are left out, and so is needs when
- * no branch needs anything, so such a group compiles as one without needs. Keys follow the order of the
- * branches. JSON goes through here too (it is never typed), so every check runs at runtime. Throws
- * EsteiraError "declaration" with code "invalid-needs" at the path of the group.
+ * no branch needs anything, so such a group compiles as one without needs. Keys, and the names in each list,
+ * follow the order of the branches, so the same needs written in another order describe and hash the same.
+ * JSON goes through here too (it is never typed), so every check runs at runtime. Throws EsteiraError
+ * "declaration" with code "invalid-needs" at the path of the group.
  */
 function needsOf(
 	needs: unknown,
@@ -118,7 +119,8 @@ function needsOf(
 				throw invalid(`"${name}" needs "${item}" more than once`);
 			seen.add(item);
 		}
-		if (list.length > 0) out[name] = Object.freeze([...list] as string[]);
+		if (list.length > 0)
+			out[name] = Object.freeze(names.filter((item) => seen.has(item)));
 	}
 	const cycle = cycleOf(out, names);
 	if (cycle) throw invalid(`needs forms a cycle: ${cycle.join(" -> ")}`);

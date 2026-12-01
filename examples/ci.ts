@@ -45,11 +45,17 @@ function job(
 			["-e", `setTimeout(() => process.exit(${code}), ${wait})`],
 			{ signal: ctx.signal, stdio: "ignore" },
 		);
-		child.on("error", reject); // an abort arrives here as an AbortError
-		child.on("exit", (status) =>
-			status === 0
-				? resolve()
-				: reject(new Error(`${name} exited with code ${status}`)),
+		// an abort emits "error" (AbortError) before the process has exited: settle on "close" only, so
+		// timeout { ms, settle: true } releases the retry after the process is gone; "error" matters for spawn failures
+		child.on("error", (error) =>
+			ctx.signal.aborted ? undefined : reject(error),
+		);
+		child.on("close", (status) =>
+			ctx.signal.aborted
+				? reject(ctx.signal.reason)
+				: status === 0
+					? resolve()
+					: reject(new Error(`${name} exited with code ${status}`)),
 		);
 	});
 }

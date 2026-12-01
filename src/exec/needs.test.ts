@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
+import { compiledOf } from "../declare/pipe";
 import { EsteiraError, failureOf } from "../domain/errors";
+import { versionOf } from "../domain/version";
 import type { PipeEvent, SnapshotData } from "../types";
 
 class Boom extends Error {
@@ -599,5 +601,116 @@ describe("parallel with needs (sync)", () => {
 			"end c skipped",
 			"end (b+a+c) error",
 		]);
+	});
+});
+
+describe("parallel with needs: canonical lists and failure over suspension", () => {
+	test("the order inside a list of needs changes neither the version nor describe()", () => {
+		const make = (list: readonly ("a" | "b")[]) =>
+			pipe<number>("order")({
+				parallel: {
+					a: (s) => s.input,
+					b: (s) => s.input + 1,
+					c: (s: { a: number; b: number }) => s.a + s.b,
+				},
+				needs: { c: list },
+			});
+		const ab = make(["a", "b"]);
+		const ba = make(["b", "a"]);
+		const v = (p: object) => versionOf(compiledOf(p as never));
+		expect(v(ba)).toBe(v(ab));
+		expect(v(ba)).toMatch(/^1:/);
+		expect(ba.describe()).toEqual(ab.describe());
+		expect(ba.describe().children[0]?.policy?.needs).toEqual({ c: ["a", "b"] });
+	});
+
+	const build = (sync: boolean, concurrency?: number) => {
+		const ran: string[] = [];
+		const branches = {
+			w: { wait: {} },
+			x: (): number => {
+				ran.push("x");
+				throw new Boom("x");
+			},
+			d: (s: { w: Outcome<unknown> }) => {
+				ran.push("d");
+				return `d:${s.w.ok ? String(s.w.value) : "?"}`;
+			},
+			y: () => {
+				ran.push("y");
+				return "y";
+			},
+			z: () => {
+				ran.push("z");
+				return "z";
+			},
+		};
+		const stage = {
+			parallel: branches,
+			needs: { d: ["w"], y: ["x"], z: ["d", "x"] },
+			settle: true,
+			...(concurrency !== undefined ? { concurrency } : {}),
+		} as const;
+		const p = sync
+			? pipe.sync<number>("held-and-failed")(stage as never)
+			: pipe<number>("held-and-failed")(stage as never);
+		return { p, ran };
+	};
+
+	const runOf = async (sync: boolean, concurrency?: number) => {
+		const { p, ran } = build(sync, concurrency);
+		const rec = recorder();
+		let error: unknown;
+		try {
+			await p.run(1, { observers: [rec.observer] });
+		} catch (caught) {
+			error = caught;
+		}
+		return { p, ran, lines: rec.lines(), snapshot: suspendedSnapshot(error) };
+	};
+
+	test("a branch below a suspended one and a failed one is skipped at once, in sync and async alike", async () => {
+		const sync = await runOf(true);
+		const one = await runOf(false, 1);
+		const free = await runOf(false);
+		for (const run of [sync, one, free]) {
+			expect(run.ran).toEqual(["x"]);
+			expect(run.lines).toContain("end z skipped");
+			expect(run.lines).toContain("end y skipped");
+			expect(run.lines.filter((l) => / d( |$)/.test(l))).toEqual([]);
+		}
+		// ids, tokens and times change per run, and the version hashes the mode; the rest must match
+		const volatile = new Set(["runId", "token", "version", "duration", "at"]);
+		const strip = (s: SnapshotData): unknown =>
+			JSON.parse(
+				JSON.stringify(s, (key, value) => (volatile.has(key) ? "-" : value)),
+			);
+		expect(one.lines).toEqual(sync.lines);
+		expect(free.lines).toEqual(sync.lines);
+		expect(strip(one.snapshot)).toEqual(strip(sync.snapshot));
+		expect(strip(free.snapshot)).toEqual(strip(sync.snapshot));
+		expect(sync.snapshot.state.z).toEqual({
+			ok: false,
+			error: {
+				name: "EsteiraError",
+				message: expect.stringContaining('"x"'),
+			},
+		});
+
+		for (const run of [one, free]) {
+			const out = (await run.p.resume(run.snapshot as never, {
+				signals: { w: "go" },
+			})) as Record<string, { ok: boolean; value?: unknown }>;
+			expect(run.ran).toEqual(["x", "d"]);
+			expect(out.d).toEqual({ ok: true, value: "d:go" });
+			expect(out.z?.ok).toBe(false);
+			expect(out.y?.ok).toBe(false);
+		}
+		const out = (await sync.p.resume(sync.snapshot as never, {
+			signals: { w: "go" },
+		})) as Record<string, { ok: boolean; value?: unknown }>;
+		expect(sync.ran).toEqual(["x", "d"]);
+		expect(out.d).toEqual({ ok: true, value: "d:go" });
+		expect(out.z?.ok).toBe(false);
 	});
 });
