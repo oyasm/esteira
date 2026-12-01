@@ -31,6 +31,8 @@ const CEILING: Record<Mode, Record<string, number>> = {
 		"twenty-four chained mixed": 63_100,
 		"thirty-six chained plain": 76_700,
 		"chained checkout types": 32_300,
+		// 2026-12-01 (docs/plans/prova-needs): 10,179 (TS 5.9) / 10,827 (TS 7).
+		"parallel with needs": 12_000,
 	},
 	// Measured on 2026-11-30 (the larger of TS 5.9 and TS 7): 670 / 12,160 / 20,645 / 15,803, and 49,357 / 61,528 /
 	// 21,768. Before: 605 / 20,336 / 27,533 / 18,635; "one stage" rose by the inferred output (65 instantiations).
@@ -42,6 +44,8 @@ const CEILING: Record<Mode, Record<string, number>> = {
 		"twenty-four chained mixed": 54_300,
 		"thirty-six chained plain": 67_700,
 		"chained checkout types": 24_000,
+		// 2026-12-01 (docs/plans/prova-needs): 2,663 (TS 5.9) / 2,661 (TS 7).
+		"parallel with needs": 3_000,
 	},
 };
 

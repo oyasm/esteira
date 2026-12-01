@@ -150,6 +150,34 @@ export const run = checkout.runFrom("payment", at, { replace: { "profile/raw": (
 export const outer = pipe<{ userId: string }>("outer")({ c: { pipe: checkout, from: (s) => s.input } }, { d: { run: { pipe: checkout, from: (s) => s.input }, retry: { times: 1 } } });
 `;
 
+// A group of four branches with needs and settle (docs/plans/prova-needs): annotated states, an ancestor reached
+// through another (deploy sees build through test), and a stage after the group that reads the outcomes.
+const parallelNeeds = `import { pipe } from "@esteira/core";
+type Repo = { url: string };
+type Build = { id: number };
+type Report = { passed: number };
+type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+declare function buildApp(s: { input: Repo }): Promise<Build>;
+declare function runLint(s: { input: Repo }): Promise<boolean>;
+declare function runTests(b: Build): Promise<Report>;
+declare function ship(b: Build, r: Report): Promise<string>;
+export const ci = pipe<Repo>("ci")(
+	{
+		parallel: {
+			build: buildApp,
+			lint: runLint,
+			test: (s: { input: Repo; build: Outcome<Build> }) => (s.build.ok ? runTests(s.build.value) : { passed: 0 }),
+			deploy: (s: { build: Outcome<Build>; test: Outcome<Report>; lint: Outcome<boolean> }) =>
+				s.build.ok && s.test.ok && s.lint.ok ? ship(s.build.value, s.test.value) : "held",
+		},
+		needs: { test: ["build"], deploy: ["test", "lint"] },
+		concurrency: 2,
+		settle: true,
+	},
+	{ report: (s) => (s.deploy.ok ? s.deploy.value : String(s.test.ok)) },
+);
+`;
+
 export const cases: readonly Case[] = [
 	{ name: "one stage", code: plain(1) },
 	{ name: "twelve stages plain", code: plain(12) },
@@ -158,4 +186,5 @@ export const cases: readonly Case[] = [
 	{ name: "twenty-four chained mixed", code: twentyFourChained },
 	{ name: "thirty-six chained plain", code: plainChained(3) },
 	{ name: "chained checkout types", code: chainedCheckout },
+	{ name: "parallel with needs", code: parallelNeeds },
 ];

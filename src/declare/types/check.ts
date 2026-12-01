@@ -1,7 +1,8 @@
 /**
  * Validation of a stage, intersected into each parameter of the declarator: `unknown` when the stage is
  * valid, an object type carrying a readable "esteira: ..." message when it is not (repeated or missing keys,
- * missing strategy cases, a codec that does not match, a mount whose entry does not fit, the final Output).
+ * missing strategy cases, a codec that does not match, a mount whose entry does not fit, the final Output, the needs of a
+ * group and the annotated state of a branch with needs).
  * Holds rule A2 (`Check` is two distributive conditionals, each with one non-trivial branch); see the
  * header of src/types.ts and docs/plans/prova-tipos before changing it. Layer: declare (types only).
  */
@@ -119,14 +120,70 @@ type Fresh<K, S> = string extends K
 		: `${K & (string | number)}` extends `${Extract<keyof S, string | number>}`
 			? never
 			: unknown;
+// ---------- needs ----------
+
+/** The branches the branches X need directly (N: the needs of the group); distributes over X. */
+type Up<N, X> = X extends keyof N
+	? N[X] extends readonly (infer E)[]
+		? E
+		: never
+	: never;
+/** A plus every branch its members need, transitively: stops once no name is added (a cycle stops too). */
+type Closure<N, A> = [Up<N, A>] extends [A] ? A : Closure<N, A | Up<N, A>>;
+/** The state of a branch with needs: the state before the group plus the outputs of its ancestors A. */
+type NeedsState<S, B, A, T> = S & {
+	[X in A & keyof B]: [T] extends [true] ? Settled<OutOf<B[X]>> : OutOf<B[X]>;
+};
+/**
+ * A function branch against the state it gets (the constraint lets an annotated one through, see Annotated in
+ * stage.ts); the ctx is the one of the group (same parent). Other nodes are checked by CheckNode.
+ */
+type BranchCheck<V, St, S, Message extends string> = V extends (
+	...a: never[]
+) => unknown
+	? V extends (state: St, ctx: Ctx<S>) => unknown
+		? unknown
+		: { [K in Message]: St }
+	: unknown;
+/** needs: each key a branch, each name another branch, and no cycle. */
+type NeedsOf<R, B> = R extends { needs: infer N }
+	? {
+			[K in keyof N]: K extends keyof B
+				? [Up<N, K>] extends [Exclude<keyof B, K>]
+					? K extends Closure<N, Up<N, K>>
+						? { "esteira: needs forms a cycle through this branch": K }
+						: unknown
+					: readonly Exclude<keyof B & string, K>[]
+				: { "esteira: needs names a branch that is not in the group": K };
+		}
+	: unknown;
+/** A branch J (its node V) against its state: with needs, the state before the group plus the outputs of its ancestors. */
+type BranchOf<R, B, J, V, S> = R extends { needs: infer N; settle?: infer T }
+	? J extends keyof N
+		? BranchCheck<
+				V,
+				NeedsState<S, B, Closure<N, Up<N, J>>, T>,
+				S,
+				"esteira: the branch does not accept its state, the state before the group plus the outputs of what it needs"
+			>
+		: BranchCheck<V, S, S, Plain>
+	: BranchCheck<V, S, S, Plain>;
+type Plain = "esteira: the branch does not accept the state before the group";
+// needs is checked through an optional key and each branch inside the mapped type: a conditional at the top of
+// ParCheck is evaluated for the provisional stage of every overload (A1) and cost ~3% in every case.
 type ParCheck<R, S, O> = R extends { parallel: infer B }
 	? {
-			parallel: { [J in keyof B]: CheckNode<B[J], S> & Fresh<J, S> } & OutOk<
+			parallel: {
+				[J in keyof B]: CheckNode<B[J], S> &
+					Fresh<J, S> &
+					BranchOf<R, B, J, B[J], S>;
+			} & OutOk<
 				R extends { settle: true }
 					? { [J in keyof B]: Settled<OutOf<B[J]>> }
 					: { [J in keyof B]: OutOf<B[J]> },
 				O
 			>;
+			needs?: NeedsOf<R, B>;
 		}
 	: never;
 type KeyedCheck<R, S, O> = ([keyof R] extends [never]

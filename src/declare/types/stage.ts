@@ -333,13 +333,26 @@ export type Guard<S> = {
 export type Keyed<S, M extends Mode, G = S> = {
 	readonly [k: string]: NodeV<S, M>;
 } & Guard<G>;
-/** { parallel: { ...branches }, concurrency?, settle? }: steps that run at the same time and all add to the state. */
+/**
+ * A branch function with an annotated state, for a branch with `needs`: its state holds the outputs of sibling
+ * branches, which the constraint of the stage cannot name. `never` parameters accept any annotation, and Check
+ * verifies it (the state before the group plus the outputs of the branches it needs). Two signatures, one generic,
+ * on purpose: TypeScript takes no contextual signature from such a type, so an unannotated branch is still typed
+ * by Fn (a single `(state: never) => ...` member would leave its parameter implicitly any). Ret keeps an async
+ * branch out of a sync pipe.
+ */
+export type Annotated<M extends Mode> = {
+	(state: never, ctx: never): Ret<M>;
+	<_Free>(state: never, ctx: never): Ret<M>;
+};
+/** { parallel: { ...branches }, concurrency?, settle?, needs? }: steps that run at the same time and all add to the state. */
 export type ParallelStage<S, M extends Mode, G = S> = {
 	/**
-	 * The branches, by step name; each sees the state before the group. The first branch to fail fails the
-	 * group and aborts the others. In a sync pipe the branches run one after the other.
+	 * The branches, by step name; each sees the state before the group (plus the outputs of what it `needs`).
+	 * The first branch to fail fails the group and aborts the others. In a sync pipe the branches run one after
+	 * the other.
 	 */
-	parallel: { readonly [k: string]: NodeV<S, M> } & Guard<G>;
+	parallel: { readonly [k: string]: NodeV<S, M> | Annotated<M> } & Guard<G>;
 	/** How many branches may run at once (async only); all of them by default. */
 	concurrency?: M extends "sync" ? never : number;
 	/**
@@ -350,6 +363,16 @@ export type ParallelStage<S, M extends Mode, G = S> = {
 	 * @example { parallel: { a: fetchA, b: fetchB }, settle: true } // s.a: { ok: true; value: A } | { ok: false; error: unknown }
 	 */
 	settle?: true;
+	/**
+	 * The branches each branch waits for, by name: a branch starts once all of them ended "ok", and its state is
+	 * the state before the group plus the outputs of its ancestors (what it needs, transitively), their outcomes
+	 * with settle. Names must be other branches of the group, without cycles. The output of a sibling is not
+	 * inferred inside the same literal: a function branch with needs annotates its state, and the annotation is
+	 * checked against what the branch gets. With settle, a branch whose ancestor failed does not run and enters the
+	 * state as `{ ok: false, error }` (EsteiraError "dependency"). The group adds one key per branch, as without it.
+	 * @example { parallel: { build, lint, test: (s: { input: Repo; build: Build }) => runTests(s.build) }, needs: { test: ["build"] } }
+	 */
+	needs?: { readonly [branch: string]: readonly string[] };
 };
 
 /** The outcome of a branch of a group with settle (or of an item of a map with settle). */

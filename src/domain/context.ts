@@ -36,7 +36,13 @@ export interface TrailEntry {
 
 /** What every function of a node receives as its second argument. */
 export interface Context<Parent> {
-	/** Aborted when the run is aborted, the attempt times out, or a parallel sibling fails. */
+	/**
+	 * Aborted when the run is aborted, the attempt times out, or a parallel sibling (or another map item)
+	 * fails. Cooperative: Esteira cannot stop a function that ignores it. A step that starts a process must
+	 * pass it on, so the abort reaches the process: `spawn(cmd, args, { signal: ctx.signal })` in Node,
+	 * `spawn({ cmd, signal: ctx.signal })` from Bun's API; pair it with `timeout: { ms, settle: true }` so a
+	 * retry does not start while the aborted process is still exiting.
+	 */
 	signal: AbortSignal;
 	/** Attempt number, from 1. */
 	attempt: number;
