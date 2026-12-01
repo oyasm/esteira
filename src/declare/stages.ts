@@ -1,6 +1,6 @@
 /**
  * Parsing of the stages of a declared pipe: each stage is a record with one key (a step) or
- * { parallel, concurrency?, settle? }, validated and frozen into a StageDef. The values of the steps are
+ * { parallel, concurrency?, settle?, needs? }, validated and frozen into a StageDef. The values of the steps are
  * copied as they are when declared (plain objects and arrays all the way down), so a literal mutated afterwards
  * changes neither the pipe nor what is built from its definition: .pipe(...) and mounts compile it again.
  * Layer: declare.
@@ -67,7 +67,88 @@ function declared(value: unknown, seen: Map<object, unknown>): unknown {
 
 const nodeAsDeclared = (value: unknown): unknown => declared(value, new Map());
 
-const PARALLEL_KEYS: readonly string[] = ["parallel", "concurrency", "settle"];
+const PARALLEL_KEYS: readonly string[] = [
+	"parallel",
+	"concurrency",
+	"settle",
+	"needs",
+];
+
+type Needs = Readonly<Record<string, readonly string[]>>;
+
+/**
+ * The needs of a group, checked and frozen: a record of arrays of names, each a sibling of the key, none
+ * repeated, none the key itself, and no cycle. Branches with an empty list are left out, and so is needs when
+ * no branch needs anything, so such a group compiles as one without needs. Keys follow the order of the
+ * branches. JSON goes through here too (it is never typed), so every check runs at runtime. Throws
+ * EsteiraError "declaration" with code "invalid-needs" at the path of the group.
+ */
+function needsOf(
+	needs: unknown,
+	names: readonly string[],
+	where: Where,
+): Needs | undefined {
+	if (needs === undefined) return undefined;
+	const invalid = (message: string) =>
+		declarationError("invalid-needs", message, {
+			pipe: where.pipe,
+			path: `(${names.join("+")})`,
+		});
+	if (!isPlainObject(needs))
+		throw invalid("needs must be a record of branch names to arrays of names");
+	for (const key of Object.keys(needs))
+		if (!names.includes(key))
+			throw invalid(`needs names "${key}", which is not a branch of the group`);
+	const out: Record<string, readonly string[]> = {};
+	for (const name of names) {
+		if (!Object.hasOwn(needs, name)) continue;
+		const list = needs[name];
+		if (!Array.isArray(list))
+			throw invalid(`needs of "${name}" must be an array of branch names`);
+		const seen = new Set<string>();
+		for (const item of list) {
+			if (typeof item !== "string")
+				throw invalid(`needs of "${name}" must be an array of branch names`);
+			if (item === name) throw invalid(`"${name}" cannot need itself`);
+			if (!names.includes(item))
+				throw invalid(
+					`"${name}" needs "${item}", which is not a branch of the group`,
+				);
+			if (seen.has(item))
+				throw invalid(`"${name}" needs "${item}" more than once`);
+			seen.add(item);
+		}
+		if (list.length > 0) out[name] = Object.freeze([...list] as string[]);
+	}
+	const cycle = cycleOf(out, names);
+	if (cycle) throw invalid(`needs forms a cycle: ${cycle.join(" -> ")}`);
+	return Object.keys(out).length > 0 ? Object.freeze(out) : undefined;
+}
+
+/** A cycle of needs as the names along it (first name repeated at the end), or undefined (DFS). */
+function cycleOf(needs: Needs, names: readonly string[]): string[] | undefined {
+	const state = new Map<string, "open" | "done">();
+	const trail: string[] = [];
+	const visit = (name: string): string[] | undefined => {
+		const at = state.get(name);
+		if (at === "done") return undefined;
+		if (at === "open") return [...trail.slice(trail.indexOf(name)), name];
+		state.set(name, "open");
+		trail.push(name);
+		for (const parent of needs[name] ?? []) {
+			const found = visit(parent);
+			if (found) return found;
+		}
+		trail.pop();
+		state.set(name, "done");
+		return undefined;
+	};
+	for (const name of names) {
+		const found = visit(name);
+		if (found) return found;
+	}
+	return undefined;
+}
 
 function parallelStage(
 	stage: Record<string, unknown>,
@@ -80,7 +161,7 @@ function parallelStage(
 	if (extra.length > 0) {
 		throw declarationError(
 			"stage-keys",
-			`a parallel stage accepts only parallel, concurrency and settle (found ${extra.join(", ")})`,
+			`a parallel stage accepts only parallel, concurrency, settle and needs (found ${extra.join(", ")})`,
 			where,
 		);
 	}
@@ -96,6 +177,7 @@ function parallelStage(
 	checkConcurrency(concurrency, mode, where);
 	if (settle !== undefined && settle !== true)
 		throw declarationError("invalid-option", "settle accepts only true", where);
+	const needs = needsOf(stage.needs, Object.keys(branches), where);
 	return Object.freeze({
 		kind: "parallel",
 		branches: Object.freeze(
@@ -105,6 +187,7 @@ function parallelStage(
 		),
 		...(typeof concurrency === "number" ? { concurrency } : {}),
 		...(settle === true ? { settle } : {}),
+		...(needs ? { needs } : {}),
 	});
 }
 

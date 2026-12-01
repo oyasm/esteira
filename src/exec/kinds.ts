@@ -14,9 +14,9 @@ import { decideWhen, invoke } from "./call";
 import { choose } from "./choose";
 import type { Driver } from "./driver";
 import { runMap } from "./map";
-import { byName } from "./parallel";
+import { byName, type GroupNeeds, needsGraph } from "./parallel";
 import { presetCase } from "./restore";
-import type { Scope } from "./scope";
+import { isClosed, type Scope } from "./scope";
 import { runSequence, type StageRunner } from "./sequence";
 import type { Frame, Level } from "./state";
 import { chain, type Maybe } from "./util";
@@ -106,7 +106,10 @@ export function runTarget(
 	}
 }
 
-/** A parallel group: every branch gets the state before the group; the output is the branches by name. */
+/**
+ * A parallel group: every branch gets the state before the group (a branch with needs, that state plus the
+ * outputs of what it needs, directly or not); the output is the branches by name.
+ */
 function runParallel(
 	r: Runners,
 	d: Driver,
@@ -115,6 +118,8 @@ function runParallel(
 	level: Level,
 	scope: Scope,
 ): Maybe<unknown> {
+	if (node.needs)
+		return runParallelNeeds(r, d, f, node, node.needs, level, scope);
 	const runner = node.settle ? r.settled : r.stage;
 	const members = node.stages;
 	return chain(
@@ -125,6 +130,89 @@ function runParallel(
 			(branch, _index, inner) => runner(d, f, branch, level, inner),
 		),
 		(results) => byName(members, results),
+	);
+}
+
+/** A parallel group with needs: the members wait for what they need, and get its outputs in their state. */
+function runParallelNeeds(
+	r: Runners,
+	d: Driver,
+	f: Frame,
+	node: ParallelNode,
+	needs: NonNullable<ParallelNode["needs"]>,
+	level: Level,
+	scope: Scope,
+): Maybe<unknown> {
+	const runner = node.settle ? r.settled : r.stage;
+	const members = node.stages;
+	const graph = needsGraph(node, needs);
+	const group: GroupNeeds = {
+		graph,
+		keep: node.settle
+			? (member, outcome, inner) => keepOutcome(d, f, member, outcome, inner)
+			: undefined,
+	};
+	return chain(
+		d.group(
+			f,
+			{
+				owner: node,
+				members,
+				limit: node.concurrency ?? members.length,
+				needs: group,
+			},
+			scope,
+			(branch, index, inner, results) =>
+				runner(
+					d,
+					f,
+					branch,
+					branchLevel(level, members, graph.ancestors[index], results),
+					inner,
+				),
+		),
+		(results) => byName(members, results),
+	);
+}
+
+/**
+ * The level of a branch: the level of the group itself when the branch needs nothing (no copy), else a copy
+ * of its state with the output (the outcome, with settle) of every branch it needs, directly or not.
+ */
+function branchLevel(
+	level: Level,
+	members: readonly CompiledNode[],
+	ancestors: readonly number[] | undefined,
+	results: readonly unknown[],
+): Level {
+	if (ancestors === undefined || ancestors.length === 0) return level;
+	const state = { ...level.state };
+	for (const j of ancestors) {
+		const member = members[j];
+		if (member !== undefined) state[member.name] = results[j];
+	}
+	return {
+		state,
+		parent: level.parent,
+		pipe: level.pipe,
+		...(level.index !== undefined ? { index: level.index } : {}),
+		...(level.item ? { item: level.item } : {}),
+	};
+}
+
+/** The outcome of a branch skipped by a dependency, checkpointed like the outcome of any settled branch. */
+function keepOutcome(
+	d: Driver,
+	f: Frame,
+	member: CompiledNode,
+	outcome: unknown,
+	scope: Scope,
+): Maybe<unknown> {
+	const checkpoint = f.checkpoint;
+	if (!checkpoint || isClosed(scope)) return outcome;
+	return chain(
+		d.checkpoint(f, checkpoint, member, outcome, 0, scope),
+		() => outcome,
 	);
 }
 

@@ -21,7 +21,8 @@ export type DeclarationCode =
 	| "sync-timeout"
 	| "sync-delay"
 	| "sync-concurrency"
-	| "async-in-sync";
+	| "async-in-sync"
+	| "invalid-needs";
 
 /**
  * Why a snapshot cannot be resumed (EsteiraError "snapshot-mismatch", in details.reason): it is malformed
@@ -135,6 +136,16 @@ export interface EsteiraErrorDetails {
 		readonly waits: readonly WaitInfo[];
 	};
 	/**
+	 * A branch of a parallel group with settle did not run because a branch it needs (directly or through
+	 * another branch) failed or was skipped: it ends "skipped" and enters the state as { ok: false, error }.
+	 */
+	dependency: {
+		/** Path of the branch that did not run. */
+		readonly path: string;
+		/** The branches it needs directly that failed or were skipped, in the order of its needs. */
+		readonly needs: readonly string[];
+	};
+	/**
 	 * A durable engine (@esteira/core/durable) cannot apply a command to a run: there is no such run or wait
 	 * ("missing"), another worker wrote the run first ("revision": the compare-and-set of the store lost), or
 	 * the status of the run does not accept the command ("status").
@@ -181,6 +192,8 @@ const MESSAGES: {
 		`esteira: snapshot cannot be resumed (${d.reason})`,
 	suspended: (d) =>
 		`esteira: the run is suspended, waiting at ${d.waits.map((w) => `"${w.path}"`).join(", ")}`,
+	dependency: (d) =>
+		`esteira: "${d.path}" did not run because ${d.needs.map((n) => `"${n}"`).join(", ")} did not complete`,
 	conflict: (d) =>
 		d.reason === "missing"
 			? `esteira: no run ${d.token === undefined ? `"${d.runId}"` : `waits on token "${d.token}"`}`

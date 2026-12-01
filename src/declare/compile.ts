@@ -200,6 +200,7 @@ function compileStages(def: PipeDef, prefix: string): CompiledNode[] {
 				? { concurrency: stage.concurrency }
 				: {}),
 			...(stage.settle ? { settle: stage.settle } : {}),
+			...(stage.needs ? { needs: stage.needs } : {}),
 		};
 		return Object.freeze(node);
 	});

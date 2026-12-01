@@ -14,12 +14,14 @@ import type { Maybe } from "./util";
 
 /**
  * Runs one member of a group (a parallel branch, a map item) to its end (restore, gate, events, policy,
- * checkpoint) in the scope given, and returns its output.
+ * checkpoint) in the scope given, and returns its output. results holds the output of every member that is
+ * done, by index (a branch with needs reads the ones it needs from it); it is the group's own array, not a copy.
  */
 export type MemberRunner = (
 	member: CompiledNode,
 	index: number,
 	scope: Scope,
+	results: readonly unknown[],
 ) => Maybe<unknown>;
 
 /** Runs work under a deadline of ms, in a child scope that the timeout closes. */

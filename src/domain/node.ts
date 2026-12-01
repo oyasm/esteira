@@ -111,6 +111,11 @@ export interface ParallelNode extends NodeBase<"parallel"> {
 	readonly concurrency?: number;
 	/** Each branch enters the state as { ok, value } or { ok: false, error }; a failure does not stop the others. */
 	readonly settle?: true;
+	/**
+	 * By branch name, the sibling branches it waits for, in the order declared (only branches that need at least
+	 * one; absent when none does). Validated when declared: sibling names, no self, no repeat, no cycle.
+	 */
+	readonly needs?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** @internal */
@@ -190,12 +195,16 @@ export interface Description {
 	children: Description[];
 	/** Strategy cases in declaration order, "otherwise" last. */
 	cases?: string[];
-	/** The declared policy: retry times, timeout ms, concurrency, and settle for a group that settles its branches. */
+	/**
+	 * The declared policy: retry times, timeout ms, concurrency, settle for a group that settles its branches, and
+	 * needs for a group whose branches wait for siblings (by branch name, the branches it needs).
+	 */
 	policy?: {
 		retry?: number;
 		timeout?: number;
 		concurrency?: number;
 		settle?: true;
+		needs?: Record<string, string[]>;
 	};
 }
 

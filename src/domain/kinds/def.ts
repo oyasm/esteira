@@ -14,6 +14,8 @@ export interface StructureMarks {
 	snapshot?: false;
 	/** Outcomes stored as { ok, value } or { ok: false, error } (a group or a map with settle). */
 	settle?: true;
+	/** The dependencies of the branches of a group with needs: they change the order and the state of a run. */
+	needs?: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface KindDef<N extends CompiledNode> {

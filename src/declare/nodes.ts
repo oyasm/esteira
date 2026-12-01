@@ -3,7 +3,7 @@
  * a function; a pipe; { pipe, from?, undo? }; { run, ...policy, undo? }; { when, run, ...policy };
  * { strategy, cases, otherwise? }; { map, run, concurrency?, settle?, ...policy };
  * { wait: { data?, validate?, deadline? } }.
- * A stage is a record with one key, or { parallel: { ...branches }, concurrency?, settle? }.
+ * A stage is a record with one key, or { parallel: { ...branches }, concurrency?, settle?, needs? }.
  * Layer: declare.
  */
 import type { DeclarationCode } from "../domain/errors";
@@ -27,6 +27,8 @@ export type StageDef =
 			readonly branches: readonly (readonly [name: string, value: unknown])[];
 			readonly concurrency?: number;
 			readonly settle?: true;
+			/** By branch name, the siblings it waits for (validated; only branches that need some). */
+			readonly needs?: Readonly<Record<string, readonly string[]>>;
 	  };
 
 /** @internal What a node value is, by its shape. */
