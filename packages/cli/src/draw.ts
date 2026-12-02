@@ -24,10 +24,10 @@ export function mermaidPage(
 <meta charset="utf-8">
 <title>${escapeHTML(title)}</title>
 <style>
-body { font: 14px system-ui, sans-serif; margin: 2rem; color: #222; background: #fff; }
-h1 { font-size: 1.1rem; font-weight: 600; }
-pre.tree { font: 13px ui-monospace, monospace; background: #f5f5f5; padding: 1rem; border-radius: 6px; }
-@media (prefers-color-scheme: dark) { body { color: #ddd; background: #161616; } pre.tree { background: #222; } }
+body { font: 14px Inter, system-ui, sans-serif; margin: 2rem; color: #14110f; background: #f7f2e8; }
+h1 { font-size: 1.1rem; font-weight: 700; }
+pre.tree { font: 13px/1.7 "JetBrains Mono", ui-monospace, monospace; color: #f7f2e8; background: #14110f; padding: 1rem 1.4rem; border-radius: 10px; }
+@media (prefers-color-scheme: dark) { body { color: #f7f2e8; background: #14110f; } pre.tree { background: #1e1a17; } }
 </style>
 </head>
 <body>

@@ -223,6 +223,24 @@ describe("running", () => {
 		expect(refused.code).toBe(1);
 		expect(refused.out).toContain("TypeError: approved must be a boolean");
 		expect(refused.out).toContain("phase signal");
+		// Nothing ran: no tree without statuses.
+		expect(refused.out).not.toContain("├─");
+
+		// --save keeps the suspended snapshot, which a refused signal leaves valid.
+		const kept = await esteira([
+			"resume",
+			fixtures,
+			"--snapshot",
+			"wait.json",
+			"--signal",
+			"approval=true",
+			"--save",
+			"kept.json",
+		]);
+		expect(kept.code).toBe(1);
+		expect(JSON.parse(await readFile(join(dir, "kept.json"), "utf8"))).toEqual(
+			JSON.parse(await readFile(join(dir, "wait.json"), "utf8")),
+		);
 
 		const done = await esteira([
 			"resume",

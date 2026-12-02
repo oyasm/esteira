@@ -1,6 +1,7 @@
 /**
  * A hint for what went wrong: the next thing to try, by the shape of the error. Layer: cli
  */
+import { failureOf } from "@esteira/core";
 import type { Messages } from "./i18n";
 import { UsageError } from "./io";
 
@@ -18,5 +19,6 @@ export function hintFor(error: unknown, m: Messages): string | undefined {
 	)
 		return m.hints.typescript;
 	if (code === "ERR_MODULE_NOT_FOUND") return m.hints.notFound;
+	if (failureOf(error)?.phase === "signal") return m.hints.signalRefused;
 	return undefined;
 }

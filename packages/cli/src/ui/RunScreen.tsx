@@ -78,6 +78,8 @@ export function RunScreen({
 	}, [finished, exit]);
 
 	const current = view();
+	// Nothing ran (a refused signal): no tree without statuses; the error follows.
+	if (finished && !current) return null;
 	const lines = treeLines(s, description, current, tick);
 	const elapsed = duration(Date.now() - started.current);
 	return (

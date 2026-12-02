@@ -111,6 +111,8 @@ export const pt: Messages = {
 			"o Node não carrega este módulo TypeScript: rode com o Bun, bunx --bun esteira ...",
 		notFound: "confira o caminho: ele é lido a partir do diretório atual",
 		json: "coloque o JSON entre aspas: --input '{\"id\":1}', ou leia de um arquivo: --input @input.json",
+		signalRefused:
+			"a espera continua aberta: nada rodou e o snapshot não mudou; responda de novo",
 	},
 
 	status: {

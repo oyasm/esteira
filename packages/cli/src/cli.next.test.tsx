@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { monitor, renderTree } from "@esteira/core/observe";
 import { render } from "ink-testing-library";
 import { cli } from "./cli";
+import { run } from "./commands";
 import { COMMANDS } from "./commands-table";
 import { completion, SHELLS } from "./completion";
 import * as fixtures from "./fixtures";
@@ -13,7 +14,9 @@ import { resolveMode } from "./mode";
 import { looksLikePipeModule, pipeFiles } from "./scan";
 import { Session } from "./session";
 import { suggest } from "./suggest";
+import type { Rich } from "./ui/contract";
 import { Prompt } from "./ui/Prompt";
+import { RunScreen } from "./ui/RunScreen";
 import { Select } from "./ui/Select";
 import { box, painter, strip, width } from "./ui/theme";
 import { join as joinLine, tokenize } from "./ui/tree-tokens";
@@ -363,6 +366,92 @@ describe("screens", () => {
 		ui.stdin.write("\r");
 		await tick();
 		expect(answer).toEqual({ value: { approved: true } });
+		ui.unmount();
+	});
+});
+
+describe("answering a wait in an interactive terminal", () => {
+	test("a refused answer is asked again, its error under the field, and nothing ran", async () => {
+		const out: string[] = [];
+		const io: Io = {
+			out: (t) => out.push(t),
+			err: () => {},
+			raw: () => {},
+			isTTY: true,
+			cwd: import.meta.dir,
+			tmpdir: import.meta.dir,
+			open: () => {},
+		};
+		const answers = ['{"approved":"yes"}', '{"approved":true}'];
+		const details: (readonly string[])[] = [];
+		let lives = 0;
+		const rich = {
+			async prompt(
+				_title: string,
+				options?: {
+					detail?: readonly string[];
+					check?: (v: unknown) => string | undefined;
+				},
+			) {
+				details.push(options?.detail ?? []);
+				const typed = answers.shift();
+				if (typed === undefined) return undefined;
+				expect(options?.check?.(typed)).toBeUndefined();
+				return { value: typed };
+			},
+			async runLive<T>(o: { go: (signal: AbortSignal) => Promise<T> }) {
+				lives++;
+				return {
+					outcome: await o.go(new AbortController().signal),
+					interrupted: false,
+				};
+			},
+		} as unknown as Rich;
+		const s = new Session(io, "en", "rich", 3, false, rich);
+		const code = await run(
+			s,
+			{ target: file, pipe: "approval" },
+			{ input: '{"amount":30}' },
+		);
+		expect(code).toBe(0);
+		expect(details).toHaveLength(2);
+		expect(strip(details[0]?.join("\n") ?? "")).not.toContain("✗");
+		expect(strip(details[1]?.join("\n") ?? "")).toContain(
+			"✗ approved must be a boolean",
+		);
+		expect(lives).toBe(3);
+		const text = strip(out.join("\n"));
+		expect(text).toContain("approved must be a boolean");
+		expect(text).toContain('"refunded"');
+	});
+
+	test("RunScreen draws nothing when the run ended without a view", async () => {
+		const s = new Session(
+			{
+				out() {},
+				err() {},
+				raw() {},
+				isTTY: true,
+				cwd: "",
+				tmpdir: "",
+				open() {},
+			},
+			"en",
+			"rich",
+			3,
+		);
+		const ui = render(
+			<RunScreen
+				s={s}
+				description={fixtures.approval.describe()}
+				view={() => undefined}
+				done={Promise.resolve()}
+				onInterrupt={() => {}}
+			/>,
+		);
+		await tick();
+		await tick();
+		expect(strip(ui.lastFrame() ?? "").trim()).toBe("");
 		ui.unmount();
 	});
 });

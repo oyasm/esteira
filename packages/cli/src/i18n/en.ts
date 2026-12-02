@@ -126,6 +126,8 @@ export const en = {
 			"Node cannot load this TypeScript module: run it with Bun, bunx --bun esteira ...",
 		notFound: "check the path: it is read from the current directory",
 		json: "quote JSON for the shell: --input '{\"id\":1}', or read a file: --input @input.json",
+		signalRefused:
+			"the wait is still open: nothing ran and the snapshot did not change; answer again",
 	},
 
 	// statuses, as the colored tree and the summary show them
