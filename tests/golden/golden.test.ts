@@ -19,6 +19,10 @@ import {
 	specRegistry,
 } from "./pipes";
 
+/** A spec as toJSON writes it: the recorded files predate "format" (1.0), which toJSON adds. */
+const written = (spec: unknown): never =>
+	({ format: "esteira-spec/1", ...(spec as object) }) as never;
+
 const read = async (path: string): Promise<unknown> =>
 	JSON.parse(await Bun.file(new URL(path, import.meta.url)).text());
 
@@ -372,14 +376,14 @@ describe("specs", () => {
 			const spec = await read(`specs/${golden.file}.json`);
 			const loaded = fromJSON(spec as never, specRegistry as never);
 			expect(await loaded.run(golden.input as never)).toEqual(golden.output);
-			expect(loaded.toJSON()).toEqual(spec as never);
+			expect(loaded.toJSON()).toEqual(written(spec));
 		});
 	}
 
 	test("sleep suspends until its time, then completes on a resume", async () => {
 		const spec = await read("specs/sleep.json");
 		const loaded = fromJSON(spec as never, specRegistry as never);
-		expect(loaded.toJSON()).toEqual(spec as never);
+		expect(loaded.toJSON()).toEqual(written(spec));
 		let now = 0;
 		const clock = { now: () => now, sleep: async () => undefined };
 		const first = await loaded.start({ at: 5000 } as never, { clock } as never);

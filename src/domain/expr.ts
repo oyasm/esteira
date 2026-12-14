@@ -22,6 +22,7 @@ type Pair = readonly [Expr, Expr];
  * @example
  * const expr: Expr = { and: [{ gt: ["$total", 100] }, "$user.vip"] };
  * const label: Expr = { coalesce: ["$input.label", "$version.label", "untitled"] };
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
  */
 export type Expr =
 	| ExprPath

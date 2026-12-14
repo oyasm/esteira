@@ -184,6 +184,10 @@ export type OpaqueSpec = Not<Exclude<Kinds, "opaque">> & {
 	readonly path: string;
 	readonly reason: OpaqueReason;
 };
+/**
+ * Why toJSON wrote a node as opaque: what in it has no JSON form (a TypeScript function, a selector, a codec...).
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
+ */
 export type OpaqueReason =
 	| "function"
 	| "selector"
@@ -199,6 +203,10 @@ export type OpaqueReason =
 	| "sleep.until"
 	| "undo";
 
+/**
+ * A node in JSON, one shape per kind of node.
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
+ */
 export type NodeSpec =
 	| UseSpec
 	| PipeRefSpec
@@ -230,6 +238,11 @@ export interface InlinePipeSpec {
 }
 /** A pipe written as JSON: what pipe.toJSON() gives and fromJSON(spec, registry) reads. */
 export interface PipeSpec {
+	/**
+	 * "esteira-spec/1": the format of the spec. toJSON() writes it; fromJSON() and validateSpec accept a spec
+	 * without it (written before 1.0) and refuse any other value. Only on the root spec.
+	 */
+	readonly format?: "esteira-spec/1";
 	/** Name of the pipe. */
 	readonly name: string;
 	/** Default "async"; toJSON() always writes it. */

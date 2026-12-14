@@ -831,7 +831,10 @@ describe("execution", () => {
 describe("round trip and opaque nodes", () => {
 	test("toJSON(fromJSON(spec)) deep-equals spec", () => {
 		const loaded = fromJSON(checkoutSpec, checkoutRegistry());
-		expect(loaded.toJSON()).toEqual(checkoutSpec as unknown as PipeSpec);
+		expect(loaded.toJSON()).toEqual({
+			format: "esteira-spec/1",
+			...(checkoutSpec as unknown as PipeSpec),
+		});
 		const inline = {
 			name: "p",
 			mode: "sync",
@@ -850,9 +853,10 @@ describe("round trip and opaque nodes", () => {
 				},
 			],
 		} as const satisfies PipeSpec;
-		expect(fromJSON(inline, {}).toJSON()).toEqual(
-			inline as unknown as PipeSpec,
-		);
+		expect(fromJSON(inline, {}).toJSON()).toEqual({
+			format: "esteira-spec/1",
+			...(inline as unknown as PipeSpec),
+		});
 	});
 
 	test("fromJSON(toJSON(p)) has the same version as p", () => {
@@ -865,6 +869,7 @@ describe("round trip and opaque nodes", () => {
 	test("a TypeScript function becomes { opaque: step, reason: function }", () => {
 		const p = pipe<number>("p")({ a: (s) => s.input });
 		expect(p.toJSON()).toEqual({
+			format: "esteira-spec/1",
 			name: "p",
 			mode: "async",
 			stages: [{ a: { opaque: "step", path: "a", reason: "function" } }],
@@ -1158,7 +1163,10 @@ describe("when in JSON: run (then was removed)", () => {
 		expect(validateSpec(spec("run"), registry)).toEqual([]);
 		expect(await withRun.run(2)).toBe(4);
 		expect(await withRun.run(0)).toBeUndefined();
-		expect(withRun.toJSON()).toEqual(spec("run"));
+		expect(withRun.toJSON()).toEqual({
+			format: "esteira-spec/1",
+			...spec("run"),
+		});
 	});
 
 	test("then is refused: an invalid shape that points at run, and fromJSON throws", () => {
@@ -1240,7 +1248,7 @@ describe("version and timeout { ms, settle } in JSON", () => {
 		} as const;
 		const p = fromJSON(spec, { functions: { f } });
 		expect(versionOf(compiledOf(p))).toBe("2026-11");
-		expect(p.toJSON()).toEqual(spec);
+		expect(p.toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
 		const plain = fromJSON(
 			{ name: "v", stages: [{ a: { use: "f" } }] },
 			{ functions: { f } },
@@ -1291,7 +1299,7 @@ describe("version and timeout { ms, settle } in JSON", () => {
 			],
 		} as const;
 		const p = fromJSON(spec, { functions: { f } });
-		expect(p.toJSON()).toEqual(spec);
+		expect(p.toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
 		const node = compiledOf(p).byPath.get("a") as FnStep;
 		expect(node.options).toMatchObject({ timeout: 50, timeoutSettle: true });
 		expect(await p.run(4)).toBe(4);
@@ -1371,6 +1379,7 @@ describe("toJSON({ registry }): a pipe declared in TypeScript as a spec", () => 
 
 	test("registered functions, retry conditions, codecs and undos are written by name", () => {
 		expect(flow.toJSON({ registry })).toEqual({
+			format: "esteira-spec/1",
 			name: "flow",
 			mode: "async",
 			stages: [

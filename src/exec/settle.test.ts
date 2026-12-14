@@ -271,7 +271,7 @@ describe("parallel with settle", () => {
 				},
 			},
 		});
-		expect(p.toJSON()).toEqual(spec);
+		expect(p.toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
 		const out = (await p.run(1)) as Record<
 			string,
 			{ ok: boolean; value?: unknown }

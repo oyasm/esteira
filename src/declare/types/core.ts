@@ -28,6 +28,7 @@ export type Observer = (event: PipeEvent) => void;
  * An event of a run, discriminated by `type`: run:start and run:end once per run; node:start, node:retry,
  * node:choice and node:end per node; node:items when a map has its list; node:undo when a failed run (or
  * pipe.cancel) compensates a node. Inputs and outputs are present only when the run captures.
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
  */
 export type PipeEvent =
 	| {

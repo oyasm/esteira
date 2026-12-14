@@ -208,7 +208,11 @@ describe("pipe.pipe(...stages)", () => {
 			version: "9",
 			stages: [{ a: { use: "double" } }, { b: {} }],
 		});
-		expect(built.toJSON()).toEqual({ ...spec, mode: "async" });
+		expect(built.toJSON()).toEqual({
+			format: "esteira-spec/1",
+			...spec,
+			mode: "async",
+		});
 	});
 
 	test("a chained pipe mounts as a node, with from and directly", async () => {

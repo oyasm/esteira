@@ -40,6 +40,7 @@ describe("schemas in a spec", () => {
 
 	test("toJSON writes the names back", () => {
 		expect(fromJSON(spec, registry).toJSON()).toEqual({
+			format: "esteira-spec/1",
 			...spec,
 			mode: "async",
 		});

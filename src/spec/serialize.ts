@@ -2,6 +2,7 @@
  * Serialization of a compiled pipe back to a JSON spec (toJSON): what it cannot express becomes an opaque node.
  * Layer: spec
  */
+
 import type {
 	CompiledNode,
 	CompiledPipe,
@@ -26,6 +27,7 @@ import type {
 	StageSpec,
 	Template,
 } from "../types";
+import { SPEC_FORMAT } from "./format";
 import { schemaNames, tags } from "./tags";
 
 /**
@@ -375,6 +377,7 @@ export function toJSON(pipe: CompiledPipe, options?: unknown): PipeSpec {
 	const input = schemaName(ix, schemas?.input);
 	const output = schemaName(ix, schemas?.output);
 	return {
+		format: SPEC_FORMAT,
 		name: pipe.name,
 		mode: pipe.mode,
 		...(version !== undefined ? { version } : {}),

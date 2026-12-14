@@ -44,7 +44,10 @@ export type SyncViolationReason = "promise" | "timeout" | "async-node";
 
 /** One problem found in a JSON spec. */
 export interface SpecIssue {
-	/** What kind of problem it is. */
+	/**
+	 * What kind of problem it is.
+	 * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
+	 */
 	readonly code:
 		| "invalid_shape"
 		| "invalid_name"
@@ -187,7 +190,10 @@ export interface EsteiraErrorDetails {
 	};
 }
 
-/** The code of an EsteiraError: which failure of the library it is. */
+/**
+ * The code of an EsteiraError: which failure of the library it is.
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
+ */
 export type EsteiraErrorCode = keyof EsteiraErrorDetails;
 
 const VIOLATIONS: Record<SyncViolationReason, string> = {

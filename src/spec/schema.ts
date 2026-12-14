@@ -154,6 +154,7 @@ export const specSchema: Schema = {
 	type: "object",
 	properties: {
 		...pipeProperties,
+		format: { const: "esteira-spec/1" },
 		version: { type: "string", minLength: 1 },
 		input: { type: "string", minLength: 1 },
 		output: { type: "string", minLength: 1 },

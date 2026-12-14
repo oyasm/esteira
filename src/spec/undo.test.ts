@@ -87,7 +87,7 @@ describe("undo in JSON", () => {
 	test("undo is { use }: the registered function gets the output and the ctx; toJSON writes it back", async () => {
 		const calls: string[] = [];
 		const flow = fromJSON(spec, registry(calls));
-		expect(flow.toJSON()).toEqual(spec);
+		expect(flow.toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
 		const error = await Promise.resolve(flow.run({ list: [1, 2] })).catch(
 			(e: unknown) => e,
 		);

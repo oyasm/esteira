@@ -74,8 +74,8 @@ describe("wait in JSON", () => {
 		);
 		expect((error as Error).message).toBe("bad decision");
 		expect(failureOf(error)?.path).toBe("approval");
-		expect(flow.toJSON()).toEqual(spec);
-		expect(fromJSON(flow.toJSON(), registry).toJSON()).toEqual(spec);
+		expect(flow.toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
+		expect(fromJSON(flow.toJSON(), registry).toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
 	});
 
 	test("an empty wait and a wait in the item of a map", async () => {
@@ -109,7 +109,7 @@ describe("wait in JSON", () => {
 		]);
 		const next = flow.start([]);
 		expect(next instanceof Promise ? undefined : next.status).toBe("suspended");
-		expect(flow.toJSON()).toEqual(fan);
+		expect(flow.toJSON()).toEqual({ format: "esteira-spec/1", ...fan });
 	});
 
 	test("validateSpec reports malformed waits", () => {

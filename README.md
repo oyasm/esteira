@@ -504,7 +504,7 @@ Each entry exports only what a user needs to name; everything else is an option 
 | `@esteira/core/observe` | `monitor`, `renderTree`, `toMermaid`, `applyEvent`, `createRunView`                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
 | `@esteira/core/spec`    | `fromJSON`, `validateSpec`, `parseExpr`, `specSchema`                                                                                                    | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
 | `@esteira/core/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
-| `@esteira/core/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
+| `@esteira/core/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`, `memoryStore`, `memoryEvents`, `manualScheduler`, `runStoreContract`, `eventStoreContract`, `schedulerContract` | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `ManualScheduler`, `Deferred`, `EventRecorder`, `ContractApi`                |
 
 Types that are not exported by name can still be reached from the ones that are, for example `RunOptions<P>["clock"]` for the clock interface or `EsteiraError<"declaration">["details"]`, and `EsteiraError["code"]` for the union of the error codes.
 
@@ -520,6 +520,19 @@ Types that are not exported by name can still be reached from the ones that are,
 A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which gives a new pipe (`Pipe & Chainable`), or nest pipes.
 
 
+## Stability
+
+From 1.0.0, the stable group (`@esteira/core`, `@esteira/cli`, `@esteira/otel`, `@esteira/http` and `@esteira/codegen`, released together with one version) follows semver. Frozen in 1.x:
+
+- the exports of each entry (the table above and the API of each package);
+- the shapes of the node literals and the options of `run`, `start`, `resume` and `createEngine`;
+- the JSON spec `"format": "esteira-spec/1"` (`toJSON` writes it; a spec without it, written before 1.0, still loads);
+- the snapshot `"format": "esteira-snapshot/2"`, which reads snapshots of 0.x;
+- the ports of the durable engine (`RunStore`, `EventStore`, `Scheduler`, `Transport`) and `RunRecord`;
+- the engines: Node ≥ 22 and Bun ≥ 1.4.4.
+
+A minor version may add optional options, new node shapes, and members of the open unions: the codes of `EsteiraError`, `PipeEvent`, `Job["reason"]`, the operators of `Expr`, `NodeSpec`, the codes of `SpecIssue`, `OpaqueReason`, `NodeKind` and `FailurePhase`. Each is marked `@remarks open union` in its hover: a `switch` over one needs a `default`. A removal or a change of any of the above waits for 2.0. The experimental group (`@esteira/ui-model`, `@esteira/editor`, `@esteira/dashboard` and `@esteira/mcp`) stays in 0.x with a version of its own and no such promise.
+
 ## What Esteira does not do
 
 - **No deterministic replay.** A resume restores the outputs of finished steps from the snapshot; it does not re-execute your code to rebuild state. Changing a function body while runs are in flight is not detected.
@@ -527,7 +540,7 @@ A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which give
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
 - **12 stages per call** (typed overloads); `.pipe(...)` continues past that. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
-- Not in this version: going back to an earlier step. Polling is `retry.until`, validation at the edges is `pipe(name, { input, output })`, and collecting errors is `settle: true` on a node.
+- **No going back** to an earlier step. Polling is `retry.until`, validation at the edges is `pipe(name, { input, output })`, collecting errors is `settle: true` on a node, and a durable sleep is `{ sleep }`.
 
 ## License
 

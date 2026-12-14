@@ -344,6 +344,7 @@ describe("json: a pipe as a spec", () => {
 		expect(r.code).toBe(0);
 		expect(r.err).toBe("");
 		expect(JSON.parse(r.out)).toEqual({
+			format: "esteira-spec/1",
 			name: "registered",
 			mode: "async",
 			stages: [

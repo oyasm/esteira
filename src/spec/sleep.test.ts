@@ -40,7 +40,10 @@ describe("sleep in a spec", () => {
 	});
 
 	test("toJSON writes it back", () => {
-		expect(fromJSON(spec, {}).toJSON()).toEqual(spec);
+		expect(fromJSON(spec, {}).toJSON()).toEqual({
+			format: "esteira-spec/1",
+			...spec,
+		});
 	});
 
 	test("validateSpec checks its body", () => {

@@ -650,7 +650,7 @@ describe("map in JSON", () => {
 			{ ok: true, value: 2 },
 			{ ok: true, value: 3 },
 		]);
-		expect(p.toJSON()).toEqual(spec);
+		expect(p.toJSON()).toEqual({ format: "esteira-spec/1", ...spec });
 		const again = fromJSON(p.toJSON(), registry);
 		expect(await again.run({ list: [3] })).toEqual([{ ok: true, value: 4 }]);
 	});

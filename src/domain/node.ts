@@ -9,7 +9,10 @@ import { kindOf } from "./kinds";
 
 /** How a pipe runs: "async" (run returns a promise) or "sync" (run returns the output). */
 export type Mode = "async" | "sync";
-/** What a node is. */
+/**
+ * What a node is.
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
+ */
 export type NodeKind =
 	| "pipe"
 	| "step"

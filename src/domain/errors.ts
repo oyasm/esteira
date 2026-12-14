@@ -12,7 +12,10 @@ import {
 	messageOf,
 } from "./error-details";
 
-/** Where a failure started. */
+/**
+ * Where a failure started.
+ * @remarks open union: it may gain members in a minor version of 1.x; a switch over it needs a default.
+ */
 export type FailurePhase =
 	/** The function of a step threw, or a step failed with EsteiraError "timeout" or "sync-violation". */
 	| "step"

@@ -5,6 +5,7 @@
 import { isPlainObject } from "../declare/nodes";
 import type { SpecIssue } from "../domain/errors";
 import type { Mode } from "../types";
+import { SPEC_FORMAT } from "./format";
 import { checkSchemaName } from "./validate-refs";
 import {
 	at,
@@ -33,14 +34,20 @@ function checkPipeKeys(
 ): void {
 	const root = prefix === "";
 	for (const key of Object.keys(spec)) {
-		if (root && (key === "version" || key === "input" || key === "output"))
+		if (
+			root &&
+			(key === "format" ||
+				key === "version" ||
+				key === "input" ||
+				key === "output")
+		)
 			continue;
 		if (key !== "name" && key !== "mode" && key !== "stages")
 			w.issue(
 				"invalid_shape",
 				at(pointer, key),
 				root
-					? `unknown key "${key}" (a pipe spec has name, mode, version, input, output and stages)`
+					? `unknown key "${key}" (a pipe spec has format, name, mode, version, input, output and stages)`
 					: `unknown key "${key}" (a pipe spec has name, mode and stages)`,
 			);
 	}
@@ -51,6 +58,12 @@ function checkPipeKeys(
 				at(pointer, "version"),
 				"the version must be a non-empty string",
 			);
+	if (root && spec.format !== undefined && spec.format !== SPEC_FORMAT)
+		w.issue(
+			"invalid_shape",
+			at(pointer, "format"),
+			`format must be "${SPEC_FORMAT}" (this version reads no other)`,
+		);
 	if (root)
 		for (const key of ["input", "output"] as const)
 			if (spec[key] !== undefined)

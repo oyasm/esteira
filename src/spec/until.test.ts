@@ -60,6 +60,7 @@ describe("retry.until in a spec", () => {
 
 	test("toJSON writes it back", () => {
 		expect(fromJSON(spec, registry).toJSON()).toEqual({
+			format: "esteira-spec/1",
 			...spec,
 			mode: "async",
 		} as never);
