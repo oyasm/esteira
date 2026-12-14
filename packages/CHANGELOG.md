@@ -4,7 +4,7 @@
 
 Add what changes under `## Unreleased`; the release workflow renames that section to the version it publishes.
 
-## Unreleased
+## 0.10.0 (2026-12-14)
 
 - `@esteira/editor`: the retry panel edits `retry.until`, an expression over `$output` (polling). `@esteira/ui-model`: `PolicyPatch["retry"]` takes `until`.
 - `@esteira/mcp`: the guide documents `retry.until`, with an example the tests validate.

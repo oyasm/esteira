@@ -42,7 +42,7 @@
     },
     "packages/dashboard": {
       "name": "@esteira/dashboard",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "@types/react": "^19.3.3",
@@ -59,9 +59,9 @@
     },
     "packages/editor": {
       "name": "@esteira/editor",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "dependencies": {
-        "@esteira/ui-model": "^0.9.0",
+        "@esteira/ui-model": "^0.10.0",
       },
       "devDependencies": {
         "@esteira/dashboard": "workspace:*",
@@ -91,14 +91,14 @@
     },
     "packages/mcp": {
       "name": "@esteira/mcp",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "bin": {
         "esteira-mcp": "dist/main.js",
       },
       "dependencies": {
         "@esteira/cli": "^1.0.0",
         "@esteira/codegen": "^1.0.0",
-        "@esteira/ui-model": "^0.9.0",
+        "@esteira/ui-model": "^0.10.0",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "zod": "^4.0.0",
       },
@@ -125,7 +125,7 @@
     },
     "packages/ui-model": {
       "name": "@esteira/ui-model",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
