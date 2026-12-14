@@ -1,8 +1,13 @@
 # Esteira
 
+[![npm](https://img.shields.io/npm/v/@esteira/core?color=E5382B&label=%40esteira%2Fcore)](https://www.npmjs.com/package/@esteira/core)
+[![CI](https://github.com/oyasm/esteira/actions/workflows/ci.yml/badge.svg)](https://github.com/oyasm/esteira/actions/workflows/ci.yml)
+[![license](https://img.shields.io/npm/l/@esteira/core)](LICENSE)
+[![bundle](https://img.shields.io/bundlephobia/minzip/@esteira/core?label=min%2Bgzip)](https://bundlephobia.com/package/@esteira/core)
+
 Typed pipes of named steps, where you know everything that happens inside: which steps exist, which ran, where a run is, which branch it took, what each step received and returned, and where to resume.
 
-> **Status:** 0.x. The API may still change between minor versions; every change is in the [CHANGELOG](CHANGELOG.md).
+> **Status:** 1.x, stable. `@esteira/core`, `@esteira/cli`, `@esteira/otel`, `@esteira/http` and `@esteira/codegen` follow semver (see [Stability](#stability)); the dashboard, the editor, the ui-model and the MCP server are experimental, in 0.x. Every change is in the [CHANGELOG](CHANGELOG.md).
 
 ## What it is
 
