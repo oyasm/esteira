@@ -8,3 +8,4 @@ Add what changes under `## Unreleased`; the release workflow renames that sectio
 
 - `@esteira/editor`: the retry panel edits `retry.until`, an expression over `$output` (polling). `@esteira/ui-model`: `PolicyPatch["retry"]` takes `until`.
 - `@esteira/mcp`: the guide documents `retry.until`, with an example the tests validate.
+- Standard Schemas: `RegistryManifest` gains `schemas` (`{ [name]: SchemaManifest }`, with `title`, `description` and `jsonSchema`), and the ghost registry of `@esteira/ui-model` accepts any value for each. `@esteira/editor` offers the schemas next to the functions for `wait.validate`. `@esteira/mcp` reads the JSON Schema of each registered schema when its library implements Standard JSON Schema (zod 4 does), lists schema names in `requiredNames`, takes `imports.schemas` in `to_typescript`, and its guide documents `"input"`, `"output"` and a schema in `wait.validate`.

@@ -21,6 +21,15 @@ const ghostCodec = codec(
 	(data: unknown) => data,
 );
 
+/** A Standard Schema that takes any value as it is. */
+const ghostSchema = {
+	"~standard": {
+		version: 1,
+		vendor: "esteira-ghost",
+		validate: (value: unknown) => ({ value }),
+	},
+} as const;
+
 function namesOf<T>(
 	names: readonly string[] | undefined,
 	make: () => T,
@@ -47,6 +56,7 @@ export function ghostRegistry(manifest: RegistryManifest): Registry {
 		pipes: ghostPipes(manifest),
 		codecs: namesOf(manifest.codecs, () => ghostCodec),
 		retryWhen: namesOf(manifest.retryWhen, () => () => false),
+		schemas: namesOf(Object.keys(manifest.schemas ?? {}), () => ghostSchema),
 	};
 }
 

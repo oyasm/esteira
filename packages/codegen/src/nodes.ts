@@ -13,6 +13,8 @@ import { sourceCode, templateCode } from "./template";
 export interface Generator {
 	/** The local name of a registry entry, imported once. */
 	imported(kind: ImportKind, name: string): string;
+	/** Whether options.imports has an entry for a registry name. */
+	has(kind: ImportKind, name: string): boolean;
 	/** The const of an inline pipe, declared before the code that mounts it. */
 	inline(spec: Spec, mode: Mode): string;
 }
@@ -223,7 +225,13 @@ function waitCode(gen: Generator, s: Spec, level: Level): Code {
 	const entries: Entry[] = [];
 	if (Object.hasOwn(body, "data"))
 		entries.push(["data", lambda(level, templateCode(body.data, level.scope))]);
-	if (typeof body.validate === "string") {
+	if (
+		typeof body.validate === "string" &&
+		!gen.has("functions", body.validate) &&
+		gen.has("schemas", body.validate)
+	)
+		entries.push(["validate", gen.imported("schemas", body.validate)]);
+	else if (typeof body.validate === "string") {
 		const fn = gen.imported("functions", body.validate);
 		entries.push(["validate", `(raw: any) => call(${fn}, raw, undefined)`]);
 	}

@@ -61,6 +61,18 @@ export const stamp = codec(
 	(data: { n: number }) => data.n,
 );
 
+/** A Standard Schema written by hand: a positive number, else an issue. */
+export const positive: NonNullable<Registry["schemas"]>[string] = {
+	"~standard": {
+		version: 1,
+		vendor: "fixture",
+		validate: (value) =>
+			typeof value === "number" && value > 0
+				? { value }
+				: { issues: [{ message: "must be a positive number" }] },
+	},
+};
+
 export const registry: Registry = {
 	functions: {
 		decision,
@@ -80,4 +92,5 @@ export const registry: Registry = {
 	pipes: { payment },
 	codecs: { stamp },
 	retryWhen: { always },
+	schemas: { positive },
 };

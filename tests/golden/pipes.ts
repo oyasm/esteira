@@ -308,6 +308,19 @@ export const specRegistry = (() => {
 			attempt: (_value: unknown, ctx: { attempt: number }) => ctx.attempt,
 		},
 		pipes: { enrich, pay },
+		schemas: {
+			// A Standard Schema written by hand: a positive number, else one issue.
+			positive: {
+				"~standard": {
+					version: 1,
+					vendor: "golden",
+					validate: (value: unknown) =>
+						typeof value === "number" && value > 0
+							? { value }
+							: { issues: [{ message: "must be a positive number" }] },
+				},
+			},
+		},
 		codecs: {
 			receipt: codec(
 				(r: { id: string; payment: string; at: Date }) => ({

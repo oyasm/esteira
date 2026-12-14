@@ -2,7 +2,9 @@
  * Validation of the names a node refers to in the registry (functions and pipes).
  * Layer: spec
  */
+
 import { isPipe } from "../declare/pipe";
+import { isStandardSchema } from "../domain/schema";
 import type { Mode } from "../types";
 import { at, hasOwnKey, own, type Sink } from "./validate-shared";
 
@@ -47,6 +49,37 @@ export function checkFunctionName(
 			path,
 		);
 	}
+}
+
+/** A name in registry.schemas: it must exist and be a Standard Schema. */
+export function checkSchemaName(
+	c: Sink,
+	name: unknown,
+	pointer: string,
+	path: string | undefined,
+	what: string,
+): void {
+	if (typeof name !== "string")
+		c.issue(
+			"invalid_shape",
+			pointer,
+			`${what} must be the name of a schema in registry.schemas`,
+			path,
+		);
+	else if (!hasOwnKey(c.registry.schemas, name))
+		c.issue(
+			"unknown_schema",
+			pointer,
+			`no schema "${name}" in registry.schemas`,
+			path,
+		);
+	else if (!isStandardSchema(own(c.registry.schemas, name)))
+		c.issue(
+			"invalid_registry",
+			at("/registry/schemas", name),
+			`registry.schemas["${name}"] is not a Standard Schema`,
+			path,
+		);
 }
 
 /** A pipe node that names a registered pipe: it must exist, be a pipe and fit the mode. */

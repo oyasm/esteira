@@ -339,6 +339,11 @@ describe("specs", () => {
 			output: { attempts: 3, ok: true },
 		},
 		{
+			file: "validated",
+			input: 4,
+			output: 8,
+		},
+		{
 			file: "fanout",
 			input: { list: [1, 2, 3], n: 5 },
 			output: {

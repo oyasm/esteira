@@ -26,6 +26,7 @@ describe("validate", () => {
 				pipes: ["totals"],
 				codecs: [],
 				retryWhen: ["transient"],
+				schemas: [],
 			},
 		});
 		expect(validate(none, unknownName).valid).toBe(true);

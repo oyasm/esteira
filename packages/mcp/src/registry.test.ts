@@ -49,12 +49,14 @@ test("manifestOfRegistry lists the names and the mode of each pipe", () => {
 		pipes: { totals: { mode: "sync" } },
 		codecs: [],
 		retryWhen: ["transient"],
+		schemas: {},
 	});
 	expect(manifestOfRegistry({})).toEqual({
 		functions: {},
 		pipes: {},
 		codecs: [],
 		retryWhen: [],
+		schemas: {},
 	});
 });
 
@@ -76,5 +78,31 @@ describe("loading from files", () => {
 		expect(importRegistry(dir, "empty.mjs")).rejects.toThrow(
 			"empty.mjs exports no registry",
 		);
+	});
+});
+
+describe("schemas in the manifest", () => {
+	test("a Standard Schema with Standard JSON Schema gives its JSON Schema", async () => {
+		const { z } = await import("zod");
+		const order = z.object({ id: z.number() });
+		const manifest = manifestOfRegistry({ schemas: { order } });
+		expect(manifest.schemas?.order?.jsonSchema).toMatchObject({
+			type: "object",
+			properties: { id: { type: "number" } },
+			required: ["id"],
+		});
+	});
+
+	test("a schema that cannot tell its JSON Schema is listed by name", () => {
+		const bare = {
+			"~standard": {
+				version: 1 as const,
+				vendor: "bare",
+				validate: (value: unknown) => ({ value }),
+			},
+		};
+		expect(manifestOfRegistry({ schemas: { bare } }).schemas).toEqual({
+			bare: {},
+		});
 	});
 });

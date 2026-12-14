@@ -26,7 +26,7 @@ import { listOf, predicateOf, selectorOf } from "./build-sources";
 import { waitOf } from "./build-wait";
 import { invalidSpec } from "./errors";
 import { compileTemplate, type State } from "./paths";
-import { NO_CTX, tagged } from "./tags";
+import { NO_CTX, namedSchema, tagged } from "./tags";
 import { validateSpec } from "./validate";
 import { SPEC_SHAPES, type SpecShape } from "./validate-shared";
 
@@ -59,15 +59,31 @@ class Builder {
 	pipe(
 		spec: PipeSpec | InlinePipeSpec,
 		mode: Mode,
-		version?: string,
+		root?: Pick<PipeSpec, "version" | "input" | "output">,
 	): UntypedPipe {
 		const level = stageLevel(mode);
 		return this.declare(
 			spec.name,
 			mode,
 			spec.stages.map((stage) => this.stage(stage, level)),
-			version === undefined ? {} : { version },
+			root ? this.rootOptions(root) : {},
 		);
+	}
+
+	/** The version and the schemas of the root spec, as pipe(name, options) takes them. */
+	rootOptions(root: Pick<PipeSpec, "version" | "input" | "output">) {
+		const schema = (name: string | undefined) => {
+			const found =
+				name === undefined ? undefined : this.registry.schemas?.[name];
+			return found && name !== undefined ? namedSchema(found, name) : undefined;
+		};
+		const input = schema(root.input);
+		const output = schema(root.output);
+		return {
+			...(root.version !== undefined ? { version: root.version } : {}),
+			...(input ? { input } : {}),
+			...(output ? { output } : {}),
+		};
 	}
 
 	stage(stage: StageSpec, level: Level): unknown {
@@ -230,9 +246,5 @@ export function fromJSON(
 		throw invalidSpec(issues, name);
 	}
 	const s = spec as PipeSpec;
-	return new Builder(registry ?? {}, declare).pipe(
-		s,
-		s.mode ?? "async",
-		s.version,
-	);
+	return new Builder(registry ?? {}, declare).pipe(s, s.mode ?? "async", s);
 }

@@ -6,6 +6,7 @@
  * the overloads that thread it. Layer: declare (types only).
  */
 import type { Mode, Redact } from "../../domain/node";
+import type { StandardSchema } from "../../domain/schema";
 import type {
 	AllowedMode,
 	Codec,
@@ -318,9 +319,10 @@ export type Wait<S, M extends Mode> = {
 		 * rejects with that same error (failureOf(error): the path of the wait, phase "signal") without running
 		 * nor compensating anything, and the snapshot is still valid (the run still waits; engine.signal writes
 		 * nothing). When several waits get signals, one refused payload refuses them all. Without it the payload
-		 * is the output, as unknown.
+		 * is the output, as unknown. A Standard Schema (zod, valibot, arktype, ...) works too: what it gives back
+		 * is the output, and a payload it refuses is EsteiraError "invalid-value" (at "signal", with its issues).
 		 */
-		validate?: (raw: unknown) => unknown;
+		validate?: ((raw: unknown) => unknown) | StandardSchema;
 		/**
 		 * Ms after the suspension by which the host should act; the waits carry it as a time of the run clock
 		 * (suspension time + deadline). Only data for the host: the run never sleeps.
@@ -424,11 +426,18 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 					? OutOf<T> | Skipped<V>
 					: V extends { pipe: infer Pp }
 						? OutOf<Pp>
-						: V extends { wait: { validate: (raw: never) => infer P } }
-							? Awaited<P>
-							: V extends { wait: unknown }
-								? unknown
-								: never;
+						: V extends {
+									wait: { validate: { "~standard": { types?: infer T } } };
+								}
+							? SchemaOutput<T>
+							: V extends { wait: { validate: (raw: never) => infer P } }
+								? Awaited<P>
+								: V extends { wait: unknown }
+									? unknown
+									: never;
+
+/** The output a Standard Schema declares, or unknown. */
+type SchemaOutput<T> = T extends { readonly output: infer P } ? P : unknown;
 
 /** undefined for a { when, run } node, which adds undefined when it is skipped. */
 type Skipped<V> = V extends { when: unknown } ? undefined : never;

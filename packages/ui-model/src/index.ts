@@ -46,6 +46,7 @@ export type {
 	PolicyKey,
 	PolicyPatch,
 	RegistryManifest,
+	SchemaManifest,
 	ScopeEntry,
 	StageSpec,
 } from "./types";

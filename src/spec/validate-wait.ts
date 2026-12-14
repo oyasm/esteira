@@ -3,8 +3,8 @@
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
-import { checkFunctionName } from "./validate-refs";
-import { at, type Walker } from "./validate-shared";
+import { checkFunctionName, checkSchemaName } from "./validate-refs";
+import { at, hasOwnKey, type Walker } from "./validate-shared";
 import { checkTemplate } from "./validate-template";
 
 /** Where the wait sits: its JSON pointer, its path and the steps its data can read. */
@@ -43,7 +43,14 @@ export function checkWaitNode(
 			);
 	if (Object.hasOwn(body, "data"))
 		checkTemplate(w, body.data, at(where, "data"), site.path, site.avail);
-	if (Object.hasOwn(body, "validate"))
+	const validate = body.validate;
+	if (
+		typeof validate === "string" &&
+		!hasOwnKey(w.registry.functions, validate) &&
+		hasOwnKey(w.registry.schemas, validate)
+	)
+		checkSchemaName(w, validate, at(where, "validate"), site.path, "validate");
+	else if (Object.hasOwn(body, "validate"))
 		checkFunctionName(
 			w,
 			body.validate,

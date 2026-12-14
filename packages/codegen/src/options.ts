@@ -25,13 +25,18 @@ export interface CodegenImports {
 	readonly codecs?: ImportTable;
 	/** Retry conditions of "retry": { "when": name }. */
 	readonly retryWhen?: ImportTable;
+	/**
+	 * Standard Schemas of the root "input" and "output", and of a "wait.validate" whose name is not in
+	 * functions.
+	 */
+	readonly schemas?: ImportTable;
 	/** Types named in typeNames, imported with `import type`; a name absent here is written as it is. */
 	readonly types?: ImportTable;
 }
 
 /** Options of toTypeScript. */
 export interface CodegenOptions {
-	/** Where every function, pipe, codec and retry condition the spec names is imported from. */
+	/** Where every function, pipe, codec, retry condition and schema the spec names is imported from. */
 	readonly imports?: CodegenImports;
 	/** Type arguments of the generated pipe; default `unknown` for both. */
 	readonly typeNames?: {

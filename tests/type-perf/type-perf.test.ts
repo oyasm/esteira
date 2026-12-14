@@ -24,7 +24,9 @@ const CEILING: Record<Mode, Record<string, number>> = {
 	// is now inferred. Measured (TS 7 is the larger): 8,803 / 20,293 / 28,611 / 23,702, and 57,322 / 69,660 / 29,359
 	// for the chained cases. Before: 27,946 / 47,675 / 54,710 / 45,745 (TS 7, the same day).
 	source: {
-		"one stage": 9_700,
+		// 2026-12-14 (Standard Schema): 9,314 (TS 5.9) / 9,938 (TS 7), from the new source the check reads
+		// (src/domain/schema.ts and the schema branches); the package case did not move (701).
+		"one stage": 10_900,
 		"twelve stages plain": 22_400,
 		"twelve stages mixed": 31_500,
 		checkout: 26_100,

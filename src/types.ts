@@ -118,4 +118,9 @@ export type {
 	RetryOptions,
 	StepOptions,
 } from "./domain/node";
+export type {
+	SchemaIssue,
+	StandardResult,
+	StandardSchema,
+} from "./domain/schema";
 export type { SuspendedWait, WaitInfo } from "./domain/snapshot";

@@ -1,0 +1,14 @@
+{
+	"name": "validated-json",
+	"mode": "async",
+	"input": "positive",
+	"output": "positive",
+	"stages": [
+		{
+			"twice": {
+				"use": "double",
+				"from": "$input"
+			}
+		}
+	]
+}

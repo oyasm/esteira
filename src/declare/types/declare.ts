@@ -15,6 +15,7 @@
  * Layer: declare (types only).
  */
 import type { Mode } from "../../domain/node";
+import type { StandardSchema } from "../../domain/schema";
 import type { SnapshotData } from "../../domain/snapshot";
 import type { Check } from "./check";
 import type { Pipe, WithParent } from "./core";
@@ -915,7 +916,22 @@ export type Declarator<E, O, P, M extends Mode> = Chain<
 >;
 
 /** The options of pipe(name, options) and pipe.sync(name, options); reachable as the second parameter of `pipe`. */
-export interface PipeOptions {
+export interface PipeOptions<E = unknown, O = unknown> {
+	/**
+	 * A Standard Schema (zod, valibot, arktype, ...) for the input of a run: run, start and runFrom validate it
+	 * before anything runs (resume does not: the snapshot keeps the validated input), and what the schema gives
+	 * back is the input. A value it refuses fails with EsteiraError "invalid-value" (failureOf phase "input"),
+	 * with no event. Its output type is the Entry of the pipe, inferred when the pipe has no type arguments.
+	 * @example pipe("order", { input: z.object({ id: z.string() }) })({ load: (s) => find(s.input.id) });
+	 */
+	readonly input?: StandardSchema<unknown, E>;
+	/**
+	 * A Standard Schema for the output of a run, validated after the last stage (also on resume): what it gives
+	 * back is the output, and a value it refuses fails the run with EsteiraError "invalid-value" (failureOf phase
+	 * "output"), which compensates like any failure. `.pipe(...)` keeps it, like the input schema: it continues
+	 * the same pipe, so the schema checks the output of its last stage.
+	 */
+	readonly output?: StandardSchema<unknown, O>;
 	/**
 	 * The version stored in snapshots, in place of the hash of the pipe's structure. resume accepts a snapshot
 	 * when its version equals this one, whatever changed in the steps (bodies, order), and throws EsteiraError
@@ -961,7 +977,7 @@ export interface PipeFactory {
 	 */
 	<E, O = unknown, P = unknown>(
 		name: string,
-		options?: PipeOptions,
+		options?: PipeOptions<E, O>,
 	): Declarator<E, O, P, "async">;
 	/**
 	 * Declares a sync pipe: run returns the output directly; no timeout, retry delay nor concurrency.
@@ -975,7 +991,7 @@ export interface PipeFactory {
 	 */
 	sync<E, O = unknown, P = unknown>(
 		name: string,
-		options?: PipeOptions,
+		options?: PipeOptions<E, O>,
 	): Declarator<E, O, P, "sync">;
 }
 

@@ -24,6 +24,10 @@ export type FailurePhase =
 	| "snapshot"
 	/** The run signal was aborted. */
 	| "abort"
+	/** The input of the run did not match the input schema of the pipe (EsteiraError "invalid-value"). */
+	| "input"
+	/** The output of the run did not match the output schema of the pipe (EsteiraError "invalid-value"). */
+	| "output"
 	/**
 	 * resume refused a signal: the validate of its wait threw (or rejected) on the payload. Nothing ran, the
 	 * snapshot is still valid and the run still waits; path is the path of the wait.
@@ -90,6 +94,8 @@ interface EsteiraErrorOf<C extends EsteiraErrorCode> extends Error {
  * - "invalid-spec": fromJSON got a spec it cannot load (`details.issues`);
  * - "snapshot-mismatch": resume got a snapshot this pipe cannot resume (`details.reason`);
  * - "suspended": the run reached a wait without its signal (`details.snapshot`, `details.waits`);
+ * - "invalid-value": a value did not match its Standard Schema: the input or the output of a run, or the
+ *   payload of a signal (`details.at`, `details.path`, `details.issues`);
  * - "unmet": a node with retry.until used every attempt and its output never satisfied it (`details.path`,
  *   `details.attempts`);
  * - "dependency": a branch of a group with settle did not run because a branch it needs failed or was skipped

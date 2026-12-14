@@ -26,7 +26,11 @@ code; the spec itself holds no code.
 
 ## The spec
 
-\`{ "name": string, "mode"?: "async" | "sync", "version"?: string, "stages": Stage[] }\`
+\`{ "name": string, "mode"?: "async" | "sync", "version"?: string, "input"?: name, "output"?: name, "stages": Stage[] }\`
+
+\`input\` and \`output\` name Standard Schemas in \`registry.schemas\` (zod, valibot, arktype, ...): the input of a
+run goes through the first before anything runs, its output through the second after the last stage. A value
+a schema refuses fails the run with the error code \`"invalid-value"\`. Only the root spec takes them.
 
 A stage is an object with **exactly one key**, the step name, whose value is a node; or a parallel group,
 \`{ "parallel": { name: node, ... }, "concurrency"?: number, "settle"?: true, "needs"?: { branch: [branch, ...] } }\`.
@@ -94,7 +98,8 @@ Step names cannot be empty, contain \`/ : + ( )\`, start with \`$\` or \`~\`, or
   the map. With \`"settle": true\` each result is \`{ "ok": true, "value" }\` or \`{ "ok": false, "error" }\` and
   one failure does not stop the others.
 - **Wait.** The run stops there (status \`suspended\`) until it is resumed with a signal for that step. The
-  function named in \`validate\` receives the payload and returns the output, or throws to refuse it.
+  function named in \`validate\` receives the payload and returns the output, or throws to refuse it. A name
+  that is not a function but a schema in \`registry.schemas\` checks the payload with that schema.
 - **Parallel group.** Every branch reads the state from before the group and adds its own key. With
   \`"settle": true\` each branch adds \`{ "ok", "value" }\` or \`{ "ok": false, "error" }\`.
 - **Needs.** \`"needs": { "test": ["build"] }\` makes a branch wait for sibling branches. Inside it, \`$build\`
@@ -267,7 +272,7 @@ A value node takes only \`codec\`, \`snapshot\`, \`capture\` and \`undo\`. A map
 | --- | --- |
 | \`invalid_shape\` | the value at the pointer has the wrong form: check the node table |
 | \`invalid_name\`, \`reserved_name\`, \`duplicate_key\` | rename the step |
-| \`unknown_function\`, \`unknown_pipe\`, \`unknown_codec\`, \`unknown_retry_when\` | use a name the registry has, or ask for it to be registered |
+| \`unknown_function\`, \`unknown_pipe\`, \`unknown_codec\`, \`unknown_retry_when\`, \`unknown_schema\` | use a name the registry has, or ask for it to be registered |
 | \`invalid_path\`, \`unknown_path\` | the path is malformed, or names a step that has not run at that point |
 | \`invalid_expr\` | the expression is malformed, deeper than 32 levels or larger than 1000 nodes |
 | \`invalid_policy\` | a policy key the node does not take, or a bad value |

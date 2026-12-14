@@ -278,7 +278,24 @@ Snapshots keep one record per finished item (`state["charges/~3"]`), and `state[
 
 ### Wait
 
-`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [human approval](https://github.com/oyasm/esteira/blob/main/docs/guides/human-approval.md).
+`{ approval: { wait: { data?, validate?, deadline? } } }` suspends the run until a signal for it arrives, typed by what `validate` returns: see [human approval](https://github.com/oyasm/esteira/blob/main/docs/guides/human-approval.md). `validate` may also be a Standard Schema: the signal is then its output, and a payload it refuses is `EsteiraError` `"invalid-value"`.
+
+### Validating the input and the output
+
+`pipe(name, { input, output })` takes [Standard Schemas](https://standardschema.dev) (zod, valibot, arktype, ...), with no dependency on any of them:
+
+```ts
+import { z } from "zod";
+
+const order = pipe("order", { input: z.object({ id: z.string() }) })({
+  load: (s) => findOrder(s.input.id), // s.input is { id: string }, inferred from the schema
+});
+```
+
+- The input goes through `input` before anything runs (in `run`, `start` and `runFrom`; not in `resume`, whose snapshot keeps the input that was validated). The output goes through `output` after the last stage. What a schema gives back takes the place of the value, so a schema that transforms (`z.coerce.number()`) works.
+- A value a schema refuses fails with `EsteiraError` `"invalid-value"` (`details: { at, path, issues }`); `failureOf(error).phase` is `"input"` or `"output"`. A refused input fails before `run:start`; a refused output fails the run, which compensates like any failure. A sync pipe refuses an async schema with `"sync-violation"`.
+- `.pipe(...)` keeps both schemas: it continues the same pipe.
+- In JSON, `"input"` and `"output"` at the root of the spec, and `"wait": { "validate": name }`, name schemas in `registry.schemas`; `toJSON` writes the names back.
 
 ### Undo
 
@@ -309,6 +326,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   | `"invalid-spec"`      | `fromJSON` got a spec it cannot load                     | `issues`, `pipe`                                            |
   | `"snapshot-mismatch"` | `resume` got a snapshot this pipe cannot resume          | `reason`, `expected?`, `actual?`, `path?`                   |
   | `"unmet"`             | a node with `retry.until` used every attempt and its output never satisfied it | `path`, `attempts`                     |
+  | `"invalid-value"`     | a Standard Schema refused the input or the output of a run, or the payload of a signal | `at` (`"input"`, `"output"`, `"signal"`), `path`, `issues` |
   | `"dependency"`        | a branch did not run because a branch it needs failed (only inside the outcomes of a group with `settle`) | `path`, `needs`                                 |
 
   ```ts
@@ -491,7 +509,7 @@ A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which give
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
 - **12 stages per call** (typed overloads); `.pipe(...)` continues past that. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
-- Not in this version: going back to an earlier step, a mode that collects errors and schema validation at the edges. Polling is `retry.until`.
+- Not in this version: going back to an earlier step and a mode that collects errors. Polling is `retry.until`; validation at the edges is `pipe(name, { input, output })`.
 
 ## License
 

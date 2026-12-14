@@ -72,18 +72,23 @@ export interface PipeCall {
 	/** The type arguments, as written between < and >. */
 	readonly types: string;
 	readonly version?: string;
+	/** The locals of the input and output schemas, written as identifiers. */
+	readonly input?: string;
+	readonly output?: string;
 	readonly stages: readonly Code[];
 	/** The stages of each .pipe(...) that continues the call, in order. */
 	readonly links?: readonly (readonly Code[])[];
 }
 
-/** pipe<types>(name, { version })(...stages), or pipe.sync for a sync pipe, then one .pipe(...stages) per link. */
+/** pipe<types>(name, { version, input, output })(...stages), or pipe.sync for a sync pipe, then one .pipe(...stages) per link. */
 export function pipeCall(call: PipeCall): string {
 	const factory = call.mode === "sync" ? "pipe.sync" : "pipe";
-	const options =
-		call.version === undefined
-			? ""
-			: `, { version: ${JSON.stringify(call.version)} }`;
+	const entries = [
+		call.version !== undefined && `version: ${JSON.stringify(call.version)}`,
+		call.input !== undefined && `input: ${call.input}`,
+		call.output !== undefined && `output: ${call.output}`,
+	].filter((entry) => entry !== false);
+	const options = entries.length === 0 ? "" : `, { ${entries.join(", ")} }`;
 	const list = (codes: readonly Code[]): string =>
 		`(\n${codes.map((stage) => `\t${print(stage, 1)},`).join("\n")}\n)`;
 	const links = (call.links ?? []).map((stages) => `.pipe${list(stages)}`);

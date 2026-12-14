@@ -12,6 +12,7 @@ type PipeManifest
 type PolicyKey
 type PolicyPatch
 type RegistryManifest
+type SchemaManifest
 type ScopeEntry
 type StageSpec
 value addBranch

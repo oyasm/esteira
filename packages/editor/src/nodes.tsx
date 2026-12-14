@@ -6,8 +6,8 @@
 import { childPointer, isRecord } from "@esteira/ui-model";
 import { useEditor, useSetField } from "./context";
 import { NameSelect, NumberField } from "./fields";
-import { TemplateField } from "./TemplateField";
 import { StageList } from "./StageList";
+import { TemplateField } from "./TemplateField";
 
 /** What every body gets: where its node is, the node, and the id of the $paths its fields suggest. */
 export interface BodyProps {
@@ -75,7 +75,12 @@ export function WaitBody({ pointer, node, scopeId }: BodyProps) {
 			<NameSelect
 				label="validate"
 				value={text(wait.validate)}
-				names={Object.keys(manifest.functions)}
+				names={[
+					...Object.keys(manifest.functions),
+					...Object.keys(manifest.schemas ?? {}).filter(
+						(name) => !Object.hasOwn(manifest.functions, name),
+					),
+				]}
 				none="(none)"
 				onChange={(next) => setField(childPointer(at, "validate"), next)}
 			/>

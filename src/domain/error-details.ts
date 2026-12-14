@@ -4,6 +4,7 @@
  * Layer: domain.
  */
 
+import type { SchemaIssue } from "./schema";
 import type { SnapshotData, WaitInfo } from "./snapshot";
 
 /** Why a pipe declaration was rejected (EsteiraError "declaration", in details.code). */
@@ -53,6 +54,7 @@ export interface SpecIssue {
 		| "unknown_pipe"
 		| "unknown_codec"
 		| "unknown_retry_when"
+		| "unknown_schema"
 		| "invalid_path"
 		| "invalid_expr"
 		| "unknown_path"
@@ -137,6 +139,18 @@ export interface EsteiraErrorDetails {
 		readonly waits: readonly WaitInfo[];
 	};
 	/**
+	 * A value did not match its Standard Schema: the input of a run (pipe(name, { input })), its output
+	 * (pipe(name, { output })) or the payload of a signal (a wait whose validate is a schema).
+	 */
+	"invalid-value": {
+		/** What was validated. */
+		readonly at: "input" | "output" | "signal";
+		/** The pipe for "input" and "output"; the path of the wait for "signal". */
+		readonly path: string;
+		/** What the schema reported, as it reported it. */
+		readonly issues: readonly SchemaIssue[];
+	};
+	/**
 	 * A node with `retry.until` used every attempt and its last output still did not satisfy `until`. Every
 	 * attempt whose output was refused counted as a failed attempt (with the delays of the retry).
 	 */
@@ -203,6 +217,18 @@ const MESSAGES: {
 		`esteira: snapshot cannot be resumed (${d.reason})`,
 	suspended: (d) =>
 		`esteira: the run is suspended, waiting at ${d.waits.map((w) => `"${w.path}"`).join(", ")}`,
+	"invalid-value": (d) => {
+		const what =
+			d.at === "signal"
+				? `the signal for "${d.path}"`
+				: `the ${d.at} of "${d.path}"`;
+		const first = d.issues[0];
+		const where =
+			first?.path && first.path.length > 0
+				? ` at ${first.path.map((p) => String(typeof p === "object" ? p.key : p)).join(".")}`
+				: "";
+		return `esteira: ${what} does not match its schema${first ? `: ${first.message}${where}` : ""}`;
+	},
 	unmet: (d) =>
 		`esteira: "${d.path}" did not satisfy retry.until after ${d.attempts} attempt${d.attempts === 1 ? "" : "s"}`,
 	dependency: (d) =>

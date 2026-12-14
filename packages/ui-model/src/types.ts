@@ -32,12 +32,22 @@ export interface PipeManifest {
 	readonly mode?: "async" | "sync";
 }
 
+/** What an editor knows of one registered Standard Schema. */
+export interface SchemaManifest {
+	readonly title?: string;
+	readonly description?: string;
+	/** The JSON Schema of what it gives, when the schema library can tell (`~standard.jsonSchema`). */
+	readonly jsonSchema?: JSONSchema;
+}
+
 /** What the editor knows of the registry, without the functions: names, titles and schemas. */
 export interface RegistryManifest {
 	readonly functions: { readonly [name: string]: FunctionManifest };
 	readonly pipes?: { readonly [name: string]: PipeManifest };
 	readonly codecs?: readonly string[];
 	readonly retryWhen?: readonly string[];
+	/** The Standard Schemas of registry.schemas: the root input and output, and wait validate. */
+	readonly schemas?: { readonly [name: string]: SchemaManifest };
 }
 
 /** The result of an edit: the new spec, or the same one and the issues that stopped it (never a throw). */

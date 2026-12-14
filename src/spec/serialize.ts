@@ -14,6 +14,7 @@ import type {
 	WaitNode,
 	WhenNode,
 } from "../domain/node";
+import { schemaOfValidate, schemasOf } from "../domain/schema";
 import { manualVersionOf } from "../domain/version";
 import type {
 	InlinePipeSpec,
@@ -25,7 +26,7 @@ import type {
 	StageSpec,
 	Template,
 } from "../types";
-import { tags } from "./tags";
+import { schemaNames, tags } from "./tags";
 
 /**
  * The names of a registry by identity: what toJSON({ registry }) falls back on for a function that carries no
@@ -36,6 +37,8 @@ type Names = Map<Function, string>;
 
 interface Index {
 	readonly functions: Names;
+	/** registry.schemas by identity. */
+	readonly schemas: ReadonlyMap<unknown, string>;
 	readonly retryWhen: Names;
 	readonly codecs: readonly {
 		readonly name: string;
@@ -68,10 +71,25 @@ function indexOf(options: unknown): Index {
 			: [];
 	return {
 		functions: namesOf(registry?.functions),
+		schemas: schemaIndex(registry?.schemas),
 		retryWhen: namesOf(registry?.retryWhen),
 		codecs,
 	};
 }
+
+function schemaIndex(table: unknown): ReadonlyMap<unknown, string> {
+	const names = new Map<unknown, string>();
+	if (typeof table !== "object" || table === null) return names;
+	for (const [name, schema] of Object.entries(table))
+		if (!names.has(schema)) names.set(schema, name);
+	return names;
+}
+
+/** The registry name of a schema: from the registry of toJSON, else the name the build gave it. */
+const schemaName = (ix: Index, schema: object | undefined) =>
+	schema === undefined
+		? undefined
+		: (ix.schemas.get(schema) ?? schemaNames.get(schema));
 
 const opaque = (node: CompiledNode, reason: OpaqueReason): OpaqueSpec => ({
 	opaque: node.kind,
@@ -213,8 +231,10 @@ function waitOf(node: WaitNode, ix: Index): NodeSpec {
 	}
 	if (node.validate) {
 		const tag = tags.get(node.validate);
-		const name =
-			tag?.kind === "use"
+		const schema = schemaOfValidate(node.validate);
+		const name = schema
+			? schemaName(ix, schema)
+			: tag?.kind === "use"
 				? tag.name
 				: tag === undefined
 					? ix.functions.get(node.validate)
@@ -331,15 +351,22 @@ function withPolicy(
  * holds is written by its name there even when it was declared in TypeScript; selectors, predicates, map
  * lists and from functions stay opaque (JSON writes them as paths and expressions). Options that are not an
  * object are ignored: JSON.stringify(pipe) calls toJSON with a key.
+ * The input and output schemas are written by their name in registry.schemas (that of options.registry, else
+ * the one fromJSON built them from); a schema without a name is left out, since a root has no opaque form.
  * The round trip holds for names of the JSON grammar; a step named "parallel" or "a.b" does not make it.
  */
 export function toJSON(pipe: CompiledPipe, options?: unknown): PipeSpec {
 	const ix = indexOf(options);
 	const version = manualVersionOf(pipe);
+	const schemas = schemasOf(pipe);
+	const input = schemaName(ix, schemas?.input);
+	const output = schemaName(ix, schemas?.output);
 	return {
 		name: pipe.name,
 		mode: pipe.mode,
 		...(version !== undefined ? { version } : {}),
+		...(input !== undefined ? { input } : {}),
+		...(output !== undefined ? { output } : {}),
 		stages: stagesOf(pipe.root.stages, ix),
 	};
 }

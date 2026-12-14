@@ -138,7 +138,7 @@ export function registerAuthoring(server: McpServer, source: Source): void {
 		{
 			title: "Generate TypeScript",
 			description:
-				"The typed TypeScript declaration of a valid spec. imports must say which module exports each registered name the spec uses ({ functions: { name: { from, export? } }, pipes, codecs, retryWhen }); typeNames names the entry and output types.",
+				"The typed TypeScript declaration of a valid spec. imports must say which module exports each registered name the spec uses ({ functions: { name: { from, export? } }, pipes, codecs, retryWhen, schemas }); typeNames names the entry and output types.",
 			inputSchema: {
 				spec,
 				imports: z
@@ -147,6 +147,7 @@ export function registerAuthoring(server: McpServer, source: Source): void {
 						pipes: importTable,
 						codecs: importTable,
 						retryWhen: importTable,
+						schemas: importTable,
 						types: importTable,
 					})
 					.optional(),

@@ -14,11 +14,13 @@ import { pipeCall, stageCode } from "./stages";
 /** Most stages a pipe call (and each link of a chain) is written with (the overloads of pipe()). */
 export const MAX_STAGES = 12;
 
-/** A pipe spec to declare: its name, mode, manual version and stages. */
+/** A pipe spec to declare: its name, mode, manual version, schema names (the root only) and stages. */
 export interface PipeDecl {
 	readonly name: string;
 	readonly mode: Mode;
 	readonly version?: string;
+	readonly input?: string;
+	readonly output?: string;
 	readonly stages: readonly unknown[];
 }
 
@@ -42,14 +44,20 @@ export function pipeCode(
 	types: TypeArgs,
 ): string {
 	const level = { scope: stageScope, mode: decl.mode, item: false };
+	const schema = (name: string | undefined) =>
+		name === undefined ? undefined : gen.imported("schemas", name);
 	const code = decl.stages.map((stage) => stageCode(gen, stage, level));
 	if (code.length <= MAX_STAGES)
-		return pipeCall({ ...decl, types: typesOf(types), stages: code });
+		return pipeCall({
+			...call(decl, schema),
+			types: typesOf(types),
+			stages: code,
+		});
 	const links: (typeof code)[] = [];
 	for (let at = MAX_STAGES; at < code.length; at += MAX_STAGES)
 		links.push(code.slice(at, at + MAX_STAGES));
 	const chain = pipeCall({
-		...decl,
+		...call(decl, schema),
 		types: types.entry,
 		stages: code.slice(0, MAX_STAGES),
 		links,
@@ -57,4 +65,20 @@ export function pipeCode(
 	return types.output === "unknown"
 		? chain
 		: `${chain} satisfies Pipe<${typesOf(types)}>`;
+}
+
+/** The name, mode and options of the call: the schema names become the locals of their imports. */
+function call(
+	decl: PipeDecl,
+	schema: (name: string | undefined) => string | undefined,
+) {
+	const input = schema(decl.input);
+	const output = schema(decl.output);
+	return {
+		name: decl.name,
+		mode: decl.mode,
+		...(decl.version !== undefined ? { version: decl.version } : {}),
+		...(input !== undefined ? { input } : {}),
+		...(output !== undefined ? { output } : {}),
+	};
 }

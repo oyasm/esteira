@@ -21,13 +21,41 @@ import { runAny } from "./engine";
 import { attachSnapshot, snapshotUndone } from "./failure";
 import type { AnyRunOptions, Internal } from "./hooks";
 import { initialState, startIndex } from "./restore";
+import { checkInput, checkOutput, hasOutputSchema } from "./schema";
 import { runSequence } from "./sequence";
 import { createFrame, EMPTY_TRAIL, type Frame, type Level } from "./state";
 import { isSuspension } from "./suspension";
 import { chain, type Maybe, tryChain } from "./util";
 
-/** Runs a compiled pipe. Throws or rejects with the original error of the failing node, unwrapped. */
+/**
+ * Runs a compiled pipe. Throws or rejects with the original error of the failing node, unwrapped. The input
+ * goes through the input schema of the pipe first (not on resume), before any event.
+ */
 export function run(
+	d: Driver,
+	pipe: CompiledPipe,
+	input: unknown,
+	options: AnyRunOptions,
+	internal?: Internal,
+): Maybe<unknown> {
+	if (internal?.resumed) return begin(d, pipe, input, options, internal);
+	const startAt = internal?.startAt;
+	return chain(
+		checkInput(d, pipe, startAt ? startAt.state.input : input),
+		(valid) => {
+			if (!startAt) return begin(d, pipe, valid, options, internal);
+			// runFrom: the validated input takes the place of the one in the state it starts with.
+			(internal as Internal).startAt = {
+				...startAt,
+				state: { ...startAt.state, input: valid },
+			};
+			return begin(d, pipe, input, options, internal);
+		},
+	);
+}
+
+/** The run itself, from a valid input: the root pipe, then its output through the output schema. */
+function begin(
 	d: Driver,
 	pipe: CompiledPipe,
 	input: unknown,
@@ -49,9 +77,23 @@ export function run(
 		pipe: pipe.name,
 	};
 	// Fast path: no sink and no checkpoint, so nothing to report around the run.
-	if (f.fast)
-		return runSequence(d, f, pipe.root.stages, level, f.root, from, runAny);
+	if (f.fast) return walk(d, f, level, from);
 	return observed(d, f, level, from);
+}
+
+/** The stages of the root, then the output through the output schema of the pipe, when it has one. */
+function walk(d: Driver, f: Frame, level: Level, from: number): Maybe<unknown> {
+	const out = runSequence(
+		d,
+		f,
+		f.pipe.root.stages,
+		level,
+		f.root,
+		from,
+		runAny,
+	);
+	if (!hasOutputSchema(f.pipe)) return out;
+	return chain(out, (value) => checkOutput(d, f.pipe, value));
 }
 
 /** A run with events, trail or checkpoints: run:start, run:end and the last snapshot on failure. */
@@ -64,7 +106,7 @@ function observed(
 	const t0 = f.timed ? f.clock.now() : 0;
 	emitRunStart(f);
 	return tryChain(
-		() => runSequence(d, f, f.pipe.root.stages, level, f.root, from, runAny),
+		() => walk(d, f, level, from),
 		// After the pending checkpoints: f.queue never rejects (its calls are marked and settled to it).
 		(out) =>
 			chain(f.queue, () => {

@@ -3,10 +3,12 @@
  * pipes, codecs and retry predicates that fromJSON resolves names against, and the issues validation
  * reports. Layer: declare (types only).
  */
+
 import type { Context } from "../../domain/context";
 import type { SpecIssue } from "../../domain/errors";
 import type { Expr } from "../../domain/expr";
 import type { Mode, NodeKind } from "../../domain/node";
+import type { StandardSchema } from "../../domain/schema";
 import type { AnyPipe, Codec } from "./core";
 
 /** A path into the state: "$input", "$input.id", "$user.address.0", "$parent.tenant". */
@@ -151,7 +153,10 @@ export type WaitSpec = Not<Exclude<Kinds, "wait">> & {
 	readonly wait: {
 		/** What the host is told about the wait (the waits of a suspension), resolved like a value. */
 		readonly data?: Template;
-		/** Name in registry.functions: gets the payload of the signal and gives the output (or throws). */
+		/**
+		 * Name in registry.functions (gets the payload of the signal and gives the output, or throws), or else in
+		 * registry.schemas (a Standard Schema the payload goes through).
+		 */
 		readonly validate?: string;
 		/** Ms after the suspension by which the host should act (data for the host; the run never sleeps). */
 		readonly deadline?: number;
@@ -216,6 +221,13 @@ export interface PipeSpec {
 	 * pipe(name, { version })); toJSON() writes it when the pipe has one. Only on the root spec.
 	 */
 	readonly version?: string;
+	/**
+	 * Name in registry.schemas: the Standard Schema of the input of a run, as in pipe(name, { input }). Only on
+	 * the root spec.
+	 */
+	readonly input?: string;
+	/** Name in registry.schemas: the Standard Schema of the output of a run, as pipe(name, { output }). Only on the root spec. */
+	readonly output?: string;
 	/** The stages, in order: one key (the step name) with its node, or a parallel group. */
 	readonly stages: readonly StageSpec[];
 }
@@ -235,6 +247,11 @@ export interface Registry {
 	readonly codecs?: { readonly [name: string]: Codec<any, any> };
 	/** Retry conditions for "retry": { "when": name }, by name. */
 	readonly retryWhen?: { readonly [name: string]: (error: unknown) => boolean };
+	/**
+	 * Standard Schemas (zod, valibot, arktype, ...) for the "input" and "output" of the root spec and for
+	 * "wait": { "validate": name }, by name.
+	 */
+	readonly schemas?: { readonly [name: string]: StandardSchema };
 }
 
 /** One problem found in a JSON spec (declared with the errors, which carry it). */

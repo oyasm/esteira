@@ -187,6 +187,19 @@ export const expressions = {
 	],
 } as PipeSpec;
 
+/** Standard Schemas: the root input and output, and a wait validated by a schema. */
+export const schemas: PipeSpec = {
+	name: "schemas",
+	mode: "async",
+	input: "positive",
+	output: "positive",
+	stages: [
+		{ twice: { use: "double", from: "$input" } },
+		{ more: { wait: { validate: "positive" } } },
+		{ sum: { value: { twice: "$twice", more: "$more" } } },
+	],
+};
+
 /** Every policy key: retry with a condition and an until, timeout with settle, codec, capture, snapshot, undo, settle. */
 export const policies: PipeSpec = {
 	name: "policies",

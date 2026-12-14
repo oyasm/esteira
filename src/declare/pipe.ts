@@ -14,6 +14,11 @@
  */
 import type { CompiledPipe } from "../domain/node";
 import {
+	isStandardSchema,
+	type StandardSchema,
+	setSchemas,
+} from "../domain/schema";
+import {
 	type Migration,
 	type Migrations,
 	pinVersion,
@@ -36,10 +41,15 @@ import { stageOf } from "./stages";
 // biome-ignore lint/suspicious/noExplicitAny: the use cases run pipes of any type
 type Options = RunOptions<any>;
 
-/** @internal The options a pipe is declared with, already validated: its manual version and its migrations. */
+/**
+ * @internal The options a pipe is declared with, already validated: its manual version, its migrations and the
+ * Standard Schemas of its input and output.
+ */
 export interface DeclareOptions {
 	readonly version?: string;
 	readonly migrate?: Migrations;
+	readonly input?: StandardSchema;
+	readonly output?: StandardSchema;
 }
 
 /**
@@ -186,7 +196,10 @@ const proto = {
 		const entry = entryOf(this);
 		return entry.use.toJSON(entry.compiled, options);
 	},
-	/** A new pipe: this one's stages, then these; same name, mode, use cases, version and migrations. */
+	/**
+	 * A new pipe: this one's stages, then these; same name, mode, use cases, version, migrations and schemas (the
+	 * output schema checks the output of the longer pipe: .pipe continues one pipe past 12 stages).
+	 */
 	pipe(this: object, ...stages: unknown[]): UntypedPipe {
 		const { def, use, opts } = entryOf(this);
 		if (stages.length === 0)
@@ -239,23 +252,52 @@ function migrateOption(migrate: unknown, pipe: string): Migrations {
 function pipeOptions(options: unknown, pipe: string): DeclareOptions {
 	if (options === undefined) return {};
 	if (!isPlainObject(options))
-		throw optionError(pipe, "pipe options must be { version?, migrate? }");
+		throw optionError(
+			pipe,
+			"pipe options must be { version?, migrate?, input?, output? }",
+		);
 	const extra = Object.keys(options).filter(
-		(key) => key !== "version" && key !== "migrate",
+		(key) => !OPTION_KEYS.includes(key),
 	);
 	if (extra.length > 0)
 		throw optionError(pipe, `unknown pipe option ${extra.join(", ")}`);
-	const { version, migrate } = options;
+	const { version, migrate, input, output } = options;
 	if (version !== undefined && (typeof version !== "string" || version === ""))
 		throw optionError(pipe, "version must be a non-empty string");
-	const out: { version?: string; migrate?: Migrations } = {};
+	const out: {
+		version?: string;
+		migrate?: Migrations;
+		input?: StandardSchema;
+		output?: StandardSchema;
+	} = {};
 	if (version !== undefined) out.version = version;
 	if (migrate !== undefined) out.migrate = migrateOption(migrate, pipe);
+	if (input !== undefined) out.input = schemaOption(input, "input", pipe);
+	if (output !== undefined) out.output = schemaOption(output, "output", pipe);
 	return out;
+}
+
+const OPTION_KEYS = ["version", "migrate", "input", "output"];
+
+function schemaOption(
+	value: unknown,
+	key: "input" | "output",
+	pipe: string,
+): StandardSchema {
+	if (!isStandardSchema(value))
+		throw optionError(
+			pipe,
+			`${key} must be a Standard Schema (zod, valibot, arktype, ...): an object with "~standard"`,
+		);
+	return value;
 }
 
 /** Keeps the version and the migrations of options with the compiled tree. */
 function applyOptions(compiled: CompiledPipe, options: DeclareOptions): void {
+	setSchemas(compiled, {
+		...(options.input ? { input: options.input } : {}),
+		...(options.output ? { output: options.output } : {}),
+	});
 	if (options.version !== undefined) pinVersion(compiled, options.version);
 	if (options.migrate === undefined) return;
 	// Checked here, not in pipeOptions: without a manual version, the version is the hash of the stages.

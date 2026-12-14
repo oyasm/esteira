@@ -5,6 +5,7 @@
  * changes neither the pipe nor what is built from its definition: .pipe(...) and mounts compile it again.
  * Layer: declare.
  */
+import { isStandardSchema } from "../domain/schema";
 import type { Mode } from "../types";
 import { declarationError } from "./compile";
 import { isPlainObject, refOf, type StageDef, setRef } from "./nodes";
@@ -56,7 +57,8 @@ function declared(value: unknown, seen: Map<object, unknown>): unknown {
 		for (const item of value) copy.push(declared(item, seen));
 		return Object.freeze(copy);
 	}
-	if (!isPlainObject(value)) return value;
+	// A Standard Schema is kept as it is, even a plain object: toJSON finds its name by identity.
+	if (!isPlainObject(value) || isStandardSchema(value)) return value;
 	const copy: Record<string, unknown> = {};
 	seen.set(value, copy);
 	for (const [key, item] of Object.entries(value))

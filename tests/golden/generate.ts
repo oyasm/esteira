@@ -259,4 +259,14 @@ const pollSpec: PipeSpec = {
 	],
 };
 await save("specs/poll.json", pollSpec);
+
+/** 1.0: Standard Schemas at the edges, by name in registry.schemas: the input and the output of a run. */
+const validatedSpec: PipeSpec = {
+	name: "validated-json",
+	mode: "async",
+	input: "positive",
+	output: "positive",
+	stages: [{ twice: { use: "double", from: "$input" } }],
+};
+await save("specs/validated.json", validatedSpec);
 console.log("specs written");

@@ -7,7 +7,11 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Registry } from "@esteira/core/spec";
-import { isRecord, type RegistryManifest } from "@esteira/ui-model";
+import {
+	isRecord,
+	type RegistryManifest,
+	type SchemaManifest,
+} from "@esteira/ui-model";
 
 /** What the server knows about the registry of the project. */
 export type Source =
@@ -34,7 +38,30 @@ export function manifestOfRegistry(registry: Registry): RegistryManifest {
 		),
 		codecs: Object.keys(registry.codecs ?? {}),
 		retryWhen: Object.keys(registry.retryWhen ?? {}),
+		schemas: Object.fromEntries(
+			Object.entries(registry.schemas ?? {}).map(([name, schema]) => [
+				name,
+				schemaManifest(schema),
+			]),
+		),
 	};
+}
+
+/**
+ * What can be read of a Standard Schema: the JSON Schema of its output, when the library implements Standard
+ * JSON Schema (`~standard.jsonSchema.output({ target })`); nothing when it does not or when it throws.
+ */
+export function schemaManifest(schema: unknown): SchemaManifest {
+	const props = isRecord(schema) ? schema["~standard"] : undefined;
+	const json = isRecord(props) ? props.jsonSchema : undefined;
+	const output = isRecord(json) ? json.output : undefined;
+	if (typeof output !== "function") return {};
+	try {
+		const value: unknown = output({ target: "draft-2020-12" });
+		return isRecord(value) ? { jsonSchema: value } : {};
+	} catch {
+		return {};
+	}
 }
 
 /** A registry wins over a manifest for checking; a manifest given with it describes it. */

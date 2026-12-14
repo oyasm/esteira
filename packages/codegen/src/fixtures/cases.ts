@@ -17,6 +17,7 @@ import {
 	graphSettled,
 	long,
 	policies,
+	schemas,
 } from "./specs";
 
 export interface Run {
@@ -121,6 +122,12 @@ export const CASES: readonly Case[] = [
 		],
 	},
 	{
+		name: "schemas",
+		spec: schemas,
+		fixture: "examples",
+		runs: [{ input: 2, signal: 3 }, { input: -1 }, { input: 1, signal: 0 }],
+	},
+	{
 		name: "graph",
 		spec: graph,
 		fixture: "examples",
@@ -147,7 +154,7 @@ export const CASES: readonly Case[] = [
 	},
 ];
 
-const KINDS = ["functions", "pipes", "codecs", "retryWhen"] as const;
+const KINDS = ["functions", "pipes", "codecs", "retryWhen", "schemas"] as const;
 
 function importsOf(registry: Registry, from: string): CodegenImports {
 	return Object.fromEntries(

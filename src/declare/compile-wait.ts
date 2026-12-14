@@ -3,7 +3,9 @@
  * arrives. data and validate must be functions (not async in a sync pipe), deadline a number of ms >= 0.
  * Layer: declare.
  */
+
 import type { WaitNode } from "../domain/node";
+import { isStandardSchema, waitValidate } from "../domain/schema";
 import {
 	type At,
 	declarationError,
@@ -48,11 +50,13 @@ function functionsOf(
 		noAsyncInSync(data, at, "wait.data");
 		out.data = data;
 	}
-	if (validate !== undefined) {
+	if (isStandardSchema(validate))
+		out.validate = waitValidate(validate, at.path);
+	else if (validate !== undefined) {
 		if (!isValidate(validate))
 			throw declarationError(
 				"invalid-node",
-				"wait.validate must be a function",
+				"wait.validate must be a function or a Standard Schema",
 				at,
 			);
 		noAsyncInSync(validate, at, "wait.validate");

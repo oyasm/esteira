@@ -5,6 +5,7 @@ import { manifestOfNames, requiredNames } from "./infer";
 
 const every = {
 	name: "every",
+	input: "order",
 	stages: [
 		{
 			a: {
@@ -28,11 +29,18 @@ describe("requiredNames", () => {
 			pipes: ["enrich"],
 			codecs: ["dates"],
 			retryWhen: ["transient"],
+			schemas: ["order"],
 		});
 	});
 
 	test("a spec that is not a spec asks for nothing", () => {
-		const none = { functions: [], pipes: [], codecs: [], retryWhen: [] };
+		const none = {
+			functions: [],
+			pipes: [],
+			codecs: [],
+			retryWhen: [],
+			schemas: [],
+		};
 		expect(requiredNames(null)).toEqual(none);
 		expect(requiredNames({ name: "x", stages: "no" })).toEqual(none);
 	});

@@ -1,12 +1,12 @@
 /**
  * Builds the declaration node of a wait spec: data resolved like a value, validate the registered function
- * (both tagged, so toJSON writes them back), deadline as it is.
+ * (both tagged, so toJSON writes them back) or else the registered schema, deadline as it is.
  * Layer: spec.
  */
 import type { Registry, Template } from "../types";
 import { functionOf } from "./build-lookup";
 import { compileTemplate, type State } from "./paths";
-import { NO_CTX, tagged } from "./tags";
+import { NO_CTX, namedSchema, tagged } from "./tags";
 
 /** { wait: { data?, validate?, deadline? } } from a validated spec node. */
 export function waitOf(
@@ -27,7 +27,10 @@ export function waitOf(
 		});
 	}
 	const name = body.validate;
-	if (name !== undefined) {
+	if (name !== undefined && !Object.hasOwn(registry.functions ?? {}, name)) {
+		const schema = registry.schemas?.[name];
+		if (schema) wait.validate = namedSchema(schema, name);
+	} else if (name !== undefined) {
 		const fn = functionOf(registry, name);
 		wait.validate = tagged((raw: unknown) => fn(raw, NO_CTX), {
 			kind: "use",

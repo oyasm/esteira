@@ -140,7 +140,12 @@ export const specSchema: Schema = {
 	$id: "https://esteira.dev/schemas/pipe-spec.json",
 	title: "esteira pipe spec",
 	type: "object",
-	properties: { ...pipeProperties, version: { type: "string", minLength: 1 } },
+	properties: {
+		...pipeProperties,
+		version: { type: "string", minLength: 1 },
+		input: { type: "string", minLength: 1 },
+		output: { type: "string", minLength: 1 },
+	},
 	required: ["name", "stages"],
 	additionalProperties: false,
 	$defs: defs,

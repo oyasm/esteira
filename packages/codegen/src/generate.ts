@@ -29,7 +29,7 @@ const UNKNOWN = { entry: "unknown", output: "unknown" };
 const modeOf = (value: unknown, fallback: Mode): Mode =>
 	value === "sync" || value === "async" ? value : fallback;
 
-function declOf(spec: Spec, mode: Mode): PipeDecl {
+function declOf(spec: Spec, mode: Mode, root = false): PipeDecl {
 	const stages = spec.stages;
 	if (typeof spec.name !== "string" || !Array.isArray(stages))
 		throw new TypeError(
@@ -40,6 +40,8 @@ function declOf(spec: Spec, mode: Mode): PipeDecl {
 		mode,
 		stages,
 		...(typeof spec.version === "string" ? { version: spec.version } : {}),
+		...(root && typeof spec.input === "string" ? { input: spec.input } : {}),
+		...(root && typeof spec.output === "string" ? { output: spec.output } : {}),
 	};
 }
 
@@ -51,6 +53,7 @@ function fileGenerator(
 ): Declarer {
 	const gen: Declarer = {
 		imported: (kind, name) => imports.local(kind, name),
+		has: (kind, name) => imports.has(kind, name),
 		declare(hint, code) {
 			const id = names.claim(hint);
 			declarations.push(`const ${id} = ${code};`);
@@ -92,7 +95,11 @@ export function toTypeScript(
 	};
 	const declarations: string[] = [];
 	const gen = fileGenerator(imports, names, declarations);
-	const root = pipeCode(gen, declOf(spec, modeOf(spec.mode, "async")), types);
+	const root = pipeCode(
+		gen,
+		declOf(spec, modeOf(spec.mode, "async"), true),
+		types,
+	);
 	const body = [...declarations, `export const ${exported} = ${root};`].join(
 		"\n\n",
 	);

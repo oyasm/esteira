@@ -5,6 +5,7 @@
 import { isPlainObject } from "../declare/nodes";
 import type { SpecIssue } from "../domain/errors";
 import type { Mode } from "../types";
+import { checkSchemaName } from "./validate-refs";
 import {
 	at,
 	checkSettle,
@@ -32,13 +33,14 @@ function checkPipeKeys(
 ): void {
 	const root = prefix === "";
 	for (const key of Object.keys(spec)) {
-		if (key === "version" && root) continue;
+		if (root && (key === "version" || key === "input" || key === "output"))
+			continue;
 		if (key !== "name" && key !== "mode" && key !== "stages")
 			w.issue(
 				"invalid_shape",
 				at(pointer, key),
 				root
-					? `unknown key "${key}" (a pipe spec has name, mode, version and stages)`
+					? `unknown key "${key}" (a pipe spec has name, mode, version, input, output and stages)`
 					: `unknown key "${key}" (a pipe spec has name, mode and stages)`,
 			);
 	}
@@ -49,6 +51,10 @@ function checkPipeKeys(
 				at(pointer, "version"),
 				"the version must be a non-empty string",
 			);
+	if (root)
+		for (const key of ["input", "output"] as const)
+			if (spec[key] !== undefined)
+				checkSchemaName(w, spec[key], at(pointer, key), undefined, key);
 	if (typeof spec.name !== "string" || spec.name === "")
 		w.issue(
 			"invalid_shape",

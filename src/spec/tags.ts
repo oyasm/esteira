@@ -30,6 +30,17 @@ export function tagged<F extends (...args: never[]) => unknown>(
 }
 
 /**
+ * The registry name a Standard Schema was built from (root input and output, wait validate), for toJSON: a
+ * schema has no function to tag. The last name a build gave it wins; toJSON({ registry }) looks there first.
+ */
+export const schemaNames = new WeakMap<object, string>();
+
+export function namedSchema<T extends object>(schema: T, name: string): T {
+	schemaNames.set(schema, name);
+	return schema;
+}
+
+/**
  * The ctx of generated functions is optional (a default value), so their length is 1 and they do not make
  * the executor record a trail; the executor passes a ctx anyway, which $parent reads.
  */

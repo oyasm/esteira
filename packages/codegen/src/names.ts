@@ -46,7 +46,12 @@ export class Names {
 }
 
 /** The registry tables a spec names entries of. */
-export type ImportKind = "functions" | "pipes" | "codecs" | "retryWhen";
+export type ImportKind =
+	| "functions"
+	| "pipes"
+	| "codecs"
+	| "retryWhen"
+	| "schemas";
 
 interface Binding {
 	readonly local: string;
@@ -63,6 +68,11 @@ export class Imports {
 		readonly table: CodegenImports,
 		readonly names: Names,
 	) {}
+
+	/** Whether options.imports has an entry for a registry name. */
+	has(kind: ImportKind, name: string): boolean {
+		return refOf(this.table[kind], name) !== undefined;
+	}
 
 	/** The local identifier of a registry name; throws when options.imports has no entry for it. */
 	local(kind: ImportKind, name: string): string {

@@ -17,6 +17,7 @@ export type RequiredNames = {
 	pipes: string[];
 	codecs: string[];
 	retryWhen: string[];
+	schemas: string[];
 };
 
 const GROUP_OF = new Map<string, keyof RequiredNames>([
@@ -24,6 +25,7 @@ const GROUP_OF = new Map<string, keyof RequiredNames>([
 	["unknown_pipe", "pipes"],
 	["unknown_codec", "codecs"],
 	["unknown_retry_when", "retryWhen"],
+	["unknown_schema", "schemas"],
 ]);
 
 /** Every name the spec refers to (use, undo, wait validate, pipe, codec, retry when), each once. */
@@ -33,6 +35,7 @@ export function requiredNames(spec: unknown): RequiredNames {
 		pipes: [],
 		codecs: [],
 		retryWhen: [],
+		schemas: [],
 	};
 	for (const issue of validateSpec(spec, {})) {
 		const group = GROUP_OF.get(issue.code);
@@ -54,5 +57,6 @@ export function manifestOfNames(names: RequiredNames): RegistryManifest {
 		pipes: Object.fromEntries(names.pipes.map((name) => [name, ghostPipe])),
 		codecs: names.codecs,
 		retryWhen: names.retryWhen,
+		schemas: Object.fromEntries(names.schemas.map((name) => [name, {}])),
 	};
 }
