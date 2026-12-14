@@ -1,6 +1,6 @@
 {
 	"name": "@esteira/mcp",
-	"version": "0.8.0",
+	"version": "0.9.0",
 	"description": "MCP server of esteira: tools for an AI to write, validate, draw, generate, run and inspect pipes.",
 	"keywords": [
 		"esteira",
@@ -52,14 +52,14 @@
 		"build": "bun ../../scripts/build-package.ts mcp"
 	},
 	"dependencies": {
-		"@esteira/cli": "^0.8.0",
-		"@esteira/codegen": "^0.8.0",
-		"@esteira/ui-model": "^0.8.0",
+		"@esteira/cli": "^0.9.0",
+		"@esteira/codegen": "^0.9.0",
+		"@esteira/ui-model": "^0.9.0",
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"zod": "^4.0.0"
 	},
 	"peerDependencies": {
-		"@esteira/core": "^0.8.0"
+		"@esteira/core": "^0.9.0"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

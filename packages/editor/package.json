@@ -1,6 +1,6 @@
 {
 	"name": "@esteira/editor",
-	"version": "0.8.0",
+	"version": "0.9.0",
 	"description": "React block editor of esteira JSON specs, built on @esteira/ui-model: one block per node, an Expr builder, live validation by pointer; its only output is the JSON spec.",
 	"keywords": [
 		"esteira",
@@ -53,10 +53,10 @@
 		"build": "bun ../../scripts/build-package.ts editor"
 	},
 	"dependencies": {
-		"@esteira/ui-model": "^0.8.0"
+		"@esteira/ui-model": "^0.9.0"
 	},
 	"peerDependencies": {
-		"@esteira/core": "^0.8.0",
+		"@esteira/core": "^0.9.0",
 		"react": "^19",
 		"react-dom": "^19"
 	},

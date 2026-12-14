@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.9)
+## 0.9.0 (2026-12-14)
 
 - Templates hold computed values: `{ "$expr": Expr }` anywhere a template (`from`, `value`, the `data` of a wait) takes a value, at any depth, as the whole value of its key (no string interpolation): `{ "label": { "$expr": { "coalesce": ["$input.label", "$next.label"] } }, "current": { "$expr": { "eq": ["$input.makeCurrent", true] } } }`. A default, a flag or a value chosen between two paths no longer needs a registered function.
   - **Core.** The value is computed when the node runs, against the state at that point, like a path (`$parent` included), with the same total evaluator as `when`: it never throws, and `undefined` is passed as `undefined`. `validateSpec` checks the paths inside it against the steps before the node (`unknown_path`) and reports a bad expression as `invalid_expr`, both with their pointer (`/stages/1/a/from/label/$expr/coalesce/0`); `{ "$expr" }` with another key is `invalid_shape`. `toJSON()` writes it back as read; a `from` written as a function in TypeScript stays opaque. `{ "$literal": { "$expr": … } }` is still a literal.
