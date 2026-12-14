@@ -105,6 +105,8 @@ export const en = {
 		codec: "its codec is not in the registry",
 		"retry.when": "its retry condition is not in the registry",
 		"retry.delay": "its retry delay is a function: JSON takes a number",
+		"retry.until":
+			"its retry.until is a function: JSON takes a path or an expression over $output",
 		capture: "its capture is a function: JSON takes only false",
 	} as Record<string, string>,
 

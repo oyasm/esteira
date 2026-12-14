@@ -39,6 +39,11 @@ export interface SpecRetry {
 	readonly delay?: number;
 	/** Name in registry.retryWhen. */
 	readonly when?: string;
+	/**
+	 * Polling: a path or an expression over `$output`, the output of the attempt; a falsy value fails the
+	 * attempt, which is retried, and EsteiraError "unmet" once no attempt is left.
+	 */
+	readonly until?: SpecPath | Expr;
 }
 
 /** The object form of a timeout in a spec. */
@@ -166,6 +171,7 @@ export type OpaqueReason =
 	| "codec"
 	| "retry.when"
 	| "retry.delay"
+	| "retry.until"
 	| "capture"
 	| "map"
 	| "wait"

@@ -91,6 +91,8 @@ export const pt: Messages = {
 		codec: "o codec não está no registry",
 		"retry.when": "a condição de retry não está no registry",
 		"retry.delay": "o delay do retry é uma função: o JSON só aceita número",
+		"retry.until":
+			"o retry.until é uma função: o JSON só aceita um path ou uma expressão sobre $output",
 		capture: "o capture é uma função: o JSON só aceita false",
 	},
 

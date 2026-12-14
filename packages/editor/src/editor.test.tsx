@@ -332,6 +332,30 @@ describe("SpecEditor", () => {
 		});
 	});
 
+	test("the retry panel adds and removes an until over $output", () => {
+		const mounted = mount(spec);
+		click(find(block(mounted, "/stages/0/user"), ".block-head button"));
+		type(
+			find<HTMLInputElement>(mounted.container, "aside.policy fieldset input"),
+			"3",
+		);
+		const add = [
+			...mounted.container.querySelectorAll("aside.policy button"),
+		].find((button) => button.textContent === "retry until the output…");
+		click(add ?? document.body);
+		expect(mounted.current().stages[0]).toMatchObject({
+			user: { retry: { times: 3, until: "$output" } },
+		});
+		const remove = [
+			...mounted.container.querySelectorAll("aside.policy button"),
+		].find((button) => button.textContent === "remove until");
+		click(remove ?? document.body);
+		expect(
+			(mounted.current().stages[0] as unknown as { user: { retry: object } })
+				.user.retry,
+		).toEqual({ times: 3 });
+	});
+
 	test("wraps two stages in parallel and converts a step to a map", () => {
 		const mounted = mount(spec);
 		click(

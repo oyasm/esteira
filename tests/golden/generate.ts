@@ -242,4 +242,21 @@ const sagaSpec: PipeSpec = {
 	],
 };
 await save("specs/saga.json", sagaSpec);
+
+/** 1.0: retry.until, polling until the output satisfies an expression over $output. */
+const pollSpec: PipeSpec = {
+	name: "poll-json",
+	mode: "async",
+	version: "poll-1",
+	stages: [
+		{
+			attempt: {
+				use: "attempt",
+				retry: { times: 5, until: { gte: ["$output", 3] } },
+			},
+		},
+		{ done: { value: { attempts: "$attempt", ok: { $literal: true } } } },
+	],
+};
+await save("specs/poll.json", pollSpec);
 console.log("specs written");

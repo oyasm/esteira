@@ -6,7 +6,7 @@
  */
 import type { ImportKind } from "./names";
 import { arrow, type Code, cast, type Entry, object, print } from "./print";
-import { itemScope, type Scope } from "./scope";
+import { itemScope, type Scope, untilScope } from "./scope";
 import { sourceCode, templateCode } from "./template";
 
 /** What a node needs from the file being generated. */
@@ -88,6 +88,11 @@ function retryCode(gen: Generator, retry: Spec): Code {
 		const when = gen.imported("retryWhen", retry.when);
 		entries.push(["when", `(error: unknown) => ${when}(error) === true`]);
 	}
+	if (retry.until !== undefined)
+		entries.push([
+			"until",
+			`(output: unknown) => Boolean(${sourceCode(retry.until, untilScope)})`,
+		]);
 	return object(entries);
 }
 

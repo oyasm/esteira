@@ -86,6 +86,7 @@ const defs: Schema = {
 			times: COUNT,
 			delay: { type: "number", minimum: 0 },
 			when: { type: "string" },
+			until: condition,
 		},
 		["times"],
 	),

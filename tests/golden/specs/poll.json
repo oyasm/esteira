@@ -1,0 +1,28 @@
+{
+	"name": "poll-json",
+	"mode": "async",
+	"version": "poll-1",
+	"stages": [
+		{
+			"attempt": {
+				"use": "attempt",
+				"retry": {
+					"times": 5,
+					"until": {
+						"gte": ["$output", 3]
+					}
+				}
+			}
+		},
+		{
+			"done": {
+				"value": {
+					"attempts": "$attempt",
+					"ok": {
+						"$literal": true
+					}
+				}
+			}
+		}
+	]
+}

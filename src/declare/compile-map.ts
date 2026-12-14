@@ -73,6 +73,12 @@ export function compileMap(
 	if (value.run === undefined)
 		throw declarationError("invalid-node", "map needs run", at);
 	const options = compileOptions(value, at);
+	if (options?.retry?.until)
+		throw declarationError(
+			"invalid-option",
+			"a map takes no retry.until: put it on the run of each item",
+			at,
+		);
 	const target = compile(value.run, {
 		...at,
 		name: ITEM,

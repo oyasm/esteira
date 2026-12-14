@@ -334,6 +334,11 @@ describe("specs", () => {
 			output: { hold: 4, copies: [2, 4] },
 		},
 		{
+			file: "poll",
+			input: null,
+			output: { attempts: 3, ok: true },
+		},
+		{
 			file: "fanout",
 			input: { list: [1, 2, 3], n: 5 },
 			output: {

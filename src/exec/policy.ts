@@ -1,7 +1,9 @@
 /**
- * Retry and timeout of a node, for both modes. Retry: { times, delay?, when? }, where times counts the
+ * Retry and timeout of a node, for both modes. Retry: { times, delay?, when?, until? }, where times counts the
  * extra attempts (the total is times + 1); no retry after an abort, an error from the checkpoint or a
- * suspension (a wait without its signal).
+ * suspension (a wait without its signal). until(output) refuses an output: the attempt fails with
+ * EsteiraError "unmet" (when does not filter it), which is retried like an error and rises once no attempt is
+ * left.
  * Timeout: the attempt gets a child signal that aborts with EsteiraError "timeout", and the node rejects without
  * waiting for it; with settle, a retry starts only once the timed-out attempt has settled, so attempts never
  * overlap. A driver without timers (sync) refuses a timeout and retries at once.
@@ -29,6 +31,7 @@ export interface Policy {
 	/** Delay after the failed attempt (1-based); 0 means no wait. */
 	readonly delay: (attempt: number) => number;
 	readonly when: ((error: unknown) => boolean) | undefined;
+	readonly until: ((output: unknown) => unknown) | undefined;
 	readonly timeout: number | undefined;
 	/** A retry after a timed-out attempt waits until that attempt settles. */
 	readonly settle: true | undefined;
@@ -57,6 +60,7 @@ export function policyOf(
 						? () => delay
 						: noDelay,
 			when: retry?.when,
+			until: retry?.until,
 			timeout,
 			settle,
 		});
@@ -99,7 +103,8 @@ function retryDelay(
 		return undefined;
 	if (n > policy.times) return undefined;
 	try {
-		if (policy.when && !policy.when(error)) return undefined;
+		if (policy.when && !isUnmet(error, node) && !policy.when(error))
+			return undefined;
 		const delay = Number(policy.delay(n));
 		return delay > 0 && Number.isFinite(delay) ? delay : 0;
 	} catch (thrown) {
@@ -140,10 +145,32 @@ export function runWithPolicy(
 			return work;
 		};
 		return recover(
-			() =>
-				ms === undefined || timeout === undefined
-					? attempt(n, s)
-					: timeout(f, node, s, ms, n, timed),
+			() => {
+				const out =
+					ms === undefined || timeout === undefined
+						? attempt(n, s)
+						: timeout(f, node, s, ms, n, timed);
+				const until = policy.until;
+				return until === undefined
+					? out
+					: chain(out, (value) => {
+							let accepted: unknown;
+							try {
+								accepted = until(value);
+							} catch (thrown) {
+								throw fail(f, thrown, node, n, "step", s);
+							}
+							if (accepted) return value;
+							throw fail(
+								f,
+								new EsteiraError("unmet", { path: node.path, attempts: n }),
+								node,
+								n,
+								"step",
+								s,
+							);
+						});
+			},
 			(error) => {
 				const delay = retryDelay(f, node, scope, policy, n, error);
 				if (delay === undefined) throw error;
@@ -166,6 +193,15 @@ export function runWithPolicy(
 		);
 	};
 	return run(1);
+}
+
+/** Whether error is the "unmet" this node raised for an output until refused (not one from a nested node). */
+function isUnmet(error: unknown, node: CompiledNode): boolean {
+	return (
+		error instanceof EsteiraError &&
+		error.code === "unmet" &&
+		error.details.path === node.path
+	);
 }
 
 /** The error of a timeout in a mode without timers (sync). */

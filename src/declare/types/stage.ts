@@ -58,6 +58,24 @@ export type Retry<M extends Mode> = {
 	delay?: M extends "sync" ? never : number | ((attempt: number) => number);
 	/** Retries only the errors for which it returns true; the others fail at once. */
 	when?: (error: unknown) => boolean;
+	/**
+	 * Polling: an output for which it returns false fails the attempt, which is retried like an error (with
+	 * `delay`; `when` does not filter it). When no attempt is left the node fails with EsteiraError "unmet".
+	 * Annotate its parameter with the output of the node; the declaration checks it.
+	 * @example { run: (s) => jobStatus(s.job.id), retry: { times: 30, delay: 2_000, until: (st: Status) => st.done } }
+	 */
+	until?: (output: never) => unknown;
+};
+/** The retry of a map as a whole: a Retry without until (polling goes on the run of each item). */
+export type MapRetry<M extends Mode> = {
+	/** Extra attempts after the first failure: the total is times + 1. */
+	times: number;
+	/** Wait between attempts, in ms or `(attempt) => ms` (async only; a sync pipe rejects it). */
+	delay?: M extends "sync" ? never : number | ((attempt: number) => number);
+	/** Retries only the errors for which it returns true; the others fail at once. */
+	when?: (error: unknown) => boolean;
+	/** Not on a map: put `retry.until` on the run of each item. */
+	until?: never;
 };
 /** The object form of a timeout: { ms, settle? }. */
 export type Timeout = {
@@ -85,7 +103,8 @@ export type Run<S, M extends Mode> = {
 	map?: never;
 	/**
 	 * Retries after a failure: `times` extra attempts (the total is times + 1), `delay` in ms or
-	 * `(attempt) => ms` between them (async only), and `when(error)` to retry only some errors.
+	 * `(attempt) => ms` between them (async only), `when(error)` to retry only some errors, and
+	 * `until(output)` to retry until the output satisfies it (polling).
 	 * @example { run: charge, retry: { times: 2, delay: (n) => n * 100, when: (e) => e instanceof NetworkError } }
 	 */
 	retry?: Retry<M>;
@@ -139,7 +158,8 @@ export type When<S, M extends Mode> = {
 	run: Target<S, M>;
 	/**
 	 * Retries after a failure: `times` extra attempts (the total is times + 1), `delay` in ms or
-	 * `(attempt) => ms` between them (async only), and `when(error)` to retry only some errors.
+	 * `(attempt) => ms` between them (async only), `when(error)` to retry only some errors, and
+	 * `until(output)` to retry until the output satisfies it (polling).
 	 * @example { run: charge, retry: { times: 2, delay: (n) => n * 100, when: (e) => e instanceof NetworkError } }
 	 */
 	retry?: Retry<M>;
@@ -262,8 +282,11 @@ export type MapItems<S, M extends Mode> = {
 	 * and fails the map with the original error.
 	 */
 	settle?: true;
-	/** Retries the whole map (its list and every item) after a failure (see Run.retry). */
-	retry?: Retry<M>;
+	/**
+	 * Retries the whole map (its list and every item) after a failure (see Run.retry). It takes no `until`:
+	 * to poll, put `retry.until` on the `run` of each item.
+	 */
+	retry?: MapRetry<M>;
 	/** Ms the whole map may take, or { ms, settle: true } (async only; see Run.timeout). */
 	timeout?: M extends "sync" ? never : number | Timeout;
 	/** false or a redact function for the events of the map (see Run.capture). */

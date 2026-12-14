@@ -33,6 +33,13 @@ export const stageScope: Scope = {
 	whole: (base) => read(base, []),
 };
 
+/** The until of a retry: "$output" is the output of the attempt, its only root (validateSpec checks it). */
+export const untilScope: Scope = {
+	ref: (_root, segments) => read("output", segments),
+	field: (base, root, segments) => read(base, [root, ...segments]),
+	whole: (base) => read(base, []),
+};
+
 /** The level of a map item: "$input" is the item, "$parent" the state of the level around the map. */
 export function itemScope(around: Scope): Scope {
 	return {

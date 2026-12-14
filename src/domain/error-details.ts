@@ -137,6 +137,16 @@ export interface EsteiraErrorDetails {
 		readonly waits: readonly WaitInfo[];
 	};
 	/**
+	 * A node with `retry.until` used every attempt and its last output still did not satisfy `until`. Every
+	 * attempt whose output was refused counted as a failed attempt (with the delays of the retry).
+	 */
+	unmet: {
+		/** Path of the node. */
+		readonly path: string;
+		/** How many attempts ran (retry.times + 1). */
+		readonly attempts: number;
+	};
+	/**
 	 * A branch of a parallel group with settle did not run because a branch it needs (directly or through
 	 * another branch) failed or was skipped: it ends "skipped" and enters the state as { ok: false, error }.
 	 */
@@ -193,6 +203,8 @@ const MESSAGES: {
 		`esteira: snapshot cannot be resumed (${d.reason})`,
 	suspended: (d) =>
 		`esteira: the run is suspended, waiting at ${d.waits.map((w) => `"${w.path}"`).join(", ")}`,
+	unmet: (d) =>
+		`esteira: "${d.path}" did not satisfy retry.until after ${d.attempts} attempt${d.attempts === 1 ? "" : "s"}`,
 	dependency: (d) =>
 		`esteira: "${d.path}" did not run because ${d.needs.map((n) => `"${n}"`).join(", ")} did not complete`,
 	conflict: (d) =>

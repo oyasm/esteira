@@ -9,7 +9,9 @@ import {
 	selectBlock,
 	setPolicy,
 } from "@esteira/ui-model";
+import { useId } from "react";
 import { useEditor } from "./context";
+import { ExprEditor } from "./ExprEditor";
 import { NameSelect, NumberField } from "./fields";
 
 type Key = "retry" | "timeout" | "capture" | "codec" | "snapshot";
@@ -30,17 +32,50 @@ interface RetryFields {
 	readonly times?: number | undefined;
 	readonly delay?: number | undefined;
 	readonly when?: string | undefined;
+	/** A path or an expression over $output (polling); undefined: none. */
+	readonly until?: unknown;
 }
 
-/** The retry key of the fields: none without times, and no delay or when key when they are empty. */
+/** The retry key of the fields: none without times, and no delay, when or until key when they are empty. */
 function retryOf(fields: RetryFields): PolicyPatch["retry"] {
-	const { times, delay, when } = fields;
+	const { times, delay, when, until } = fields;
 	if (times === undefined || times <= 0) return undefined;
 	return {
 		times,
 		...(delay === undefined ? {} : { delay }),
 		...(when === undefined ? {} : { when }),
+		...(until === undefined ? {} : { until }),
 	};
+}
+
+/** The until of a retry: off, or an expression over $output (the only path it reads). */
+function Until(props: {
+	readonly value: unknown;
+	readonly onChange: (value: unknown) => void;
+}) {
+	const scopeId = useId();
+	if (props.value === undefined)
+		return (
+			<button type="button" onClick={() => props.onChange("$output")}>
+				retry until the output…
+			</button>
+		);
+	return (
+		<div className="until">
+			<datalist id={scopeId}>
+				<option value="$output" />
+			</datalist>
+			<ExprEditor
+				label="until"
+				value={props.value}
+				scopeId={scopeId}
+				onChange={props.onChange}
+			/>
+			<button type="button" onClick={() => props.onChange(undefined)}>
+				remove until
+			</button>
+		</div>
+	);
 }
 
 function Retry({ node, patch }: Props) {
@@ -50,6 +85,7 @@ function Retry({ node, patch }: Props) {
 		times: typeof retry.times === "number" ? retry.times : undefined,
 		delay: typeof retry.delay === "number" ? retry.delay : undefined,
 		when: typeof retry.when === "string" ? retry.when : undefined,
+		until: retry.until,
 	};
 	const set = (next: RetryFields) =>
 		patch({ retry: retryOf({ ...current, ...next }) });
@@ -73,6 +109,7 @@ function Retry({ node, patch }: Props) {
 				none="(any error)"
 				onChange={(when) => set({ when })}
 			/>
+			<Until value={current.until} onChange={(until) => set({ until })} />
 		</fieldset>
 	);
 }

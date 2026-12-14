@@ -308,6 +308,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   | `"declaration"`       | a declaration cannot run (thrown where it is declared)   | `code`, `pipe`, `path`                                      |
   | `"invalid-spec"`      | `fromJSON` got a spec it cannot load                     | `issues`, `pipe`                                            |
   | `"snapshot-mismatch"` | `resume` got a snapshot this pipe cannot resume          | `reason`, `expected?`, `actual?`, `path?`                   |
+  | `"unmet"`             | a node with `retry.until` used every attempt and its output never satisfied it | `path`, `attempts`                     |
   | `"dependency"`        | a branch did not run because a branch it needs failed (only inside the outcomes of a group with `settle`) | `path`, `needs`                                 |
 
   ```ts
@@ -320,7 +321,12 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   }
   ```
 - **`failureOf(error)`** tells where it happened: `{ pipe, path, attempt, phase }`, with `phase` one of `step`, `select` (a `from` threw), `choice` (a selector or predicate threw), `snapshot` or `abort`; after a compensation, `compensation` lists the undos that failed (see [compensation (saga)](https://github.com/oyasm/esteira/blob/main/docs/guides/saga.md)).
-- **Retry:** `retry: { times, delay?, when? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
+- **Retry:** `retry: { times, delay?, when?, until? }`. `times` counts the extra attempts (the total is `times + 1`); `delay` is a number of ms or `(attempt) => ms`; `when(error)` decides whether to try again. An aborted run is never retried. Each failed attempt emits `node:retry`.
+- **Polling:** `retry.until(output)` retries while the output is not what you wait for. An output it refuses fails the attempt like an error (with the same `delay` and `node:retry`; `when` does not filter it), and when no attempt is left the node fails with `EsteiraError` `"unmet"` (`details: { path, attempts }`). Annotate its parameter: the output cannot be inferred from the same literal, and the declaration checks the annotation against the output of the node. A map takes no `until` of its own (that would run every item again): put it on the `run` of each item. In JSON, `until` is a path or an expression over `$output`, the output of the attempt (`"retry": { "times": 30, "delay": 2000, "until": { "eq": ["$output.state", "done"] } }`).
+
+  ```ts
+  { status: { run: (s) => jobStatus(s.job.id), retry: { times: 30, delay: 2_000, until: (st: JobStatus) => st.done } } }
+  ```
 - **Timeout:** `timeout: ms` aborts the node's `ctx.signal` and rejects with `EsteiraError` code `"timeout"` (the node ends `timeout`). The node does not wait for the aborted function, so with a retry the next attempt may overlap a function that ignores its signal. `timeout: { ms, settle: true }` prevents that: the attempt still fails with `"timeout"` at once, but the retry starts only after the aborted function settles (resolves or rejects); an abort of the run stops the wait. Without a retry, `run` rejects at once, as with `timeout: ms`. JSON accepts the same object (`"timeout": { "ms": 2000, "settle": true }`).
 - **Cancellation:** `run(input, { signal })` stops the run between nodes and reaches every function as `ctx.signal`.
 - **Clock:** every `now`, retry delay and timeout goes through `options.clock` (the system clock by default; any object with `now()` and `sleep(ms, signal?)`), so tests can use a manual clock.
@@ -485,7 +491,7 @@ A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which give
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
 - **12 stages per call** (typed overloads); `.pipe(...)` continues past that. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
-- Not in this version: going back to an earlier step, a mode that collects errors and schema validation at the edges.
+- Not in this version: going back to an earlier step, a mode that collects errors and schema validation at the edges. Polling is `retry.until`.
 
 ## License
 

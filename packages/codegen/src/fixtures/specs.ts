@@ -187,7 +187,7 @@ export const expressions = {
 	],
 } as PipeSpec;
 
-/** Every policy key: retry with a condition, timeout with settle, codec, capture, snapshot, undo, settle. */
+/** Every policy key: retry with a condition and an until, timeout with settle, codec, capture, snapshot, undo, settle. */
 export const policies: PipeSpec = {
 	name: "policies",
 	mode: "async",
@@ -208,7 +208,7 @@ export const policies: PipeSpec = {
 			go: {
 				when: "$input.go",
 				run: { use: "double", from: 1 },
-				retry: { times: 1 },
+				retry: { times: 1, until: { gte: ["$output", 2] } },
 			},
 		},
 		{

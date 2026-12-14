@@ -6,6 +6,7 @@ import { isPlainObject } from "../declare/nodes";
 import type { Mode } from "../types";
 import { checkFunctionName } from "./validate-refs";
 import { at, hasOwnKey, isCount, own, type Sink } from "./validate-shared";
+import { checkCondition } from "./validate-template";
 
 function checkRetryWhen(c: Sink, name: unknown, pointer: string, path: string) {
 	const where = at(pointer, "when");
@@ -68,13 +69,13 @@ function checkRetry(
 		c.issue(
 			"invalid_policy",
 			rp,
-			"retry must be { times, delay?, when? }",
+			"retry must be { times, delay?, when?, until? }",
 			path,
 		);
 		return;
 	}
 	for (const key of Object.keys(retry)) {
-		if (key !== "times" && key !== "delay" && key !== "when")
+		if (key !== "times" && key !== "delay" && key !== "when" && key !== "until")
 			c.issue(
 				"invalid_policy",
 				at(rp, key),
@@ -92,7 +93,12 @@ function checkRetry(
 	if (retry.delay !== undefined)
 		checkRetryDelay(c, retry.delay, rp, path, mode);
 	if (retry.when !== undefined) checkRetryWhen(c, retry.when, rp, path);
+	// until reads only the output of the attempt.
+	if (retry.until !== undefined)
+		checkCondition(c, retry.until, at(rp, "until"), path, UNTIL_SCOPE);
 }
+
+const UNTIL_SCOPE: ReadonlySet<string> = new Set(["output"]);
 
 function isCodec(found: unknown): boolean {
 	return (

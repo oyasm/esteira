@@ -313,4 +313,15 @@ export function checkNode(
 	checkKeys(w, node, kind, site);
 	CHECK_BODY[kind](w, node, site);
 	checkPolicy(w, node, pointer, path, mode);
+	if (
+		kind === "map" &&
+		isPlainObject(node.retry) &&
+		node.retry.until !== undefined
+	)
+		w.issue(
+			"invalid_policy",
+			`${pointer}/retry/until`,
+			"a map takes no retry.until: put it on the run of each item",
+			path,
+		);
 }

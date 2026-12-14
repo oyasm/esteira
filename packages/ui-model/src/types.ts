@@ -48,7 +48,9 @@ export interface EditResult {
 
 /** The policy keys of a node (and the limits of a parallel stage or a map); undefined removes the key. */
 export interface PolicyPatch {
-	readonly retry?: { times: number; delay?: number; when?: string } | undefined;
+	readonly retry?:
+		| { times: number; delay?: number; when?: string; until?: unknown }
+		| undefined;
 	readonly timeout?: number | { ms: number; settle?: true } | undefined;
 	readonly capture?: false | undefined;
 	readonly codec?: string | undefined;

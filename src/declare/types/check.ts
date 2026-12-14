@@ -35,6 +35,16 @@ type UndoCheck<V, T, S> = V extends { undo: infer U }
 		? unknown
 		: { undo: (output: OutOf<T>, state: S, ctx: Ctx<S>) => unknown }
 	: unknown;
+/**
+ * A retry.until whose parameter does not accept the output O of its node: what it must accept instead. As with
+ * encode, the output cannot be inferred from the same literal, so the parameter is annotated (an unannotated
+ * one is `never`, which this refuses).
+ */
+type UntilCheck<V, O> = V extends { retry: { until: infer U } }
+	? U extends (output: O) => unknown
+		? unknown
+		: { retry: { until: (output: O) => unknown } }
+	: unknown;
 type IsUnion<T, U = T> = T extends unknown
 	? [U] extends [T]
 		? false
@@ -57,7 +67,8 @@ type CheckItem<T, I, S> = T extends { readonly [pipeTypes]: { entry: infer E } }
 		: ItemErr<I>
 	: T extends { run: infer X }
 		? { run: CheckItem<X, I, S> } & CodecCheck<T, OutOf<X>> &
-				UndoCheck<T, X, ItemState<S, I>>
+				UndoCheck<T, X, ItemState<S, I>> &
+				UntilCheck<T, OutOf<X>>
 		: T extends ItemRunFn<I, S>
 			? unknown
 			: ItemRunFn<I, S>;
@@ -84,7 +95,8 @@ type CheckNode<V, S> = V extends {
 			? { run: CheckItem<T, ItemOf<L>, S> }
 			: V extends { run: infer T }
 				? { run: CheckNode<T, S> } & CodecCheck<V, OutOf<T>> &
-						UndoCheck<V, T, S>
+						UndoCheck<V, T, S> &
+						UntilCheck<V, OutOf<T>>
 				: V extends {
 							pipe: { readonly [pipeTypes]: { entry: infer E } };
 							from: (...a: never[]) => infer X;

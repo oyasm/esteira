@@ -217,12 +217,30 @@ Keys a function, pipe or value node may carry next to its own:
 
 | Key | Meaning |
 | --- | --- |
-| \`"retry": { "times": n, "delay"?: ms, "when"?: name }\` | n extra attempts; \`when\` names a condition in \`registry.retryWhen\` |
+| \`"retry": { "times": n, "delay"?: ms, "when"?: name, "until"?: path or expr }\` | n extra attempts; \`when\` names a condition in \`registry.retryWhen\`; \`until\` polls: an output for which it is falsy is retried, and the node fails with \`"unmet"\` when no attempt is left |
 | \`"timeout": ms\` or \`{ "ms": n, "settle": true }\` | the attempt fails after that time |
 | \`"codec": name\` | a codec in \`registry.codecs\` that makes the output plain data in snapshots |
 | \`"snapshot": false\` | the output stays out of snapshots; the step runs again on resume |
 | \`"capture": false\` | the values of the step stay out of events |
 | \`"undo": { "use": name }\` | compensation: called with the output when the run fails later |
+
+\`until\` reads only \`$output\`, the output of the attempt:
+
+\`\`\`json
+{
+	"name": "export",
+	"stages": [
+		{ "job": { "use": "startExport", "from": "$input" } },
+		{
+			"status": {
+				"use": "exportStatus",
+				"from": "$job.id",
+				"retry": { "times": 30, "delay": 2000, "until": { "eq": ["$output.state", "done"] } }
+			}
+		}
+	]
+}
+\`\`\`
 
 A value node takes only \`codec\`, \`snapshot\`, \`capture\` and \`undo\`. A map takes \`retry\`, \`timeout\` and
 \`capture\` for the whole map; the policy of each item goes on its \`run\`.

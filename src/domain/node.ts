@@ -30,6 +30,8 @@ export interface RetryOptions {
 	times: number;
 	delay?: number | ((attempt: number) => number);
 	when?: (error: unknown) => boolean;
+	/** An output it refuses fails the attempt: retried like an error, and "unmet" once no attempt is left. */
+	until?: (output: unknown) => unknown;
 }
 
 /** Policy of a step, as the compiled tree carries it (a codec is unfolded into encode and decode). */

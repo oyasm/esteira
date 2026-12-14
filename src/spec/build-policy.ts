@@ -3,13 +3,21 @@
  * takes it, with the registered functions resolved by name and tagged so toJSON writes them back.
  * Layer: spec
  */
-import type { Registry } from "../types";
+
+import type { Expr } from "../domain/expr";
+import type { Registry, SpecPath } from "../types";
 import { functionOf, lookup } from "./build-lookup";
+import { compileSource } from "./paths";
 import { NO_CTX, tagged } from "./tags";
 import { POLICY } from "./validate-shared";
 
 type Spec = Record<string, unknown>;
-type RetrySpec = { times: number; delay?: number; when?: string };
+type RetrySpec = {
+	times: number;
+	delay?: number;
+	when?: string;
+	until?: SpecPath | Expr;
+};
 type UndoSpec = { use: string };
 
 /** The policy keys present on a spec node, as written. */
@@ -66,10 +74,20 @@ function retryOf(registry: Registry, retry: RetrySpec): Spec {
 						registry.retryWhen?.[name]?.(error) === true,
 					{ kind: "retryWhen", name },
 				);
+	const source = retry.until;
+	let until: ((output: unknown) => boolean) | undefined;
+	if (source !== undefined) {
+		const resolve = compileSource(source);
+		until = tagged((output: unknown) => Boolean(resolve({ output }, NO_CTX)), {
+			kind: "until",
+			source,
+		});
+	}
 	return {
 		times: retry.times,
 		...(retry.delay !== undefined ? { delay: retry.delay } : {}),
 		...(when ? { when } : {}),
+		...(until ? { until } : {}),
 	};
 }
 

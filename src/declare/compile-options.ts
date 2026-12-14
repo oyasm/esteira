@@ -123,8 +123,8 @@ function compileRetry(node: Raw, at: At): Policy {
 	const retry = node.retry;
 	if (retry === undefined) return {};
 	if (!isRecord(retry))
-		return invalid("retry must be { times, delay?, when? }", at);
-	const { times, delay, when, ...rest } = retry;
+		return invalid("retry must be { times, delay?, when?, until? }", at);
+	const { times, delay, when, until, ...rest } = retry;
 	if (Object.keys(rest).length > 0)
 		invalid(`unknown retry key ${Object.keys(rest).join(", ")}`, at);
 	if (!isCount(times, 0))
@@ -140,11 +140,16 @@ function compileRetry(node: Raw, at: At): Policy {
 		invalid("retry.delay must be a number >= 0 or a function", at);
 	if (when !== undefined && !isRetryWhen(when))
 		invalid("retry.when must be a function", at);
+	if (until !== undefined && typeof until !== "function")
+		invalid("retry.until must be a function", at);
 	return {
 		retry: {
 			times,
 			...(isDelay(delay) ? { delay } : {}),
 			...(isRetryWhen(when) ? { when } : {}),
+			...(typeof until === "function"
+				? { until: until as (output: unknown) => unknown }
+				: {}),
 		},
 	};
 }

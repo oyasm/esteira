@@ -270,7 +270,7 @@ function withPolicy(
 	if (!options) return base;
 	const out: Record<string, unknown> = { ...base };
 	if (options.retry) {
-		const { times, delay, when } = options.retry;
+		const { times, delay, when, until } = options.retry;
 		if (typeof delay === "function") return opaque(node, "retry.delay");
 		let whenName: string | undefined;
 		if (when !== undefined) {
@@ -283,10 +283,17 @@ function withPolicy(
 						: undefined;
 			if (whenName === undefined) return opaque(node, "retry.when");
 		}
+		let untilSource: unknown;
+		if (until !== undefined) {
+			const tag = tags.get(until);
+			if (tag?.kind !== "until") return opaque(node, "retry.until");
+			untilSource = tag.source;
+		}
 		out.retry = {
 			times,
 			...(delay !== undefined ? { delay } : {}),
 			...(whenName !== undefined ? { when: whenName } : {}),
+			...(untilSource !== undefined ? { until: untilSource } : {}),
 		};
 	}
 	if (options.timeout !== undefined)
