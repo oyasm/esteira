@@ -219,8 +219,11 @@ describe("SpecEditor", () => {
 		const mounted = mount(spec);
 		const reviewed = () => block(mounted, "/stages/2/reviewed");
 		const when = () =>
-			(mounted.current().stages[2] as { reviewed: { when: unknown } }).reviewed
-				.when;
+			(
+				mounted.current().stages[2] as unknown as {
+					reviewed: { when: unknown };
+				}
+			).reviewed.when;
 		choose(
 			find(reviewed(), '.expr-node select[aria-label="operator"]'),
 			"coalesce",
@@ -249,6 +252,31 @@ describe("SpecEditor", () => {
 			"path",
 		);
 		expect(when()).toBe("$profile.score");
+	});
+
+	test("a key of a template switches to an expression, is edited as one and switches back", () => {
+		const mounted = mount(spec);
+		const orders = () => block(mounted, "/stages/1/parallel/orders");
+		const from = () =>
+			(
+				mounted.current().stages[1] as unknown as {
+					parallel: { orders: { from: unknown } };
+				}
+			).parallel.orders.from;
+		click(find(orders(), 'button[aria-label="userId: as expression"]'));
+		expect(from()).toEqual({ userId: { $expr: "$user.id" } });
+		const text = find<HTMLInputElement>(
+			orders(),
+			'.template-keys input[aria-label="expression"]',
+		);
+		expect(text.value).toBe("$user.id");
+		type(text, "$user.id ?? $input.userId");
+		expect(from()).toEqual({
+			userId: { $expr: { coalesce: ["$user.id", "$input.userId"] } },
+		});
+		expect(orders().getAttribute("data-issues")).toBe("0");
+		click(find(orders(), 'button[aria-label="userId: as value"]'));
+		expect(from()).toEqual({ userId: "$user.id" });
 	});
 
 	test("renaming a step renames what reads it", () => {

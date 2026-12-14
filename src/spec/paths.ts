@@ -3,6 +3,8 @@
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
+import { type Expr, evaluate } from "../domain/expr";
+import { inspectExpr } from "../domain/expr-inspect";
 import type { Context, Template } from "../types";
 
 export type State = Record<string, unknown>;
@@ -48,7 +50,25 @@ const isLiteral = (value: unknown): value is { $literal: unknown } =>
 	Object.hasOwn(value, "$literal") &&
 	Object.keys(value).length === 1;
 
-/** Compiles a template into a resolver; paths are parsed once. */
+const isExpr = (value: unknown): value is { $expr: Expr } =>
+	isPlainObject(value) &&
+	Object.hasOwn(value, "$expr") &&
+	Object.keys(value).length === 1;
+
+/**
+ * A resolver for a path ("$a.b") or an already validated expression: the paths of an expression are parsed
+ * once, and evaluation is the total evaluator of the domain.
+ */
+export function compileSource(source: string | Expr): Resolver {
+	if (typeof source === "string") return pathResolver(source);
+	const resolvers = new Map<string, Resolver>(
+		inspectExpr(source).paths.map(({ path }) => [path, pathResolver(path)]),
+	);
+	return (state, ctx) =>
+		evaluate(source, (path) => resolvers.get(path)?.(state, ctx));
+}
+
+/** Compiles a template into a resolver; paths and expressions are parsed once. */
 export function compileTemplate(
 	template: Template,
 ): (state: Record<string, unknown>, ctx?: Context<unknown>) => unknown {
@@ -64,6 +84,7 @@ export function compileTemplate(
 		const value = template.$literal;
 		return () => value;
 	}
+	if (isExpr(template)) return compileSource(template.$expr);
 	if (isPlainObject(template)) {
 		const entries = Object.entries(template).map(
 			([key, value]) => [key, compileTemplate(value as Template)] as const,

@@ -1,6 +1,7 @@
 /**
  * Small controlled fields of the blocks: a text that commits on blur or Enter, a number, a select of
- * names, a template with $path suggestions and the datalist those suggestions come from. Layer: editor
+ * names, the text of a template with $path suggestions and the datalist those suggestions come from.
+ * Layer: editor
  */
 import { type KeyboardEvent, useState } from "react";
 import { readTemplate, templateText } from "./template-text";
@@ -108,8 +109,8 @@ export function ScopeList(props: {
 	);
 }
 
-/** A template ($path or JSON): a valid text is handed on as it is typed, an invalid one shows its error. */
-export function TemplateField(props: {
+/** The text of a template ($path or JSON): a valid text is handed on as it is typed, an invalid one shows its error. */
+export function TemplateText(props: {
 	readonly label: string;
 	readonly value: unknown;
 	readonly scopeId: string;

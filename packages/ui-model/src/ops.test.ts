@@ -87,6 +87,51 @@ describe("stage operations", () => {
 });
 
 describe("renameStep", () => {
+	test("rewrites the paths inside a { $expr } of a template, not inside a $literal", () => {
+		const local = {
+			name: "exprs",
+			stages: [
+				{ user: { value: { id: 1 } } },
+				{
+					tag: {
+						value: {
+							id: {
+								$expr: {
+									coalesce: [
+										"$input.id",
+										"$user.id",
+										{ $literal: "$user.id" },
+									],
+								},
+							},
+							seen: { $expr: { exists: "$user.id" } },
+							raw: { $literal: { $expr: "$user.id" } },
+						},
+					},
+				},
+			],
+		} as PipeSpec;
+		const { spec: next, issues } = renameStep(local, "user", "customer");
+		expect(issues).toEqual([]);
+		expect(next.stages[1]).toEqual({
+			tag: {
+				value: {
+					id: {
+						$expr: {
+							coalesce: [
+								"$input.id",
+								"$customer.id",
+								{ $literal: "$user.id" },
+							],
+						},
+					},
+					seen: { $expr: { exists: "$customer.id" } },
+					raw: { $literal: { $expr: "$user.id" } },
+				},
+			},
+		});
+	});
+
 	test("renames the step and every later read: templates, expressions, conditions, strategies and maps", () => {
 		const { spec: next, issues } = renameStep(base, "user", "customer");
 		expect(issues).toEqual([]);

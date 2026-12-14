@@ -188,11 +188,15 @@ of a parallel group cannot read its siblings). A missing field is undefined.
 
 A template is any JSON value whose strings that start with \`$\` are replaced by what the path gives:
 \`{ "id": "$user.id", "tags": ["$input.tag", "new"] }\`. To pass a string that starts with \`$\` as it is, write
-\`{ "$literal": "$5.00" }\`.
+\`{ "$literal": "$5.00" }\`. A value computed by an expression (see below) is \`{ "$expr": expression }\`, the whole value
+of its key, at any depth: \`{ "label": { "$expr": { "coalesce": ["$input.label", "$next.label"] } }, "current":
+{ "$expr": { "eq": ["$input.makeCurrent", true] } } }\`. It is computed when the node runs, never throws, and
+passes undefined as undefined. Templates are \`from\`, \`value\` and the \`data\` of a wait.
 
 ## Expressions
 
-\`when\`, \`strategy\` and \`map\` take a path or an expression. An expression is a JSON tree:
+\`when\`, \`strategy\` and \`map\` take a path or an expression, and a template takes one as \`{ "$expr": ... }\`. An
+expression is a JSON tree:
 
 - a path (\`"$total"\`), a number, a boolean, null, any other string, or \`{ "$literal": value }\`;
 - \`{ "eq": [a, b] }\`, \`ne\`, \`lt\`, \`lte\`, \`gt\`, \`gte\` (two operands);

@@ -21,13 +21,17 @@ export function pathCode(path: string, scope: Scope): string {
 const isLiteral = (value: Record<string, unknown>): boolean =>
 	Object.hasOwn(value, "$literal") && Object.keys(value).length === 1;
 
-/** The code of a template: what compileTemplate of @esteira/core/spec resolves it to. */
+const isExpr = (value: Record<string, unknown>): boolean =>
+	Object.hasOwn(value, "$expr") && Object.keys(value).length === 1;
+
+/** The code of a template: what compileTemplate of @esteira/core/spec resolves it to; a { $expr } inline. */
 export function templateCode(template: unknown, scope: Scope): Code {
 	if (isPath(template)) return pathCode(template, scope);
 	if (Array.isArray(template))
 		return list(template.map((item) => templateCode(item, scope)));
 	if (isRecord(template)) {
 		if (isLiteral(template)) return valueCode(template.$literal);
+		if (isExpr(template)) return exprCode(template.$expr, scope);
 		return object(
 			Object.entries(template).map(([key, value]) => [
 				key,

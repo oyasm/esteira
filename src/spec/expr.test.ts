@@ -4,7 +4,7 @@ import { EsteiraError } from "../domain/errors";
 import { type Expr, evaluate } from "../domain/expr";
 import { inspectExpr } from "../domain/expr-inspect";
 import type { PipeSpec, Registry } from "../types";
-import { compileSource } from "./expr-compile";
+import { compileSource } from "./paths";
 import { inspectSpecExpr } from "./expr-inspect";
 import { parseExpr } from "./index";
 import { validateSpec } from "./validate";

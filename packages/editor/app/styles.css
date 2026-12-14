@@ -123,6 +123,22 @@ body {
 	width: 100%;
 	font-family: ui-monospace, monospace;
 }
+.template-value {
+	display: flex;
+	gap: 4px;
+	align-items: flex-start;
+}
+.template-value.expression .expr {
+	flex: 1;
+}
+.template-keys {
+	border-left: 2px solid #e1e5ea;
+	padding-left: 6px;
+	margin: 2px 0 4px;
+}
+.template-switch {
+	font-size: 12px;
+}
 .hint {
 	color: #66707a;
 	font-size: 12px;

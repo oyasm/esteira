@@ -6,7 +6,13 @@ import { convert, readLiteral } from "./expr-model";
 import { exprToText, readExprText } from "./expr-text";
 import { manifest, spec } from "./fixtures";
 import { placeIssues } from "./issues";
-import { readTemplate, templateText } from "./template-text";
+import {
+	fromExprTemplate,
+	hasTemplateKeys,
+	readTemplate,
+	templateText,
+	toExprTemplate,
+} from "./template-text";
 
 describe("expression text", () => {
 	test("prints what parseExpr reads back as the same expression", () => {
@@ -107,5 +113,40 @@ describe("templates, names and pointers", () => {
 			["/stages/0/a", "/stages/1/b", "/stages/1/b/run"],
 		);
 		expect([...placed.keys()]).toEqual(["/stages/0/a", "/stages/1/b", ""]);
+	});
+});
+
+describe("templates and expressions", () => {
+	test("a value becomes the { $expr } that gives the same value", () => {
+		expect(toExprTemplate("$a.b")).toEqual({ $expr: "$a.b" });
+		expect(toExprTemplate(3)).toEqual({ $expr: 3 });
+		expect(toExprTemplate("plain")).toEqual({ $expr: "plain" });
+		expect(toExprTemplate([1, "$a"])).toEqual({
+			$expr: { $literal: [1, "$a"] },
+		});
+		expect(toExprTemplate({ $literal: "$5" })).toEqual({
+			$expr: { $literal: "$5" },
+		});
+		expect(toExprTemplate(undefined)).toEqual({ $expr: null });
+	});
+
+	test("a { $expr } goes back keeping what fits", () => {
+		expect(fromExprTemplate({ $expr: "$a" })).toBe("$a");
+		expect(fromExprTemplate({ $expr: { $literal: [1] } })).toEqual({
+			$literal: [1],
+		});
+		expect(
+			fromExprTemplate({
+				$expr: { coalesce: [{ $literal: "$x" }, "$b", "$c"] },
+			}),
+		).toBe("$b");
+		expect(fromExprTemplate({ $expr: { coalesce: [] } })).toBeNull();
+	});
+
+	test("only a plain object template lists its keys", () => {
+		expect(hasTemplateKeys({ a: 1 })).toBe(true);
+		expect(hasTemplateKeys({ $literal: { a: 1 } })).toBe(false);
+		expect(hasTemplateKeys({ $expr: "$a" })).toBe(false);
+		expect(hasTemplateKeys(["$a"])).toBe(false);
 	});
 });

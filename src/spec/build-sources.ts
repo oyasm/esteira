@@ -4,8 +4,7 @@
  */
 import type { Expr } from "../domain/expr";
 import type { SpecPath } from "../types";
-import { compileSource } from "./expr-compile";
-import type { State } from "./paths";
+import { compileSource, type State } from "./paths";
 import { NO_CTX, tagged } from "./tags";
 
 /** The selector of a strategy: the value at text, as a string; an object, function, symbol or bigint throws. */

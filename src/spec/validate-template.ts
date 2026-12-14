@@ -1,5 +1,5 @@
 /**
- * Validation of paths and templates: JSON values, $paths and { $literal }.
+ * Validation of paths and templates: JSON values, $paths, { $literal } and { $expr }.
  * Layer: spec
  */
 import { isPlainObject } from "../declare/nodes";
@@ -66,7 +66,7 @@ export function checkCondition(
 		checkPath(c, read.path, pointer + read.pointer, path, avail);
 }
 
-/** A template: JSON values, paths and { $literal }; no key starts with $. */
+/** A template: JSON values, paths, { $literal } and { $expr }; no other key starts with $. */
 export function checkTemplate(
 	c: Sink,
 	value: unknown,
@@ -108,12 +108,23 @@ function checkTemplateObject(
 			);
 		return;
 	}
+	if (Object.hasOwn(value, "$expr")) {
+		if (Object.keys(value).length !== 1)
+			c.issue(
+				"invalid_shape",
+				pointer,
+				"{ $expr } cannot have other keys",
+				path,
+			);
+		else checkCondition(c, value.$expr, at(pointer, "$expr"), path, avail);
+		return;
+	}
 	for (const [key, item] of Object.entries(value)) {
 		if (key.startsWith("$"))
 			c.issue(
 				"invalid_shape",
 				at(pointer, key),
-				`template keys cannot start with $ ("${key}"); use { "$literal": ... } for literal values`,
+				`template keys cannot start with $ ("${key}"); use { "$literal": ... } for literal values and { "$expr": ... } for an expression`,
 				path,
 			);
 		else checkTemplate(c, item, at(pointer, key), path, avail);

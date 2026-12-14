@@ -12,7 +12,16 @@ import type { AnyPipe, Codec } from "./core";
 /** A path into the state: "$input", "$input.id", "$user.address.0", "$parent.tenant". */
 export type SpecPath = `$${string}`;
 
-/** A JSON value whose strings that start with "$" are paths, resolved when the node runs. */
+/**
+ * A JSON value whose strings that start with "$" are paths, resolved when the node runs. `{ $literal }` is a
+ * value taken as it is; `{ $expr }` is an expression computed when the node runs, against the state at that
+ * point, like a path (it never throws; undefined stays undefined). Both are the whole value of their key.
+ * @example
+ * const from: Template = {
+ * 	label: { $expr: { coalesce: ["$input.label", "$next.label"] } },
+ * 	current: { $expr: { eq: ["$input.makeCurrent", true] } },
+ * };
+ */
 export type Template =
 	| SpecPath
 	| string
@@ -21,6 +30,7 @@ export type Template =
 	| null
 	| readonly Template[]
 	| { readonly $literal: unknown }
+	| { readonly $expr: Expr }
 	| { readonly [key: string]: Template };
 
 export interface SpecRetry {
