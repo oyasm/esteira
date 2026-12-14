@@ -6,6 +6,7 @@
  */
 import { join, resolve } from "node:path";
 import ts from "typescript-language-service";
+import { packedEntry } from "./npm-pack";
 
 const root = resolve(import.meta.dir, "..");
 const ALLOWED = [
@@ -126,10 +127,7 @@ async function checkDeclarations(pkg: {
 
 run(["bun", "run", "build"]);
 const pkg = await Bun.file(join(root, "package.json")).json();
-const [packed] = JSON.parse(
-	run(["npm", "pack", "--dry-run", "--json"]),
-) as Packed[];
-if (!packed) throw new Error("npm pack gave no result");
+const packed = packedEntry<Packed>(run(["npm", "pack", "--dry-run", "--json"]));
 checkFiles(packed, pkg);
 await checkDeclarations(pkg);
 

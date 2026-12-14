@@ -7,6 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { packedEntry } from "./npm-pack";
 
 const root = resolve(import.meta.dir, "..");
 const base = process.env.ESTEIRA_SMOKE_DIR ?? tmpdir();
@@ -59,10 +60,9 @@ try {
 	must(["bun", "run", "build"], root);
 	const packDir = join(work, "pack");
 	mkdirSync(packDir);
-	const [packed] = JSON.parse(
+	const packed = packedEntry<{ filename: string }>(
 		must(["npm", "pack", "--json", "--pack-destination", packDir], root),
-	) as { filename: string }[];
-	if (!packed) throw new Error("npm pack gave no result");
+	);
 	const tarball = join(packDir, packed.filename);
 
 	const project = join(work, "project");

@@ -47,8 +47,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - name: npm with trusted publishing (>= 11.5)
-        run: npm install -g npm@latest
+      - name: npm 12 (trusted publishing needs >= 11.5; pinned so that a new major does not change its output under the scripts)
+        run: npm install -g npm@12
       - run: bun install --frozen-lockfile
       - name: Prerelease versions
         env:
@@ -77,8 +77,8 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - name: npm with trusted publishing (>= 11.5)
-        run: npm install -g npm@latest
+      - name: npm 12 (trusted publishing needs >= 11.5; pinned so that a new major does not change its output under the scripts)
+        run: npm install -g npm@12
       - run: bun install --frozen-lockfile
       - name: Version and changelog
         id: version
