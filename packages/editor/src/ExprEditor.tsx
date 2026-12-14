@@ -7,6 +7,7 @@ import {
 	convert,
 	EXPR_OPS,
 	type ExprOp,
+	isList,
 	literalText,
 	operandsOf,
 	opOf,
@@ -121,7 +122,8 @@ function Operands(props: ExprProps & { readonly op: ExprOp }) {
 	const operands = operandsOf(props.value);
 	const replace = (index: number, next: unknown) =>
 		props.onChange(build(props.op, operands.with(index, next)));
-	const list = props.op === "and" || props.op === "or";
+	const list = isList(props.op);
+	const fresh = props.op === "coalesce" ? null : true;
 	return (
 		<div className={`expr-operands expr-${props.op}`}>
 			{operands.map((operand, index) => (
@@ -147,7 +149,7 @@ function Operands(props: ExprProps & { readonly op: ExprOp }) {
 			{list ? (
 				<button
 					type="button"
-					onClick={() => props.onChange(build(props.op, [...operands, true]))}
+					onClick={() => props.onChange(build(props.op, [...operands, fresh]))}
 				>
 					add operand
 				</button>

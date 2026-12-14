@@ -126,6 +126,24 @@ export const expressions = {
 		},
 		{ e7: when({ eq: ["$input", { $literal: { vip: true } }] }) },
 		{
+			e8: when({
+				eq: [
+					{ coalesce: ["$a.nope", "$a.method", { $literal: "none" }] },
+					"pix",
+				],
+			}),
+		},
+		{
+			e9: when({ or: [{ coalesce: [] }, { coalesce: ["$a.nope", "$a.vip"] }] }),
+		},
+		{
+			fallback: {
+				strategy: { coalesce: ["$input.override", "$a.method"] },
+				cases: { pix: { use: "f" }, card: { use: "g" } },
+				otherwise: { value: "none" },
+			},
+		},
+		{
 			pick: {
 				strategy: { $literal: "k" },
 				cases: { k: { use: "f" }, other: { use: "g" } },
@@ -147,8 +165,9 @@ export const expressions = {
 		{
 			out: {
 				value: {
-					e: ["$e1", "$e2", "$e3", "$e4", "$e5", "$e6", "$e7"],
+					e: ["$e1", "$e2", "$e3", "$e4", "$e5", "$e6", "$e7", "$e8", "$e9"],
 					pick: "$pick",
+					fallback: "$fallback",
 					by: "$by",
 					big: "$big",
 				},

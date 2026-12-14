@@ -13,12 +13,15 @@ type Pair = readonly [Expr, Expr];
 /**
  * A JSON expression. A string that starts with "$" is a path into the state; any other string, number,
  * boolean and null stand for themselves; { $literal } is a value taken as it is (a string that starts
- * with "$", an array or an object). Operators give booleans: eq and ne compare by deep equality,
- * lt, lte, gt and gte only compare two numbers or two strings (anything else is false), in tests an
- * element of an array or a key of an object, and exists tests that a path is defined. A path that is
- * not in the state is undefined; an expression never throws.
+ * with "$", an array or an object). Every operator but coalesce gives a boolean: eq and ne compare by
+ * deep equality, lt, lte, gt and gte only compare two numbers or two strings (anything else is false),
+ * in tests an element of an array or a key of an object, and exists tests that a path is defined.
+ * coalesce gives the value of its first operand that is neither undefined nor null: in a when it is
+ * read as truthy or falsy, in a strategy it selects the case by its value. A path that is not in the
+ * state is undefined; an expression never throws.
  * @example
  * const expr: Expr = { and: [{ gt: ["$total", 100] }, "$user.vip"] };
+ * const label: Expr = { coalesce: ["$input.label", "$version.label", "untitled"] };
  */
 export type Expr =
 	| ExprPath
@@ -73,6 +76,13 @@ export type Expr =
 	| {
 			/** True when the path is defined in the state (null counts as defined). */
 			readonly exists: ExprPath;
+	  }
+	| {
+			/**
+			 * The value of the first expression that is neither undefined nor null, evaluated left to right and
+			 * stopping there (false, 0 and "" are kept); undefined when there is none, or for an empty list.
+			 */
+			readonly coalesce: readonly Expr[];
 	  };
 
 /** Reads the value at a path ("$a.b"); undefined when it is not there. */
@@ -163,6 +173,14 @@ const OPERATORS: Readonly<Record<string, Operator>> = {
 	or: (arg, value) => Array.isArray(arg) && arg.some((e) => Boolean(value(e))),
 	not: (arg, value) => !value(arg),
 	exists: (arg, _value, read) => isPath(arg) && read(arg) !== undefined,
+	coalesce: (arg, value) => {
+		if (!Array.isArray(arg)) return undefined;
+		for (const operand of arg) {
+			const result = value(operand);
+			if (result !== undefined && result !== null) return result;
+		}
+		return undefined;
+	},
 };
 
 function readSafely(read: PathReader, path: string): unknown {

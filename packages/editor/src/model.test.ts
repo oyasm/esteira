@@ -15,6 +15,10 @@ describe("expression text", () => {
 			"$a == 'x' || $b in $c && $d != null",
 			"!($a <= -2)",
 			'$s == "$literal-ish"',
+			"$a ?? $b ?? 1",
+			"($a ?? $b) && $c",
+			"$a ?? ($b || $c)",
+			"($a ?? $b) == 'x'",
 		]) {
 			const expr = parseExpr(text);
 			expect(parseExpr(exprToText(expr) ?? "")).toEqual(expr);
@@ -41,6 +45,19 @@ describe("builder model", () => {
 		expect(convert({ gt: ["$a", 1] }, "and", "$input")).toEqual({
 			and: [{ gt: ["$a", 1] }, true],
 		});
+	});
+
+	test("coalesce is a list: built from a value, switched with and/or keeping the operands", () => {
+		expect(convert("$a", "coalesce", "$input")).toEqual({
+			coalesce: ["$a", null],
+		});
+		expect(convert({ and: ["$a", "$b"] }, "coalesce", "$input")).toEqual({
+			coalesce: ["$a", "$b"],
+		});
+		expect(convert({ coalesce: ["$a", "$b"] }, "or", "$input")).toEqual({
+			or: ["$a", "$b"],
+		});
+		expect(convert({ coalesce: ["$a", "$b"] }, "path", "$input")).toBe("$a");
 	});
 
 	test("a literal that would read as a path or an operator is wrapped", () => {

@@ -68,6 +68,10 @@ const OPERATORS: Readonly<Record<string, Operator>> = {
 	not: (arg, operand) => `!${operand(arg)}`,
 	exists: (arg, _operand, scope) =>
 		`(${isPath(arg) ? safePath(arg, scope) : "undefined"} !== undefined)`,
+	coalesce: (arg, operand) => {
+		const items = (Array.isArray(arg) ? arg : []).map(operand);
+		return items.length === 0 ? "undefined" : `(${items.join(" ?? ")})`;
+	},
 };
 
 const safePath = (path: string, scope: Scope): string =>
@@ -80,7 +84,8 @@ function inlineValue(value: unknown): string {
 
 /**
  * The code of an expression, as evaluate of @esteira/core/spec computes it: a path read that never throws, eq and in
- * by deep equality, order only between two numbers or two strings, and, or and not over truthiness. The
+ * by deep equality, order only between two numbers or two strings, and, or and not over truthiness, coalesce
+ * as `??` (the first operand neither undefined nor null). The
  * spec is validated, so every operator is known and within the limits.
  */
 export function exprCode(expr: unknown, scope: Scope): string {

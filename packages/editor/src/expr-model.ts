@@ -18,7 +18,8 @@ export type ExprOp =
 	| "and"
 	| "or"
 	| "not"
-	| "exists";
+	| "exists"
+	| "coalesce";
 
 /** The operators in the order the builder lists them, with what each one reads as. */
 export const EXPR_OPS: readonly {
@@ -38,6 +39,7 @@ export const EXPR_OPS: readonly {
 	{ op: "or", label: "or" },
 	{ op: "not", label: "not" },
 	{ op: "exists", label: "exists" },
+	{ op: "coalesce", label: "??" },
 ];
 
 const BINARY: ReadonlySet<ExprOp> = new Set([
@@ -69,7 +71,11 @@ export function opOf(value: unknown): ExprOp {
 	return keys.length === 1 && key !== undefined && isOp(key) ? key : "literal";
 }
 
-/** The operands of a node: the pair of a comparison, the list of and/or, the one of not and exists. */
+/** True for the operators that take a list of operands (and, or, coalesce). */
+export const isList = (op: ExprOp): boolean =>
+	op === "and" || op === "or" || op === "coalesce";
+
+/** The operands of a node: the pair of a comparison, the list of and/or/coalesce, the one of not and exists. */
 export function operandsOf(value: unknown): unknown[] {
 	if (!isRecord(value)) return [];
 	const op = opOf(value);
@@ -103,9 +109,11 @@ export function convert(
 	if (op === "literal") return true;
 	if (op === "exists") return { exists: firstPath(value, defaultPath) };
 	if (op === "not") return { not: value };
-	if (op === "and" || op === "or")
+	if (isList(op))
 		return {
-			[op]: current === "and" || current === "or" ? operands : [value, true],
+			[op]: isList(current)
+				? operands
+				: [value, op === "coalesce" ? null : true],
 		};
 	const pair = isBinary(current)
 		? operands

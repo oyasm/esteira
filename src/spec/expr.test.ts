@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { pipe } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import { type Expr, evaluate } from "../domain/expr";
+import { inspectExpr } from "../domain/expr-inspect";
 import type { PipeSpec, Registry } from "../types";
 import { compileSource } from "./expr-compile";
+import { inspectSpecExpr } from "./expr-inspect";
 import { parseExpr } from "./index";
 import { validateSpec } from "./validate";
 
@@ -229,5 +231,134 @@ describe("expressions in a spec", () => {
 		expect(
 			validateSpec(spec({ when: 1, run: { use: "f" } }), registry)[0]?.code,
 		).toBe("invalid_path");
+	});
+});
+
+describe("coalesce", () => {
+	const read = (values: Record<string, unknown>) => (path: string) =>
+		values[path.slice(1)];
+	const of = (items: Expr[], values: Record<string, unknown> = {}) =>
+		evaluate({ coalesce: items }, read(values));
+
+	test("the first operand that is neither undefined nor null wins", () => {
+		expect(of(["$a", "$b", "$c"], { b: 2, c: 3 })).toBe(2);
+		expect(of(["$a", "$b", 7], { a: null })).toBe(7);
+		expect(of(["$a", { $literal: "untitled" }])).toBe("untitled");
+	});
+
+	test("false, 0 and an empty string are kept", () => {
+		expect(of(["$a", 1], { a: false })).toBe(false);
+		expect(of(["$a", 1], { a: 0 })).toBe(0);
+		expect(of(["$a", 1], { a: "" })).toBe("");
+	});
+
+	test("an empty list, or no defined operand, is undefined", () => {
+		expect(of([])).toBeUndefined();
+		expect(of(["$a", null, "$b"])).toBeUndefined();
+	});
+
+	test("stops at the first defined operand", () => {
+		const seen: string[] = [];
+		evaluate({ coalesce: ["$a", "$b", "$c"] }, (path) => {
+			seen.push(path);
+			return path === "$b" ? 1 : undefined;
+		});
+		expect(seen).toEqual(["$a", "$b"]);
+	});
+
+	test("nests inside and and eq, and holds operators", () => {
+		const values = { label: "x", n: 0 };
+		expect(
+			evaluate(
+				{
+					and: [
+						{ eq: [{ coalesce: ["$missing", "$label"] }, "x"] },
+						{ coalesce: ["$n"] },
+					],
+				},
+				read(values),
+			),
+		).toBe(false);
+		expect(
+			evaluate({ coalesce: ["$missing", { gt: ["$n", -1] }] }, read(values)),
+		).toBe(true);
+	});
+
+	test("counts towards the limits", () => {
+		let deep: unknown = "$a";
+		for (let i = 0; i < 40; i++) deep = { coalesce: [deep] };
+		expect(inspectExpr(deep).problems).toHaveLength(1);
+		const wide = { coalesce: Array.from({ length: 1100 }, () => "$a") };
+		expect(inspectExpr(wide).problems).toHaveLength(1);
+		expect(inspectSpecExpr({ coalesce: [] }).problems).toEqual([]);
+	});
+
+	test.each<[string, Expr]>([
+		["$a ?? $b ?? 1", { coalesce: ["$a", "$b", 1] }],
+		["($a ?? $b) && $c", { and: [{ coalesce: ["$a", "$b"] }, "$c"] }],
+		["$a ?? ($b && $c)", { coalesce: ["$a", { and: ["$b", "$c"] }] }],
+		["($a || $b) ?? $c", { coalesce: [{ or: ["$a", "$b"] }, "$c"] }],
+		["$a ?? $b == 1", { coalesce: ["$a", { eq: ["$b", 1] }] }],
+		["$a ?? '$5'", { coalesce: ["$a", { $literal: "$5" }] }],
+	])("parseExpr(%j)", (text, expected) => {
+		expect(parseExpr(text)).toEqual(expected);
+	});
+
+	test.each([
+		["$a ?? $b && $c", 3],
+		["$a && $b ?? $c", 9],
+		["$a || $b ?? $c", 9],
+		["$a ?? $b || $c", 9],
+		["$a ??", 5],
+	])("parseExpr(%j) is invalid_expr at position %d", (text, position) => {
+		try {
+			parseExpr(text);
+		} catch (error) {
+			const e = error as EsteiraError;
+			const issues = e.code === "invalid-spec" ? e.details.issues : [];
+			expect(issues[0]?.code).toBe("invalid_expr");
+			expect(issues[0]?.message).toContain(`at position ${position} `);
+			return;
+		}
+		throw new Error("did not throw");
+	});
+
+	const load = (node: unknown) => pipe.fromJSON(spec(node), registry);
+
+	test("a strategy selects the case by the value of a coalesce", async () => {
+		const node = {
+			strategy: parseExpr("$a.override ?? $a.method"),
+			cases: { pix: { use: "f" }, card: { use: "g" } },
+		};
+		const p = load(node);
+		expect(p.toJSON().stages[1]).toEqual({
+			b: node,
+		});
+		expect(await p.run({})).toBe(1);
+	});
+
+	test("a when reads a coalesce as truthy or falsy", async () => {
+		expect(
+			await load({
+				when: { coalesce: ["$a.missing", "$a.vip"] },
+				run: { use: "f" },
+			}).run({}),
+		).toBe(1);
+		expect(
+			await load({
+				when: { coalesce: ["$a.missing", 0] },
+				run: { use: "f" },
+			}).run({}),
+		).toBeUndefined();
+	});
+
+	test("an unknown path inside a coalesce is an issue at load", () => {
+		const issues = validateSpec(
+			spec({ when: { coalesce: ["$a.vip", "$nope"] }, run: { use: "f" } }),
+			registry,
+		);
+		expect(issues.map((i) => [i.code, i.pointer])).toEqual([
+			["unknown_path", "/stages/1/b/when/coalesce/1"],
+		]);
 	});
 });
