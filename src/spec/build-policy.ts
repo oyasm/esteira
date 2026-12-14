@@ -37,6 +37,7 @@ export function policyOf(registry: Registry, s: Spec): Spec {
 		Object.assign(policy, codecOf(registry, s.codec));
 	if (s.snapshot === false) policy.snapshot = false;
 	if (s.undo !== undefined) policy.undo = undoOf(registry, s.undo as UndoSpec);
+	if (s.settle === true) policy.settle = true;
 	return policy;
 }
 

@@ -200,4 +200,10 @@ export function checkPolicy(
 		bad("snapshot", "snapshot accepts only false");
 	if (node.codec !== undefined) checkCodec(c, node.codec, pointer, path);
 	if (node.undo !== undefined) checkUndo(c, node.undo, pointer, path);
+	// The settle of a map settles its items (checked with the map).
+	if (node.settle !== undefined && !Object.hasOwn(node, "map")) {
+		if (node.settle !== true) bad("settle", "settle accepts only true");
+		else if (node.undo !== undefined)
+			bad("settle", "settle and undo do not go together");
+	}
 }

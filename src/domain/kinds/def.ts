@@ -14,6 +14,8 @@ export interface StructureMarks {
 	snapshot?: false;
 	/** Outcomes stored as { ok, value } or { ok: false, error } (a group or a map with settle). */
 	settle?: true;
+	/** The node's own outcome is stored as { ok, value } or { ok: false, error } ({ run, settle: true }). */
+	outcome?: true;
 	/** The dependencies of the branches of a group with needs: they change the order and the state of a run. */
 	needs?: Readonly<Record<string, readonly string[]>>;
 }

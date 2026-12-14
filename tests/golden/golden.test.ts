@@ -344,6 +344,11 @@ describe("specs", () => {
 			output: 8,
 		},
 		{
+			file: "collect",
+			input: 2,
+			output: { twice: 4, broken: false },
+		},
+		{
 			file: "fanout",
 			input: { list: [1, 2, 3], n: 5 },
 			output: {

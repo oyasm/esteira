@@ -269,4 +269,16 @@ const validatedSpec: PipeSpec = {
 	stages: [{ twice: { use: "double", from: "$input" } }],
 };
 await save("specs/validated.json", validatedSpec);
+
+/** 1.0: settle on a node, whose outcome enters the state; the run goes on and reads it. */
+const collectSpec: PipeSpec = {
+	name: "collect-json",
+	mode: "async",
+	stages: [
+		{ twice: { use: "double", from: "$input", settle: true } },
+		{ broken: { use: "fail", settle: true } },
+		{ report: { value: { twice: "$twice.value", broken: "$broken.ok" } } },
+	],
+};
+await save("specs/collect.json", collectSpec);
 console.log("specs written");

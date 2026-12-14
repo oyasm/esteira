@@ -201,6 +201,15 @@ With `settle: true` every branch runs to its end and enters the state as `{ ok: 
 
 Snapshots store each outcome: `{ ok: true, value }` (the value through the branch codec, if any) or `{ ok: false, error: { name, message } }`. `resume` restores a failed branch as that stored form, without running it again; `resume(snapshot, { rerun: ["cargo"] })` runs the paths given again (with everything below them). `settle` is part of the snapshot `version`. In JSON it is `"settle": true` on the parallel stage.
 
+### Settle on a node
+
+```ts
+{ enrich: { run: fetchExtra, settle: true } }
+// s.enrich: { ok: true; value: Extra } | { ok: false; error: unknown }
+```
+
+`settle: true` on a `{ run }` node (a function, a pipe or `{ pipe, from }`) or on a `{ when, run }` collects its error instead of failing the run: its outcome enters the state and the next stages decide what to do with it. It works after `retry` (the outcome is the last attempt) and in sync pipes; the node still ends `error` in the events and the trail, and an abort or a suspension still stops the run. Snapshots store the outcome as a branch with settle does, `settle` is part of the snapshot `version`, and a settled node takes no `undo` (a failed one has nothing to compensate). On a map, `settle` keeps its meaning: each item settles. In JSON it is `"settle": true` next to `use`, `pipe` or `when`.
+
 ### Parallel with needs
 
 ```ts
@@ -509,7 +518,7 @@ A pipe takes 12 stages per call; continue it with `.pipe(...stages)`, which give
 - **No server of its own.** The durable engine runs inside your processes, over a store, an event store and a scheduler that you implement; it ships only in-memory references for tests.
 - **Concurrency is I/O concurrency.** One thread; CPU parallelism with workers is out of scope.
 - **12 stages per call** (typed overloads); `.pipe(...)` continues past that. A map item and the output of an `undo` need a type annotation, because they cannot be inferred from the same object literal.
-- Not in this version: going back to an earlier step and a mode that collects errors. Polling is `retry.until`; validation at the edges is `pipe(name, { input, output })`.
+- Not in this version: going back to an earlier step. Polling is `retry.until`, validation at the edges is `pipe(name, { input, output })`, and collecting errors is `settle: true` on a node.
 
 ## License
 

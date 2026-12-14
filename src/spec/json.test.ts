@@ -1293,7 +1293,7 @@ describe("version and timeout { ms, settle } in JSON", () => {
 		const p = fromJSON(spec, { functions: { f } });
 		expect(p.toJSON()).toEqual(spec);
 		const node = compiledOf(p).byPath.get("a") as FnStep;
-		expect(node.options).toMatchObject({ timeout: 50, settle: true });
+		expect(node.options).toMatchObject({ timeout: 50, timeoutSettle: true });
 		expect(await p.run(4)).toBe(4);
 		const short = fromJSON(
 			{ name: "t", stages: [{ a: { use: "f", timeout: { ms: 50 } } }] },

@@ -306,6 +306,9 @@ export const specRegistry = (() => {
 			double: (n: number) => n * 2,
 			release: () => undefined,
 			attempt: (_value: unknown, ctx: { attempt: number }) => ctx.attempt,
+			fail: () => {
+				throw new Error("down");
+			},
 		},
 		pipes: { enrich, pay },
 		schemas: {

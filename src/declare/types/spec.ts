@@ -74,6 +74,11 @@ export interface SpecPolicy {
 	 * the output of the node and the ctx.
 	 */
 	readonly undo?: { readonly use: string };
+	/**
+	 * true: the outcome of the node, { ok: true, value } or { ok: false, error }, enters the state and the run
+	 * goes on. Not on "value", not with "undo"; on a map it settles each item instead.
+	 */
+	readonly settle?: true;
 }
 
 type Not<K extends string> = { readonly [P in K]?: never };

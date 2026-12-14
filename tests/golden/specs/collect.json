@@ -1,0 +1,27 @@
+{
+	"name": "collect-json",
+	"mode": "async",
+	"stages": [
+		{
+			"twice": {
+				"use": "double",
+				"from": "$input",
+				"settle": true
+			}
+		},
+		{
+			"broken": {
+				"use": "fail",
+				"settle": true
+			}
+		},
+		{
+			"report": {
+				"value": {
+					"twice": "$twice.value",
+					"broken": "$broken.ok"
+				}
+			}
+		}
+	]
+}

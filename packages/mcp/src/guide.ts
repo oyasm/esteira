@@ -228,6 +228,7 @@ Keys a function, pipe or value node may carry next to its own:
 | \`"snapshot": false\` | the output stays out of snapshots; the step runs again on resume |
 | \`"capture": false\` | the values of the step stay out of events |
 | \`"undo": { "use": name }\` | compensation: called with the output when the run fails later |
+| \`"settle": true\` | on a function, pipe or when node: its outcome \`{ "ok": true, "value" }\` or \`{ "ok": false, "error" }\` enters the state and the run goes on (later steps read \`$name.ok\`); not with \`undo\` |
 
 \`until\` reads only \`$output\`, the output of the attempt:
 

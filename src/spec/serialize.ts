@@ -317,7 +317,7 @@ function withPolicy(
 		};
 	}
 	if (options.timeout !== undefined)
-		out.timeout = options.settle
+		out.timeout = options.timeoutSettle
 			? { ms: options.timeout, settle: true }
 			: options.timeout;
 	if (options.capture !== undefined) {
@@ -338,6 +338,7 @@ function withPolicy(
 		out.codec = name;
 	}
 	if (options.snapshot === false) out.snapshot = false;
+	if (options.settle) out.settle = true;
 	if ("value" in out && (out.retry !== undefined || out.timeout !== undefined))
 		return opaque(node, "function");
 	return out as NodeSpec;

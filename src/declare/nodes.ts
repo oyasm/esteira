@@ -55,6 +55,7 @@ const RUN_KEYS = [
 	"codec",
 	"snapshot",
 	"undo",
+	"settle",
 ] as const;
 
 /** What recognition knows about a literal shape: the key that tells it apart and the keys it accepts. */

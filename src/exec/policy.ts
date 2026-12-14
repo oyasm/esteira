@@ -47,7 +47,7 @@ export function policyOf(
 	if (!options) return undefined;
 	const cached = policies.get(options);
 	if (cached !== undefined) return cached ?? undefined;
-	const { retry, timeout, settle } = options;
+	const { retry, timeout, timeoutSettle: settle } = options;
 	let policy: Policy | null = null;
 	if (retry !== undefined || timeout !== undefined) {
 		const delay = retry?.delay;

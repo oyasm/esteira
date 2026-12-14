@@ -39,6 +39,11 @@ export interface StepOptions<Out = unknown, Encoded = unknown> {
 	retry?: RetryOptions;
 	timeout?: number;
 	/** With timeout: a retry starts only after the timed-out attempt settles (timeout: { ms, settle: true }). */
+	timeoutSettle?: true;
+	/**
+	 * The node's outcome enters the state instead of its failure: { ok: true, value } or { ok: false, error },
+	 * and the run goes on ({ run, settle: true }).
+	 */
 	settle?: true;
 	capture?: false | Redact;
 	encode?: (value: Out) => Encoded;
@@ -235,4 +240,14 @@ export function optionsOf(
  */
 export function undoOf(node: CompiledNode): UndoFn | undefined {
 	return kindOf(node).undo(node);
+}
+
+/**
+ * @internal Whether the outcome of the node enters the state ({ run, settle: true }): a step with settle, or a
+ * when whose run has it (they share a path).
+ */
+export function outcomeOf(node: CompiledNode): boolean {
+	if (node.kind === "step") return node.options?.settle === true;
+	if (node.kind === "when") return outcomeOf(node.target);
+	return false;
 }

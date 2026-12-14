@@ -72,6 +72,8 @@ export function policyEntries(gen: Generator, s: Spec): Entry[] {
 		entries.push(["decode", `(data: any) => ${codec}.decode(data)`]);
 	}
 	if (s.snapshot === false) entries.push(["snapshot", "false"]);
+	if (s.settle === true && !Object.hasOwn(s, "map"))
+		entries.push(["settle", "true"]);
 	if (isSpec(s.undo)) {
 		const fn = gen.imported("functions", text(s.undo, "use"));
 		entries.push([
@@ -174,7 +176,15 @@ function strategyCode(gen: Generator, s: Spec, path: string, level: Level) {
 	return object(entries);
 }
 
-const POLICY = ["retry", "timeout", "capture", "codec", "snapshot", "undo"];
+const POLICY = [
+	"retry",
+	"timeout",
+	"capture",
+	"codec",
+	"snapshot",
+	"undo",
+	"settle",
+];
 
 /** { when, run }: the policy written on the when is the policy of its target, as fromJSON builds it. */
 function whenCode(gen: Generator, s: Spec, path: string, level: Level) {

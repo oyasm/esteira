@@ -7,6 +7,7 @@ function policyOf(node: StepNode): Description["policy"] {
 	if (node.options?.retry) policy.retry = node.options.retry.times;
 	if (node.options?.timeout !== undefined)
 		policy.timeout = node.options.timeout;
+	if (node.options?.settle) policy.settle = true;
 	return Object.keys(policy).length > 0 ? policy : undefined;
 }
 
@@ -21,6 +22,7 @@ export const stepKind: KindDef<StepNode> = {
 		const marks: ReturnType<KindDef<StepNode>["structure"]> = {};
 		if (node.options?.encode || node.options?.decode) marks.codec = true;
 		if (node.options?.snapshot === false) marks.snapshot = false;
+		if (node.options?.settle) marks.outcome = true;
 		return marks;
 	},
 	entries: (node) => [node],

@@ -63,6 +63,7 @@ describe("policyKeysOf", () => {
 			"codec",
 			"snapshot",
 			"undo",
+			"settle",
 		]);
 		expect(policyKeysOf("value")).toEqual([
 			"capture",

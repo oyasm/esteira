@@ -30,7 +30,9 @@ const CEILING: Record<Mode, Record<string, number>> = {
 		"twelve stages plain": 22_400,
 		"twelve stages mixed": 31_500,
 		checkout: 26_100,
-		"twenty-four chained mixed": 63_100,
+		// 2026-12-14 (1.0: retry.until, Standard Schema, settle on a node): 60,988 (TS 5.9) / 63,101 (TS 7), from
+		// 61,849 before; still under LIMIT_CHAINED.
+		"twenty-four chained mixed": 69_400,
 		"thirty-six chained plain": 76_700,
 		"chained checkout types": 32_300,
 		// 2026-12-01 (docs/plans/prova-needs): 10,179 (TS 5.9) / 10,827 (TS 7).

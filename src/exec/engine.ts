@@ -7,7 +7,12 @@
  * chain() rather than generators yielding effects: a generator per node would allocate on every node of
  * both modes, while chain() costs nothing when no value is a thenable.
  */
-import { type CompiledNode, optionsOf, type WhenNode } from "../domain/node";
+import {
+	type CompiledNode,
+	optionsOf,
+	outcomeOf,
+	type WhenNode,
+} from "../domain/node";
 import type { StepOptions } from "../types";
 import { withAround } from "./around";
 import { callUser, decideWhen } from "./call";
@@ -58,6 +63,7 @@ function runStage(
 	scope: Scope,
 ): Maybe<unknown> {
 	const node = resolveNode(f, original);
+	if (outcomeOf(node)) return runSettled(d, f, node, level, scope);
 	if (isRestored(f, scope, node)) return restoreNode(f, scope, node);
 	const counter: NodeRun = { attempts: 1, token: undefined, skipped: false };
 	const run = runNode(d, f, node, level, scope, counter);
@@ -77,7 +83,8 @@ function runStage(
 }
 
 /**
- * A node whose outcome enters a state (a branch of a group with settle): { ok: true, value } when it ends
+ * A node whose outcome enters a state (a branch of a group with settle, or a { run, settle: true } node):
+ * { ok: true, value } when it ends
  * ok or skipped, { ok: false, error } when it fails, in both cases checkpointed. The node still ends
  * "error" in the trail and the events; its siblings go on. An abort of the run, an error of the checkpoint and
  * a suspension (a wait inside the branch) are not outcomes: they still stop the run.

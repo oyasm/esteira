@@ -42,16 +42,19 @@ export function isExcluded(pipe: CompiledPipe, path: string): boolean {
 const settled = new WeakMap<CompiledPipe, ReadonlySet<string>>();
 
 /**
- * Paths whose outcome is stored: the branches of the groups with settle, and the template of the items of a
+ * Paths whose outcome is stored: the nodes with settle, the branches of the groups with settle, and the template of the items of a
  * map with settle ("items/~": compare normalizePath(path)). Cached per compiled pipe.
  */
 export function settledPaths(pipe: CompiledPipe): ReadonlySet<string> {
 	let found = settled.get(pipe);
 	if (!found) {
 		const paths = new Set<string>();
-		for (const node of pipe.byPath.values())
-			if (kindOf(node).structure(node).settle)
+		for (const node of pipe.byPath.values()) {
+			const marks = kindOf(node).structure(node);
+			if (marks.outcome) paths.add(node.path);
+			if (marks.settle)
 				for (const child of kindOf(node).children(node)) paths.add(child.path);
+		}
 		found = paths;
 		settled.set(pipe, found);
 	}

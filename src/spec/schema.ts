@@ -23,6 +23,7 @@ const policy: Schema = {
 	codec: { type: "string" },
 	snapshot: { const: false },
 	undo: only({ use: { type: "string" } }, ["use"]),
+	settle: { const: true },
 };
 const pick = (...keys: string[]): Schema =>
 	Object.fromEntries(keys.map((key) => [key, policy[key]]));

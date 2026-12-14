@@ -14,13 +14,14 @@ import { useEditor } from "./context";
 import { ExprEditor } from "./ExprEditor";
 import { NameSelect, NumberField } from "./fields";
 
-type Key = "retry" | "timeout" | "capture" | "codec" | "snapshot";
+type Key = "retry" | "timeout" | "capture" | "codec" | "snapshot" | "settle";
 const KEYS: readonly Key[] = [
 	"retry",
 	"timeout",
 	"capture",
 	"codec",
 	"snapshot",
+	"settle",
 ];
 
 interface Props {
@@ -193,6 +194,14 @@ function Field({ name, ...props }: Props & { readonly name: Key }) {
 					onChange={(on) => patch({ snapshot: on ? undefined : false })}
 				/>
 			);
+		case "settle":
+			return (
+				<Switch
+					label="settle: keep the outcome and go on"
+					on={node.settle === true}
+					onChange={(on) => patch({ settle: on ? true : undefined })}
+				/>
+			);
 		case "codec":
 			return (
 				<NameSelect
@@ -222,7 +231,10 @@ export function PolicyPanel() {
 			</aside>
 		);
 	const takes = policyKeysOf(block.kind);
-	const keys = KEYS.filter((key) => takes.includes(key));
+	// The settle of a map settles its items: it is edited with its concurrency, on the block.
+	const keys = KEYS.filter(
+		(key) => takes.includes(key) && !(key === "settle" && block.kind === "map"),
+	);
 	const patch = (next: PolicyPatch) =>
 		editor.apply(setPolicy(editor.spec, pointer, next));
 	return (

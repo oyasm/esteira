@@ -200,7 +200,7 @@ export const schemas: PipeSpec = {
 	],
 };
 
-/** Every policy key: retry with a condition and an until, timeout with settle, codec, capture, snapshot, undo, settle. */
+/** Every policy key: retry with a condition and an until, timeout with settle, codec, capture, snapshot, undo, settle (on a node, a when, a map, a group). */
 export const policies: PipeSpec = {
 	name: "policies",
 	mode: "async",
@@ -224,6 +224,8 @@ export const policies: PipeSpec = {
 				retry: { times: 1, until: { gte: ["$output", 2] } },
 			},
 		},
+		{ shipped: { use: "ship", settle: true } },
+		{ maybe: { when: "$input.go", run: { use: "ship" }, settle: true } },
 		{
 			each: {
 				map: "$input.list",

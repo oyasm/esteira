@@ -37,8 +37,9 @@ function variantOf(kind: BlockKind): unknown {
 }
 
 /**
- * The policy keys a block of this kind takes: retry and timeout on a use, a pipe, a when or a map; capture,
- * codec, snapshot and undo on a value; concurrency and settle on a map or a parallel stage; none on a
+ * The policy keys a block of this kind takes: retry and timeout on a use, a pipe, a when or a map; settle on
+ * a use, a pipe or a when (its outcome enters the state); capture, codec, snapshot and undo on a value;
+ * concurrency and settle on a map or a parallel stage (outcomes of its items or branches); none on a
  * strategy, a wait, a stage or an opaque node.
  * @example
  * policyKeysOf("value"); // ["capture", "codec", "snapshot", "undo"]

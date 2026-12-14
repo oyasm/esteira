@@ -145,6 +145,14 @@ export type Run<S, M extends Mode> = {
 	 * @example { charge: { run: chargeCard, undo: (c: Charge, s) => refund(c.id, s.input.reason) } }
 	 */
 	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
+	/**
+	 * true: the node never fails the run. Its outcome enters the state, `{ ok: true, value }` or
+	 * `{ ok: false, error }`, and the next stages run (collect errors and decide later). The node still ends
+	 * "error" in the trail and the events. An abort, a suspension and an error of a checkpoint are not outcomes.
+	 * Not with `undo`.
+	 * @example { enrich: { run: fetchExtra, settle: true } }
+	 */
+	settle?: true;
 };
 /**
  * { when, run, ...policy }: a { run, ...policy } that runs only when `when` returns true; skipped, the
@@ -200,6 +208,14 @@ export type When<S, M extends Mode> = {
 	 * @example { charge: { run: chargeCard, undo: (c: Charge, s) => refund(c.id, s.input.reason) } }
 	 */
 	undo?: (output: never, state: S, ctx: Ctx<S>) => Ret<M>;
+	/**
+	 * true: the node never fails the run. Its outcome enters the state, `{ ok: true, value }` or
+	 * `{ ok: false, error }`, and the next stages run (collect errors and decide later). The node still ends
+	 * "error" in the trail and the events. An abort, a suspension and an error of a checkpoint are not outcomes.
+	 * Not with `undo`.
+	 * @example { enrich: { run: fetchExtra, settle: true } }
+	 */
+	settle?: true;
 };
 /** { strategy, cases, otherwise? }: runs one of several nodes, chosen by a key computed from the state. */
 export type Strategy<S, M extends Mode> = {
@@ -423,7 +439,9 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 					? Settled<OutOf<T>>[]
 					: OutOf<T>[]
 				: V extends { run: infer T }
-					? OutOf<T> | Skipped<V>
+					? V extends { settle: true }
+						? Settled<OutOf<T> | Skipped<V>>
+						: OutOf<T> | Skipped<V>
 					: V extends { pipe: infer Pp }
 						? OutOf<Pp>
 						: V extends {

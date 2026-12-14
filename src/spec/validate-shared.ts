@@ -55,6 +55,7 @@ export const POLICY: readonly string[] = [
 	"codec",
 	"snapshot",
 	"undo",
+	"settle",
 ];
 
 /** What validation knows about each spec shape. */

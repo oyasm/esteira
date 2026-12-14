@@ -17,6 +17,7 @@ import type {
 	ParallelNode,
 	PipeNode,
 	StepNode,
+	StepOptions,
 } from "../domain/node";
 import { compileStrategy, compileWhen } from "./compile-branches";
 import { compileMap } from "./compile-map";
@@ -101,10 +102,28 @@ function compileFunction(value: unknown, at: At): StepNode {
 	);
 }
 
+/** The settle of a { run } node, folded into its policy: only true. */
+function withSettle(
+	options: StepOptions<unknown, unknown> | undefined,
+	settle: unknown,
+	at: At,
+): StepOptions<unknown, unknown> | undefined {
+	if (settle === undefined) return options;
+	if (settle !== true)
+		throw declarationError("invalid-option", "settle accepts only true", at);
+	return { ...options, settle: true };
+}
+
 /** { run, ...policy, undo? }: a function, or a pipe as target at the same path. */
 function compileRun(value: Record<string, unknown>, at: At): StepNode {
-	const options = compileOptions(value, at);
+	const options = withSettle(compileOptions(value, at), value.settle, at);
 	const undo = compileUndo(value, at);
+	if (options?.settle && undo.undo)
+		throw declarationError(
+			"invalid-option",
+			"settle and undo do not go together: a settled node has no output to compensate when it failed",
+			at,
+		);
 	const base = {
 		kind: "step",
 		name: at.name,

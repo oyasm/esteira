@@ -488,7 +488,7 @@ describe("timeout with settle", () => {
 	});
 
 	test("policyOf keeps settle; the object form without settle is a plain timeout", () => {
-		expect(policyOf({ timeout: 5, settle: true })?.settle).toBe(true);
+		expect(policyOf({ timeout: 5, timeoutSettle: true })?.settle).toBe(true);
 		const plain = pipe<number>("p")({
 			a: { run: async () => 1, timeout: { ms: 5 } },
 		});

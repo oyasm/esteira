@@ -172,7 +172,7 @@ function compileTimeout(node: Raw, at: At): Policy {
 	if (!isMs(ms)) return invalid("timeout.ms must be a number > 0", at);
 	if (settle !== undefined && settle !== true)
 		invalid("timeout.settle accepts only true", at);
-	return settle === true ? { timeout: ms, settle } : { timeout: ms };
+	return settle === true ? { timeout: ms, timeoutSettle: true } : { timeout: ms };
 }
 
 function compileCapture(node: Raw, at: At): Policy {

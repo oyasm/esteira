@@ -54,12 +54,13 @@ interface Hashed {
 	codec?: true;
 	snapshot?: false;
 	settle?: true;
+	outcome?: true;
 }
 
 /**
  * The hashed structure: describe() without policy (retry, timeout, concurrency) and without names of nested
  * pipes, plus a codec mark (encode/decode), a snapshot: false mark, and the settle and needs marks of a parallel
- * group (each only when present). Policy does not change the shape of the state; codecs, exclusions and settle
+ * group, and the outcome mark of a node with settle (each only when present). Policy does not change the shape of the state; codecs, exclusions and settle
  * change the shape of the snapshot, and needs decides which outputs the state of a branch holds.
  */
 export function structureOf(pipe: CompiledPipe): unknown {
