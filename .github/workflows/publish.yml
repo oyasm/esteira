@@ -1,0 +1,125 @@
+name: publish
+
+# Publishes the packages to npm by trusted publishing (OIDC: no token in the repository) with provenance.
+# Each package on npmjs.com trusts this repository and this file (publish.yml). See CONTRIBUTING.md, "Releasing".
+# - A push to main publishes a prerelease of both groups on the dist-tag `next` (nothing is committed).
+# - Running it by hand releases one group: version, changelog, release:check, commit, tag, publish on
+#   `latest`, push and GitHub release.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "examples/**", "design/**"]
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Group to release
+        type: choice
+        options: [stable, experimental]
+        required: true
+      bump:
+        description: "Bump (stable: major gives 1.0.0 from 0.x)"
+        type: choice
+        options: [major, minor, patch]
+        required: true
+      dry_run:
+        description: Stop before publishing and pushing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the release commit, its tag and the GitHub release
+  id-token: write # npm trusted publishing and provenance
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  next:
+    if: github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(release)')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing (>= 11.5)
+        run: npm install -g npm@latest
+      - run: bun install --frozen-lockfile
+      - name: Prerelease versions
+        env:
+          RUN: ${{ github.run_number }}
+        run: |
+          for group in stable experimental; do
+            version="$(bun scripts/next-version.ts "$group" auto --pre "$RUN")"
+            bun scripts/set-version.ts "$group" "$version"
+          done
+      - run: bun run release:check
+      # release:check built every dist.
+      - run: bun scripts/publish.ts stable --tag next --no-build
+      - run: bun scripts/publish.ts experimental --tag next --no-build
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: npm with trusted publishing (>= 11.5)
+        run: npm install -g npm@latest
+      - run: bun install --frozen-lockfile
+      - name: Version and changelog
+        id: version
+        env:
+          GROUP: ${{ inputs.group }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          version="$(bun scripts/next-version.ts "$GROUP" "$BUMP")"
+          if [ "$GROUP" = stable ]; then tag="v$version"; else tag="experimental-v$version"; fi
+          bun scripts/set-version.ts "$GROUP" "$version"
+          bun scripts/changelog.ts "$GROUP" close "$version"
+          bun install # the lockfile records the new ranges
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      # Committed before release:check, which regenerates build files that are not part of a release.
+      - name: Commit and tag
+        env:
+          GROUP: ${{ inputs.group }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json packages/*/package.json packages/mcp/src/version.ts bun.lock CHANGELOG.md packages/CHANGELOG.md
+          git commit -m "chore(release): $GROUP $VERSION"
+          git tag "$TAG"
+      - run: bun run release:check
+      - name: Publish (dry run)
+        if: inputs.dry_run
+        run: bun scripts/publish.ts "${{ inputs.group }}" --tag latest --no-build --dry-run
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        run: bun scripts/publish.ts "${{ inputs.group }}" --tag latest --no-build
+      - name: Push and GitHub release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GROUP: ${{ inputs.group }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git push origin "HEAD:${GITHUB_REF_NAME}" "refs/tags/$TAG"
+          bun scripts/changelog.ts "$GROUP" section "$VERSION" > notes.md
+          gh release create "$TAG" --title "$TAG" --notes-file notes.md

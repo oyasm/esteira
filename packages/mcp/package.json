@@ -25,7 +25,7 @@
 	"type": "module",
 	"sideEffects": false,
 	"bin": {
-		"esteira-mcp": "./dist/main.js"
+		"esteira-mcp": "dist/main.js"
 	},
 	"main": "./dist/index.js",
 	"module": "./dist/index.js",

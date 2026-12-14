@@ -15,7 +15,7 @@
       "name": "@esteira/cli",
       "version": "0.9.0",
       "bin": {
-        "esteira": "./dist/main.js",
+        "esteira": "dist/main.js",
       },
       "dependencies": {
         "ink": "^8.0.0",
@@ -93,7 +93,7 @@
       "name": "@esteira/mcp",
       "version": "0.9.0",
       "bin": {
-        "esteira-mcp": "./dist/main.js",
+        "esteira-mcp": "dist/main.js",
       },
       "dependencies": {
         "@esteira/cli": "^0.9.0",

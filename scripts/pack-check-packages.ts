@@ -2,7 +2,8 @@
  * Checks what `npm publish` would ship for every packages/*, without publishing: builds the root and each
  * package, runs `npm pack --dry-run --json` in it and verifies the file list (only dist/**, README.md, LICENSE
  * and package.json; no tests or fixtures), that every `exports` and `bin` target is in the tarball, that the
- * package is public with a real version and a real range on @esteira/core, and that the exports of its built
+ * package is public with a real version, a repository on oyasm/esteira (npm provenance checks it), and a real
+ * range on every @esteira/* package that covers the version that package has now, and that the exports of its built
  * declarations equal packages/<name>/api.snapshot.txt (--update writes the snapshots).
  * Layer: tooling (not shipped).
  */
@@ -27,9 +28,26 @@ interface Manifest {
 	private?: boolean;
 	exports: Record<string, unknown>;
 	bin?: Record<string, string>;
+	repository?: { url?: string; directory?: string };
 	dependencies?: Record<string, string>;
 	peerDependencies?: Record<string, string>;
 }
+
+const REPOSITORY = "git+https://github.com/oyasm/esteira.git";
+
+/** The version every @esteira/* package has now, by name: the root and packages/*. */
+async function currentVersions(): Promise<Map<string, string>> {
+	const versions = new Map<string, string>();
+	for (const dir of [
+		root,
+		...PACKAGES.map((name) => join(root, "packages", name)),
+	]) {
+		const pkg = (await Bun.file(join(dir, "package.json")).json()) as Manifest;
+		versions.set(pkg.name, pkg.version);
+	}
+	return versions;
+}
+const versions = await currentVersions();
 
 function run(cmd: string[], cwd: string): string {
 	const out = Bun.spawnSync(cmd, { cwd, stderr: "inherit" });
@@ -114,10 +132,25 @@ async function check(name: string): Promise<string[]> {
 		...pkg.dependencies,
 		...pkg.peerDependencies,
 	}))
-		if (dep.startsWith("@esteira/") && !REAL_RANGE.test(range))
-			problems.push(
-				`${dep} has the range "${range}": npm publishes it as written`,
-			);
+		if (dep.startsWith("@esteira/")) {
+			if (!REAL_RANGE.test(range))
+				problems.push(
+					`${dep} has the range "${range}": npm publishes it as written`,
+				);
+			const target = versions.get(dep);
+			if (target && !Bun.semver.satisfies(target, range))
+				problems.push(
+					`${dep} has the range "${range}", which does not cover its version ${target}`,
+				);
+		}
+	if (pkg.repository?.url !== REPOSITORY)
+		problems.push(
+			`repository.url is ${pkg.repository?.url}, not ${REPOSITORY}`,
+		);
+	if (pkg.repository?.directory !== `packages/${name}`)
+		problems.push(
+			`repository.directory is ${pkg.repository?.directory}, not packages/${name}`,
+		);
 
 	const lines = declaredExports(join(dir, "dist/index.d.ts"));
 	const snapshot = join(dir, "api.snapshot.txt");

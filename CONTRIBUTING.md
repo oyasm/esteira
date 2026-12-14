@@ -1,6 +1,6 @@
 # Contributing
 
-Esteira is in 0.x and its API is still in testing, so changes may break things between 0.x versions: say so in the [CHANGELOG](CHANGELOG.md). Code, comments and documentation are in English.
+Esteira is in 0.x on its way to 1.0, when the surface of the stable packages freezes; until then changes may break things between 0.x versions: say so in the [CHANGELOG](CHANGELOG.md). Code, comments and documentation are in English.
 
 ## Setup
 
@@ -27,13 +27,17 @@ Before a release, `bun run release:check` runs the gate (without the examples) a
 
 ## Releasing
 
-Every package has the same version. To release: set it in `package.json` and in every `packages/*/package.json` (and the `@esteira/*` ranges that name it), move the CHANGELOG section to that version, and run `bun run release:check`. Then either push the tag `v<version>`, which runs `.github/workflows/release.yml` (it checks that the tag is the version of every package, runs `release:check` and publishes with provenance; it needs the repository secret `NPM_TOKEN`), or publish by hand, a package after the ones it imports:
+The packages are released in two groups (`scripts/groups.ts`), each with one version for all its packages:
 
-```sh
-npm login
-npm publish   # @esteira/core
-for p in ui-model http otel codegen cli dashboard editor mcp; do (cd packages/$p && npm publish); done
-```
+- **stable**: `@esteira/core`, `@esteira/http`, `@esteira/otel`, `@esteira/codegen` and `@esteira/cli`. Semver applies; changes go under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+- **experimental**: `@esteira/ui-model`, `@esteira/dashboard`, `@esteira/editor` and `@esteira/mcp`, in 0.x. Changes go under `## Unreleased` in [packages/CHANGELOG.md](packages/CHANGELOG.md).
+
+No stable package depends on an experimental one (`scripts/release.test.ts` checks it). Everything is published by `.github/workflows/publish.yml`, which authenticates to npm by trusted publishing (no token in the repository) and publishes with provenance:
+
+- **Every push to `main`** publishes a prerelease of both groups on the dist-tag `next`: `1.0.0-next.<run>` for the stable group while it is in 0.x, the next minor after that, and the next minor for the experimental group. Nothing is committed; install it with `npm install @esteira/core@next`.
+- **A release** is the manual run of that workflow (Actions, "publish", "Run workflow") with a group and a bump. It sets the version (`scripts/set-version.ts`), closes the changelog section (`scripts/changelog.ts`), runs `release:check`, commits `chore(release): <group> <version>`, tags it (`v<version>` for the stable group, `experimental-v<version>` for the experimental one), publishes on `latest`, pushes and creates the GitHub release. `dry_run` stops before publishing and pushing.
+
+The same scripts run by hand: `bun scripts/next-version.ts stable major --pre 1`, `bun scripts/set-version.ts stable 1.0.0-next.1`, `bun scripts/publish.ts stable --tag next --dry-run`. A version already in the registry is skipped, so a publish that failed halfway can run again. Publish the stable group before the experimental one, whose packages depend on it.
 
 `bun run fmt` formats. `bun run bench` is separate: run it on a quiet machine, and a commit must not lose more than the agreed margin against `bench.baseline.json`. The type-perf ceilings in `tests/type-perf` do not go up without a justification in the commit. `tests/golden/` holds old snapshots and real specs that must keep loading and resuming.
 

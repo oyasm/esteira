@@ -78,27 +78,29 @@ export function buildPackage(name: string): number {
 
 	const entries = ["src/index.ts", ...(pkg.bin ? ["src/main.ts"] : [])];
 	const project = join(dir, "tsconfig.build.json");
-	writeFileSync(
-		project,
-		`${JSON.stringify(
-			{
-				extends: "./tsconfig.json",
-				compilerOptions: {
-					noEmit: false,
-					declaration: true,
-					stripInternal: true,
-					allowImportingTsExtensions: false,
-					outDir: "./dist",
-					rootDir: "./src",
-					paths: PATHS,
-				},
-				files: entries,
-				include: [],
-			},
-			null,
-			"\t",
-		)}\n`,
-	);
+	const config = {
+		extends: "./tsconfig.json",
+		compilerOptions: {
+			noEmit: false,
+			declaration: true,
+			stripInternal: true,
+			allowImportingTsExtensions: false,
+			outDir: "./dist",
+			rootDir: "./src",
+			paths: PATHS,
+		},
+		files: entries,
+		include: [],
+	};
+	// Written only when it changes, so a build does not reformat the copy kept in git.
+	const current = existsSync(project)
+		? readFileSync(project, "utf8")
+		: undefined;
+	if (
+		current === undefined ||
+		JSON.stringify(JSON.parse(current)) !== JSON.stringify(config)
+	)
+		writeFileSync(project, `${JSON.stringify(config, null, "\t")}\n`);
 	run([join(root, "node_modules/.bin/tsc"), "-p", project], dir);
 
 	const leaked = [...new Bun.Glob("**/*").scanSync(dist)].filter((file) =>
