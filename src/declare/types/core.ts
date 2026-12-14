@@ -208,7 +208,7 @@ export type RunArgs<Self, Parent> = unknown extends Parent
 
 /**
  * A declared pipe: its static types (entry, output, parent, stages, mode) and the methods that run it,
- * resume it and describe it. Build one with pipe(name)(...stages), pipe.sync or pipe.fromJSON.
+ * resume it and describe it. Build one with pipe(name)(...stages), pipe.sync or fromJSON.
  */
 export interface Pipe<
 	Entry,
@@ -302,7 +302,7 @@ export interface Pipe<
 	/** Static tree of the pipe, without running anything. */
 	describe(): Description;
 	/**
-	 * The JSON spec of the pipe. A pipe built by pipe.fromJSON gives its spec back. In a pipe declared in
+	 * The JSON spec of the pipe. A pipe built by fromJSON gives its spec back. In a pipe declared in
 	 * TypeScript, a node JSON cannot name is opaque ({ opaque, path, reason }, which fromJSON refuses); with
 	 * `registry`, a step function, a wait validate, an undo of one parameter, a retry condition or a codec that
 	 * the registry holds is written by its name there, so such a pipe becomes a spec fromJSON loads over the

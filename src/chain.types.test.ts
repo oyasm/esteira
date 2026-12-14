@@ -13,6 +13,7 @@ import {
 	type StateAt,
 	type StepsOf,
 } from "./index";
+import { fromJSON } from "./spec";
 import type { AnyPipe, Pipe } from "./types";
 
 type User = { id: string; tenant: string };
@@ -257,7 +258,7 @@ function chainCases() {
 	const fixedOut: Equal<OutputOf<typeof fixed>, string> = true;
 
 	// ---- untyped pipes: the stages of .pipe see { input: unknown } ----
-	const untyped = pipe.fromJSON(
+	const untyped = fromJSON(
 		{ name: "j", stages: [{ a: { use: "f" } }] },
 		{ functions: { f: () => 1 } },
 	);

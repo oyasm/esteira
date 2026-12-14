@@ -7,6 +7,7 @@ import { versionOf } from "../domain/version";
 import type { Internal } from "../exec/hooks";
 import {
 	compiledOf,
+	createDeclare,
 	createPipe,
 	createPipeFactory,
 	isPipe,
@@ -382,31 +383,24 @@ describe("delegation to the use cases", () => {
 		}
 	});
 
-	test("resume, toJSON and pipe.fromJSON delegate to the use cases", () => {
-		let p: unknown;
+	test("resume and toJSON delegate to the use cases", () => {
 		const factory = use({
 			resume: (c, snapshot) => [c, snapshot],
 			toJSON: (c) => ({ name: c.name, stages: [] }),
-			fromJSON: () => p as never,
 		});
 		const declared = factory<number>("pay")({ a: (s) => s.input });
-		p = declared;
 		expect(declared.resume({ at: null } as never)).toEqual([
 			compiledOf(declared),
 			{ at: null },
 		] as never);
 		expect(declared.toJSON()).toEqual({ name: "pay", stages: [] });
-		expect(factory.fromJSON({ name: "x", stages: [] }, {})).toBe(p as never);
 	});
 
-	test("pipe.fromJSON declares with the use cases of its own factory", () => {
-		const factory = use({
-			executeSync: () => "mine",
-			fromJSON: (_spec, _registry, declare) =>
-				declare("j", "sync", [{ a: () => 1 }]),
-		});
-		const p = factory.fromJSON({ name: "j", mode: "sync", stages: [] }, {});
+	test("a pipe from createDeclare runs with the use cases it was given", () => {
+		const declare = createDeclare({ ...useCases, executeSync: () => "mine" });
+		const p = declare("j", "sync", [{ a: () => 1 }], {});
 		expect(p.run(0)).toBe("mine");
+		expect("fromJSON" in pipe).toBe(false);
 	});
 
 	test("run with a declared parent forwards it in the options", async () => {

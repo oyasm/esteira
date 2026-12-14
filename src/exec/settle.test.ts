@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON, pipe } from "../compose";
 import { codec } from "../declare/nodes";
 import { type EsteiraError, failureOf } from "../domain/errors";
 import type { PipeEvent, SnapshotData } from "../types";
@@ -263,7 +263,7 @@ describe("parallel with settle", () => {
 				},
 			],
 		};
-		const p = pipe.fromJSON(spec, {
+		const p = fromJSON(spec, {
 			functions: {
 				inc: (s: { input: number }) => s.input + 1,
 				boom: () => {

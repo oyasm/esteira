@@ -87,7 +87,7 @@ interface EsteiraErrorOf<C extends EsteiraErrorCode> extends Error {
  * - "unmatched-case": a strategy got a key with no case and has no otherwise (`details.path`, `details.key`);
  * - "sync-violation": something async reached a sync pipe (`details.path`, `details.reason`);
  * - "declaration": a pipe declaration cannot run (`details.code`, `details.pipe`, `details.path`);
- * - "invalid-spec": pipe.fromJSON got a spec it cannot load (`details.issues`);
+ * - "invalid-spec": fromJSON got a spec it cannot load (`details.issues`);
  * - "snapshot-mismatch": resume got a snapshot this pipe cannot resume (`details.reason`);
  * - "suspended": the run reached a wait without its signal (`details.snapshot`, `details.waits`);
  * - "dependency": a branch of a group with settle did not run because a branch it needs failed or was skipped

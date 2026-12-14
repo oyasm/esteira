@@ -25,11 +25,14 @@ const SNAPSHOT = new URL("./api.snapshot.txt", import.meta.url).pathname;
  * to 3 values: specSchema, the JSON Schema of PipeSpec, for editors that check a spec without the library.
  * Description stays a type of @esteira/core/observe: RunView, the type applyEvent and createRunView work on, holds
  * its tree, so a host needs the type to call createRunView(pipe.describe()).
+ * 0.10: @esteira/core/spec grows from 3 to 4 values: fromJSON leaves `pipe` (it was pipe.fromJSON) so that a
+ * program that declares pipes only in TypeScript does not bundle the spec validator and builder. The root
+ * keeps its 4 values. Its type is `typeof fromJSON`, so it takes no type slot.
  */
 const BUDGET: Record<string, { values: number; types: number }> = {
 	"@esteira/core": { values: 4, types: 12 },
 	"@esteira/core/observe": { values: 5, types: 3 },
-	"@esteira/core/spec": { values: 3, types: 4 },
+	"@esteira/core/spec": { values: 4, types: 4 },
 	"@esteira/core/durable": { values: 1, types: 5 },
 	"@esteira/core/testing": { values: 10, types: 9 },
 };

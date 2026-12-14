@@ -5,8 +5,8 @@
  * failure path, the calls the registry recorded and the path of every event must be the same.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { EsteiraError, failureOf, pipe } from "@esteira/core";
-import type { PipeSpec } from "@esteira/core/spec";
+import { EsteiraError, failureOf } from "@esteira/core";
+import { fromJSON, type PipeSpec } from "@esteira/core/spec";
 import { recordEvents } from "@esteira/core/testing";
 import { CASES, type Run, registryOf, sourceOf } from "./fixtures/cases";
 import * as examples from "./fixtures/examples";
@@ -159,7 +159,7 @@ describe("toTypeScript and fromJSON", () => {
 		test(`${c.name}: the generated pipe runs as the one fromJSON builds`, async () => {
 			const module = await import(`${DIR}${c.name}.ts`);
 			const generated: Runnable = module.generated;
-			const loaded: Runnable = pipe.fromJSON(c.spec, registryOf(c));
+			const loaded: Runnable = fromJSON(c.spec, registryOf(c));
 			for (const run of c.runs)
 				expect(await play(generated, run)).toEqual(await play(loaded, run));
 		});
@@ -169,7 +169,7 @@ describe("toTypeScript and fromJSON", () => {
 		const loaded = (name: string) => {
 			const c = CASES.find((each) => each.name === name);
 			if (c === undefined) throw new Error(name);
-			return { target: pipe.fromJSON(c.spec, registryOf(c)), runs: c.runs };
+			return { target: fromJSON(c.spec, registryOf(c)), runs: c.runs };
 		};
 		const statuses = async (name: string) => {
 			const { target, runs } = loaded(name);
@@ -194,7 +194,7 @@ describe("toTypeScript and fromJSON", () => {
 			const c = CASES.find((each) => each.name === name);
 			if (c === undefined) throw new Error(name);
 			const module = await import(`${DIR}${name}.ts`);
-			const loaded = pipe.fromJSON(c.spec, registryOf(c));
+			const loaded = fromJSON(c.spec, registryOf(c));
 			expect(module.generated.describe()).toEqual(loaded.describe());
 			expect(sourceOf(c)).toContain("needs: {");
 		}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON } from "../compose";
 import { compiledOf } from "../declare/pipe";
 import { versionOf } from "../domain/version";
 import type { PipeSpec, Registry } from "../types";
@@ -29,13 +29,13 @@ const issues = (s: unknown) =>
 
 describe("needs in a parallel stage of a spec", () => {
 	test("toJSON then fromJSON keeps describe() and version", () => {
-		const first = pipe.fromJSON(
+		const first = fromJSON(
 			spec({ test: ["build"] }) as unknown as PipeSpec,
 			registry(),
 		);
 		const json = toJSON(compiledOf(first), registry());
 		expect(json.stages[0]).toMatchObject({ needs: { test: ["build"] } });
-		const second = pipe.fromJSON(json as unknown as PipeSpec, registry());
+		const second = fromJSON(json as unknown as PipeSpec, registry());
 		expect(second.describe()).toEqual(first.describe());
 		expect(versionOf(compiledOf(second))).toBe(versionOf(compiledOf(first)));
 		expect(first.describe().children[0]?.policy?.needs).toEqual({
@@ -44,10 +44,7 @@ describe("needs in a parallel stage of a spec", () => {
 	});
 
 	test("a group without needs writes none", () => {
-		const built = pipe.fromJSON(
-			spec(undefined) as unknown as PipeSpec,
-			registry(),
-		);
+		const built = fromJSON(spec(undefined) as unknown as PipeSpec, registry());
 		expect(JSON.stringify(toJSON(compiledOf(built), registry()))).not.toContain(
 			"needs",
 		);
@@ -110,7 +107,7 @@ describe("needs in a parallel stage of a spec", () => {
 	});
 
 	test("fromJSON runs a graph where test reads $build", async () => {
-		const built = pipe.fromJSON(
+		const built = fromJSON(
 			spec(
 				{ test: ["build"] },
 				{ use: "test", from: "$build" },

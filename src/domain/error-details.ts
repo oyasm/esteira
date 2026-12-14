@@ -104,7 +104,7 @@ export interface EsteiraErrorDetails {
 		/** Path of the offending node or name ("" when unknown). */
 		readonly path: string;
 	};
-	/** A JSON spec that cannot be loaded by pipe.fromJSON. */
+	/** A JSON spec that cannot be loaded by fromJSON. */
 	"invalid-spec": {
 		/** Every problem found, in spec order. */
 		readonly issues: readonly SpecIssue[];

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON, pipe } from "../compose";
 import { type EsteiraError, failureOf } from "../domain/errors";
 import { toMermaid } from "../observe/mermaid";
 import { monitor } from "../observe/monitor";
@@ -644,14 +644,14 @@ describe("map in JSON", () => {
 				},
 			],
 		};
-		const p = pipe.fromJSON(spec, registry);
+		const p = fromJSON(spec, registry);
 		const out = await p.run({ list: [1, 2] });
 		expect(out).toEqual([
 			{ ok: true, value: 2 },
 			{ ok: true, value: 3 },
 		]);
 		expect(p.toJSON()).toEqual(spec);
-		const again = pipe.fromJSON(p.toJSON(), registry);
+		const again = fromJSON(p.toJSON(), registry);
 		expect(await again.run({ list: [3] })).toEqual([{ ok: true, value: 4 }]);
 	});
 

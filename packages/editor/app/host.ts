@@ -3,12 +3,12 @@
  * createEngine takes a fixed map of pipes, so registering one builds a new engine over the same store and
  * events (runs and history survive) and the host exposes a single Engine that follows the current one. Layer: editor (example)
  */
-import type { pipe } from "@esteira/core";
 import { createEngine } from "@esteira/core/durable";
+import type { fromJSON } from "@esteira/core/spec";
 import { memoryEvents, memoryStore } from "@esteira/core/testing";
 
 type Engine = ReturnType<typeof createEngine>;
-type Built = ReturnType<typeof pipe.fromJSON>;
+type Built = ReturnType<typeof fromJSON>;
 type Listener = Parameters<Engine["subscribe"]>[1];
 
 interface Watcher {

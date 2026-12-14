@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON as load, pipe } from "../compose";
 import { codec } from "../declare/nodes";
 import { compiledOf } from "../declare/pipe";
 import { EsteiraError, failureOf } from "../domain/errors";
@@ -19,9 +19,9 @@ import { compileTemplate, parsePath } from "./paths";
 import { toJSON } from "./serialize";
 import { validateSpec } from "./validate";
 
-/** pipe.fromJSON with the loose signature of spec/build's fromJSON. */
+/** fromJSON with the loose signature of spec/build's fromJSON. */
 const fromJSON = (spec: unknown, registry: Registry) =>
-	pipe.fromJSON(spec as PipeSpec, registry);
+	load(spec as PipeSpec, registry);
 
 const ctx = (parent: unknown) => ({ parent }) as Context<unknown>;
 
@@ -1108,14 +1108,14 @@ describe("types", () => {
 			// @ts-expect-error retry on value
 			stages: [{ a: { value: 1, retry: { times: 1 } } }],
 		};
-		const syncPipe = pipe.fromJSON(
+		const syncPipe = load(
 			{ name: "x", mode: "sync", stages: [{ a: { value: 1 } }] },
 			{},
 		);
 		const syncOut: unknown = syncPipe.run(undefined);
 		// @ts-expect-error a sync JSON pipe does not return a Promise
 		const notPromise: Promise<unknown> = syncPipe.run(undefined);
-		const asyncPipe = pipe.fromJSON(ok, { functions: { f: () => 1 } });
+		const asyncPipe = load(ok, { functions: { f: () => 1 } });
 		const asyncOut: Promise<unknown> = asyncPipe.run(undefined);
 		asyncOut.catch(() => {});
 		const registry: Registry = {
@@ -1219,7 +1219,7 @@ describe("when with policy on the node (JSON)", () => {
 				},
 			],
 		};
-		const p = pipe.fromJSON(spec, registry);
+		const p = fromJSON(spec, registry);
 		expect(await p.run({ go: true })).toBe("done");
 		expect(calls).toBe(2);
 		expect(p.toJSON().stages[0]).toEqual({

@@ -75,7 +75,7 @@ export const pt: Messages = {
 	opening: (file) => `abrindo ${file}`,
 	opaque: (path, kind, why) => `opaco: ${path} (${kind}): ${why}`,
 	opaqueCount: (n) =>
-		`${n} nó${n === 1 ? " está opaco" : "s estão opacos"}: pipe.fromJSON recusa esta spec`,
+		`${n} nó${n === 1 ? " está opaco" : "s estão opacos"}: fromJSON recusa esta spec`,
 	opaqueNoRegistry:
 		"sem registry: passe --registry <módulo>, ou exporte um registry do módulo, para nomear as funções",
 	why: {
@@ -206,7 +206,7 @@ export const pt: Messages = {
 				"responde uma espera, por caminho ou token; caminho=@arquivo lê um arquivo (repetível)",
 			state: "imprime o estado que o snapshot guarda",
 			strict:
-				"sai com 1 quando um nó fica opaco (uma spec que pipe.fromJSON recusa)",
+				"sai com 1 quando um nó fica opaco (uma spec que fromJSON recusa)",
 			plain: "texto puro: sem cores, sem tela ao vivo, sem perguntas",
 			json: "um único documento JSON no stdout, para scripts",
 			lang: "o idioma: en ou pt (padrão: o do sistema, ou ESTEIRA_LANG)",

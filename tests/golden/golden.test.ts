@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { EsteiraError, type PipeEvent, pipe } from "../../src/index";
+import { EsteiraError, type PipeEvent } from "../../src/index";
+import { fromJSON } from "../../src/spec/index";
 import type { NodeStatus } from "../../src/types";
 import {
 	approvals,
@@ -353,7 +354,7 @@ describe("specs", () => {
 	for (const golden of specs) {
 		test(`${golden.file} loads, runs and serializes back to the same spec`, async () => {
 			const spec = await read(`specs/${golden.file}.json`);
-			const loaded = pipe.fromJSON(spec as never, specRegistry as never);
+			const loaded = fromJSON(spec as never, specRegistry as never);
 			expect(await loaded.run(golden.input as never)).toEqual(golden.output);
 			expect(loaded.toJSON()).toEqual(spec as never);
 		});
@@ -361,7 +362,7 @@ describe("specs", () => {
 
 	test("the checkout spec takes the other case of the strategy", async () => {
 		const spec = await read("specs/checkout.json");
-		const loaded = pipe.fromJSON(spec as never, specRegistry as never);
+		const loaded = fromJSON(spec as never, specRegistry as never);
 		expect(await loaded.run({ userId: "pix" } as never)).toEqual({
 			id: "r-pix",
 			user: "pix",

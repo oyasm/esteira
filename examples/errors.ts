@@ -13,6 +13,7 @@ import {
 	renderTree,
 	toMermaid,
 } from "../src/observe";
+import { fromJSON } from "../src/spec/index";
 
 const wait = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -365,7 +366,7 @@ try {
 }
 
 try {
-	pipe.fromJSON(
+	fromJSON(
 		{
 			name: "from-json",
 			stages: [

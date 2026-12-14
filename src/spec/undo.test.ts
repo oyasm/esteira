@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON, pipe } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import type { PipeSpec, Registry } from "../types";
 import { validateSpec } from "./validate";
@@ -86,7 +86,7 @@ describe("undo with a policy on the when", () => {
 describe("undo in JSON", () => {
 	test("undo is { use }: the registered function gets the output and the ctx; toJSON writes it back", async () => {
 		const calls: string[] = [];
-		const flow = pipe.fromJSON(spec, registry(calls));
+		const flow = fromJSON(spec, registry(calls));
 		expect(flow.toJSON()).toEqual(spec);
 		const error = await Promise.resolve(flow.run({ list: [1, 2] })).catch(
 			(e: unknown) => e,
@@ -104,7 +104,7 @@ describe("undo in JSON", () => {
 
 	test("an undo on the when goes on its run, as the rest of its policy", () => {
 		const calls: string[] = [];
-		const flow = pipe.fromJSON(
+		const flow = fromJSON(
 			{
 				name: "w",
 				stages: [
@@ -131,7 +131,7 @@ describe("undo in JSON", () => {
 		expect(flow.toJSON().stages).toEqual([
 			{ a: { opaque: "step", path: "a", reason: "function" } },
 		]);
-		const named = pipe.fromJSON(
+		const named = fromJSON(
 			{ name: "n", stages: [{ a: { use: "charge" } }] },
 			registry([]),
 		);
@@ -177,7 +177,7 @@ describe("undo in JSON", () => {
 			["invalid_policy", "/stages/4/e/undo"],
 		]);
 		expect(() =>
-			pipe.fromJSON(
+			fromJSON(
 				{ name: "bad", stages: [{ a: { use: "charge", undo: 1 as never } }] },
 				registry([]),
 			),

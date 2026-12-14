@@ -25,7 +25,6 @@ import type {
 	Mode,
 	PipeFactory,
 	PipeSpec,
-	Registry,
 	RunOptions,
 	UntypedPipe,
 } from "../types";
@@ -76,11 +75,6 @@ export interface PipeUseCases {
 	resume(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
 	cancel(pipe: CompiledPipe, snapshot: unknown, options: Options): unknown;
 	toJSON(pipe: CompiledPipe, options?: unknown): PipeSpec;
-	fromJSON(
-		spec: unknown,
-		registry: Registry,
-		declare: DeclarePipe,
-	): UntypedPipe;
 }
 
 interface Entry {
@@ -324,12 +318,21 @@ function pipeOf(
 }
 
 /**
- * @internal Builds `pipe` (with pipe.sync and pipe.fromJSON) over the given use cases. The composition root
+ * @internal The declaration every pipe of a factory goes through: name, mode, stages and options to a pipe
+ * that runs with the given use cases. The composition root also hands it to fromJSON (@esteira/core/spec),
+ * so a pipe built from JSON runs with the same use cases as one declared with `pipe`.
+ */
+export function createDeclare(use: PipeUseCases): DeclarePipe {
+	return (name, mode, stages, options) =>
+		createPipe(name, mode, stages, use, options);
+}
+
+/**
+ * @internal Builds `pipe` (with pipe.sync) over the given use cases. The composition root
  * (src/compose.ts) calls it once; tests call it with use cases of their own.
  */
 export function createPipeFactory(use: PipeUseCases): PipeFactory {
-	const declare: DeclarePipe = (name, mode, stages, options) =>
-		createPipe(name, mode, stages, use, options);
+	const declare = createDeclare(use);
 	const declarator = (name: string, mode: Mode, options: unknown) => {
 		checkName(name);
 		const opts = pipeOptions(options, name);
@@ -340,8 +343,6 @@ export function createPipeFactory(use: PipeUseCases): PipeFactory {
 		{
 			sync: (name: string, options?: unknown) =>
 				declarator(name, "sync", options),
-			fromJSON: (spec: unknown, registry: Registry) =>
-				use.fromJSON(spec, registry, declare),
 		},
 	);
 	// The overloads of PipeFactory type the stages; the implementation accepts any.

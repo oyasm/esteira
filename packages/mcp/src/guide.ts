@@ -19,7 +19,7 @@ code; the spec itself holds no code.
 2. Write the spec and call \`validate\`. Each issue has a \`code\`, a \`pointer\` (JSON Pointer into the spec) and
    a \`message\`. Fix and validate again until \`valid\` is true.
 3. Call \`draw\` to check the structure as a tree or a Mermaid diagram.
-4. Deliver the spec as JSON (loaded with \`pipe.fromJSON(spec, registry)\`), or call \`to_typescript\` for a typed
+4. Deliver the spec as JSON (loaded with \`fromJSON(spec, registry)\` from \`@esteira/core/spec\`), or call \`to_typescript\` for a typed
    TypeScript declaration of the same pipe.
 5. When the server was started with \`--allow-run\`: \`list\` the pipes of a module, \`run\` one with an input,
    \`resume\` a run that failed or is waiting, and read a \`snapshot\`.

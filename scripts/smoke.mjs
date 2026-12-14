@@ -1,10 +1,10 @@
 // Runs the built package on plain Node, through every entry of package.json: `bun run smoke`.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { codec, EsteiraError, failureOf, pipe } from "../dist/index.js";
 import { createEngine } from "../dist/durable/index.js";
+import { codec, EsteiraError, failureOf, pipe } from "../dist/index.js";
 import { monitor, renderTree, toMermaid } from "../dist/observe/index.js";
-import { validateSpec } from "../dist/spec/index.js";
+import { fromJSON, validateSpec } from "../dist/spec/index.js";
 import {
 	deferred,
 	manualClock,
@@ -32,7 +32,8 @@ assert.deepEqual(Object.keys(root).sort(), [
 ]);
 assert.equal(typeof pipe, "function");
 assert.equal(typeof pipe.sync, "function");
-assert.equal(typeof pipe.fromJSON, "function");
+assert.equal(typeof fromJSON, "function");
+assert.equal("fromJSON" in pipe, false);
 assert.equal(typeof codec, "function");
 assert.equal(typeof EsteiraError, "function");
 
@@ -117,7 +118,7 @@ assert.deepEqual(
 	["unknown_function"],
 );
 assert.throws(
-	() => pipe.fromJSON({ name: "j", stages: [{ a: { use: "f" } }] }, {}),
+	() => fromJSON({ name: "j", stages: [{ a: { use: "f" } }] }, {}),
 	(error) => error instanceof EsteiraError && error.code === "invalid-spec",
 );
 

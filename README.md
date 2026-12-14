@@ -13,7 +13,7 @@ A pipe is a list of named steps. Each step's name is its key in the accumulated 
 - what each step received and returned (events with `capture`, redacted);
 - where a run failed (`failureOf(error)`) and where to resume it.
 
-On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`pipe.fromJSON`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](https://github.com/oyasm/esteira/blob/main/docs/comparison.md) says honestly when another tool is the better choice.
+On top of that core there are nodes for lists (`map`), partial results (`settle`), waiting for a person or a system (`wait`), compensation (`undo`), flows as JSON (`fromJSON` in `@esteira/core/spec`), runs that survive restarts (`@esteira/core/durable`), and separate packages for traces, HTTP, a dashboard and a block editor. [docs/comparison.md](https://github.com/oyasm/esteira/blob/main/docs/comparison.md) says honestly when another tool is the better choice.
 
 ## Install
 
@@ -225,7 +225,7 @@ Snapshots store each outcome: `{ ok: true, value }` (the value through the branc
 - **Suspension.** A branch held back by a suspended ancestor (a `wait`) emits no event and stays `pending`; the group suspends when the rest ends, and on `resume` the restored branches count as done and free their dependents. A sync pipe runs the branches in a stable topological order, ties broken by declaration order.
 - **Rerun.** `resume(snapshot, { rerun: ["test"] })` runs `test` again but does not run again the dependents that had completed: they stay restored. Name them in `rerun` as well to run them again.
 - **Version.** The order of the names inside a list of `needs` does not change the snapshot `version`; the set of dependencies does.
-- **Declaration.** A name that is not a sibling, a branch that needs itself and a cycle are `EsteiraError` `"declaration"` with code `"invalid-needs"` (also from `pipe.fromJSON`).
+- **Declaration.** A name that is not a sibling, a branch that needs itself and a cycle are `EsteiraError` `"declaration"` with code `"invalid-needs"` (also from `fromJSON`).
 
 > **Annotate `s` in a branch with `needs`:** `test: (s: { input: Repo; build: Build }) => ...`. The output of a sibling cannot be inferred inside the same object literal (the same limit as the item of a `map`), so the branch states what it reads and the declaration checks the annotation against the state before the group plus the outputs of its ancestors (as outcomes with `settle`); a mismatch is a type error with a message that starts with "esteira:". Only branches written as functions get the wider state; a branch written as `{ run, retry, ... }` or `{ pipe, from }` with `needs` receives the wider state at runtime, but its type does not know it. To give such a branch a retry, write it as a function that runs a nested pipe, which carries the policies (and pass the signal on):
 
@@ -306,7 +306,7 @@ Every function receives `(s, ctx)`, with `ctx = { signal, attempt, path, runId, 
   | `"unmatched-case"`    | a strategy got a key with no case and has no `otherwise` | `path`, `key`                                               |
   | `"sync-violation"`    | something async reached a sync pipe                      | `path`, `reason` (`"promise"`, `"timeout"`, `"async-node"`) |
   | `"declaration"`       | a declaration cannot run (thrown where it is declared)   | `code`, `pipe`, `path`                                      |
-  | `"invalid-spec"`      | `pipe.fromJSON` got a spec it cannot load                | `issues`, `pipe`                                            |
+  | `"invalid-spec"`      | `fromJSON` got a spec it cannot load                     | `issues`, `pipe`                                            |
   | `"snapshot-mismatch"` | `resume` got a snapshot this pipe cannot resume          | `reason`, `expected?`, `actual?`, `path?`                   |
   | `"dependency"`        | a branch did not run because a branch it needs failed (only inside the outcomes of a group with `settle`) | `path`, `needs`                                 |
 
@@ -458,9 +458,9 @@ Each entry exports only what a user needs to name; everything else is an option 
 
 | Entry             | Values                                                                                                                                                    | Types                                                                                                                                         |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@esteira/core` | `pipe` (with `pipe.sync` and `pipe.fromJSON`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON` and `.pipe(...stages)` to continue past 12 stages; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
+| `@esteira/core` | `pipe` (with `pipe.sync`; a pipe has `run`, `start`, `runFrom`, `resume`, `cancel`, `describe`, `toJSON` and `.pipe(...stages)` to continue past 12 stages; `toJSON({ registry })` writes a pipe declared in TypeScript as a spec), `codec`, `failureOf`, `EsteiraError` | `Pipe`, `StateOf`, `StateAt`, `StepsOf`, `PathsOf`, `Snapshot`, `RunOptions`, `RunOutcome`, `Context`, `PipeEvent`, `Observer`, `FailureInfo` |
 | `@esteira/core/observe` | `monitor`, `renderTree`, `toMermaid`, `applyEvent`, `createRunView`                                                                                                      | `RunView`, `MonitorNode`, `Description`                                                                                                       |
-| `@esteira/core/spec`    | `validateSpec`, `parseExpr`, `specSchema`                                                                                                                | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
+| `@esteira/core/spec`    | `fromJSON`, `validateSpec`, `parseExpr`, `specSchema`                                                                                                    | `PipeSpec`, `Registry`, `SpecIssue`, `Expr`                                                                                                   |
 | `@esteira/core/durable` | `createEngine`                                                                                                                                            | `RunStore`, `EventStore`, `Scheduler`, `Transport`, `RunRecord`                                                                              |
 | `@esteira/core/testing` | `walker`, `manualClock`, `deferred`, `recordEvents`                                                                                                       | `Walker`, `WalkState`, `WalkStep`, `WalkPause`, `ManualClock`, `Deferred`, `EventRecorder`                                                    |
 

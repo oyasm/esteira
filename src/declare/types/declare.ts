@@ -946,7 +946,7 @@ export interface PipeOptions {
 	};
 }
 
-/** The type of `pipe`: declares async pipes, sync pipes (pipe.sync) and pipes from JSON (pipe.fromJSON). */
+/** The type of `pipe`: declares async pipes and sync pipes (pipe.sync). Pipes from JSON come from fromJSON in @esteira/core/spec. */
 export interface PipeFactory {
 	/**
 	 * Declares an async pipe: pipe<Entry, Output, Parent>(name, options?)(stage1, ..., stage12); continue past 12 with `.pipe(...stages)`.
@@ -977,27 +977,34 @@ export interface PipeFactory {
 		name: string,
 		options?: PipeOptions,
 	): Declarator<E, O, P, "sync">;
+}
+
+/**
+ * The type of fromJSON (@esteira/core/spec). It lives apart from `pipe` so that a program that only declares
+ * pipes in TypeScript does not carry the code that validates and builds JSON specs.
+ */
+export interface FromJSON {
 	/**
 	 * Builds a pipe from a JSON spec and a registry (0.3): "use", "pipe" and codec names are looked up in the
 	 * registry; "from", "when" and "strategy" are paths into the state ("$orders.method"). The pipe has no
 	 * static types; its mode comes from spec.mode ("async" by default).
 	 * @throws EsteiraError "invalid-spec" with every issue in details.issues (see validateSpec in @esteira/core/spec).
 	 * @example
-	 * const p = pipe.fromJSON(
+	 * const p = fromJSON(
 	 *   { name: "greet", stages: [{ user: { use: "findUser", from: "$input.id" } }, { hello: { use: "greet" } }] },
 	 *   { functions: { findUser, greet: (s) => `hi ${s.user.name}` } },
 	 * );
 	 * await p.run({ id: 1 });
 	 */
-	fromJSON(
+	(
 		spec: PipeSpec & { readonly mode: "sync" },
 		registry: Registry,
 	): Chained<unknown, unknown, unknown, unknown, "sync">;
-	fromJSON(
+	(
 		spec: PipeSpec & { readonly mode?: "async" },
 		registry: Registry,
 	): Chained<unknown, unknown, unknown, unknown, "async">;
-	fromJSON(
+	(
 		spec: PipeSpec,
 		registry: Registry,
 	): Chained<unknown, unknown, unknown, unknown, Mode>;

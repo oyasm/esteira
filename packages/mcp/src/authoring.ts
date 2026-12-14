@@ -4,10 +4,11 @@
  * built over ghosts when the real registry is unknown. Layer: mcp
  */
 import { type CodegenOptions, toTypeScript } from "@esteira/codegen";
-import { EsteiraError, pipe } from "@esteira/core";
+import { EsteiraError } from "@esteira/core";
 import { renderTree, toMermaid } from "@esteira/core/observe";
 import {
 	type Expr,
+	fromJSON,
 	parseExpr,
 	type Registry,
 	type SpecIssue,
@@ -90,9 +91,7 @@ export function draw(
 ): Drawing | Refused {
 	const { issues, namesChecked } = validate(source, spec);
 	if (issues.length > 0 || !isPipeSpec(spec)) return { ok: false, issues };
-	const description = pipe
-		.fromJSON(spec, buildRegistry(source, spec))
-		.describe();
+	const description = fromJSON(spec, buildRegistry(source, spec)).describe();
 	const ghosts =
 		source.kind !== "module" && requiredNames(spec).pipes.length > 0;
 	return {

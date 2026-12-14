@@ -6,6 +6,7 @@ The stable packages: `@esteira/core`, `@esteira/http`, `@esteira/otel`, `@esteir
 
 - Releases are automatic. Every push to `main` publishes a prerelease on the npm dist-tag `next` (`npm install @esteira/core@next`), and a release is a manual run of `.github/workflows/publish.yml`, which authenticates by trusted publishing and publishes with provenance (it replaces `release.yml` and its `NPM_TOKEN`). See CONTRIBUTING.md, "Releasing".
 - The packages now have two versions: the stable group (`@esteira/core`, `http`, `otel`, `codegen`, `cli`) heads for 1.0, and the experimental group (`ui-model`, `dashboard`, `editor`, `mcp`) stays in 0.x with its own version and its own changelog, [packages/CHANGELOG.md](packages/CHANGELOG.md).
+- **Breaking:** `pipe.fromJSON` moved to `@esteira/core/spec` as `fromJSON`: `import { fromJSON } from "@esteira/core/spec"` and call `fromJSON(spec, registry)` with the same arguments, overloads and result. A program that only declares pipes in TypeScript no longer bundles the spec validator and the expression parser: a minimal `pipe("x")({ a: () => 1 }).run(0)` went from 99 KB to 74 KB minified (31 KB to 23 KB gzip). `tests/bundle/treeshake.test.ts` now checks that the spec code stays out. `toJSON` stays a method of the pipe. The packages (`@esteira/cli`, `@esteira/editor`, `@esteira/mcp`, `@esteira/codegen` tests) import it from the new place.
 
 ## 0.9.0 (2026-12-14)
 

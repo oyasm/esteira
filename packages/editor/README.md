@@ -48,7 +48,7 @@ components of `@esteira/dashboard` (`RunList`, `RunActions`, `RunTree`, `RunTime
 
 1. Edit the spec (the default one ends in a `wait` named `approval`).
 2. Press **Run**: the app posts the spec to `POST /api/pipes`, which validates it and builds it with
-   `pipe.fromJSON` over the registry (an invalid spec is answered 422 with its `issues`), then starts a run.
+   `fromJSON` over the registry (an invalid spec is answered 422 with its `issues`), then starts a run.
 3. The run suspends at the wait; answer it with **Approve** in `RunActions` (its `validate` is the `approve`
    function of `app/registry.ts`, which wants `{ approved: boolean }`) and watch the tree and the timeline follow.
 

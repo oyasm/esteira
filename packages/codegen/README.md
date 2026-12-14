@@ -85,7 +85,7 @@ The chained pipe is the pipe of all the stages declared in one call, so nothing 
 
 ## Limits
 
-- The spec is expected to be one `pipe.fromJSON` accepts (run `validateSpec` first); `toTypeScript` does not resolve the registry.
+- The spec is expected to be one `fromJSON` accepts (run `validateSpec` first); `toTypeScript` does not resolve the registry.
 - A name with no entry in `options.imports` is a `TypeError` that names it; an `opaque` node (what `toJSON` writes for a TypeScript function) has no code and is a `TypeError` too.
 - A `$literal` is a fresh object on every call, where `fromJSON` shares one.
 - Every `use` declares `ctx`, so a run of the generated pipe records `ctx.trail` even when no function reads it.

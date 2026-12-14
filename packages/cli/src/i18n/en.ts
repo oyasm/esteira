@@ -89,7 +89,7 @@ export const en = {
 	opaque: (path: string, kind: string, why: string) =>
 		`opaque: ${path} (${kind}): ${why}`,
 	opaqueCount: (n: number) =>
-		`${n} node${n === 1 ? " is" : "s are"} opaque: pipe.fromJSON refuses this spec`,
+		`${n} node${n === 1 ? " is" : "s are"} opaque: fromJSON refuses this spec`,
 	opaqueNoRegistry:
 		"no registry: pass --registry <module>, or export a registry from the module, to name its functions",
 	why: {
@@ -223,8 +223,7 @@ export const en = {
 			signal:
 				"answer a wait, by path or token; path=@file reads a file (repeatable)",
 			state: "print the state the snapshot holds",
-			strict:
-				"exit 1 when a node is left opaque (a spec pipe.fromJSON refuses)",
+			strict: "exit 1 when a node is left opaque (a spec fromJSON refuses)",
 			plain: "plain text: no colors, no live screen, no questions",
 			json: "one JSON document on stdout, for scripts",
 			lang: "the language: en or pt (default: the system's, or ESTEIRA_LANG)",

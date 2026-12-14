@@ -199,7 +199,7 @@ export interface InlinePipeSpec {
 	readonly mode?: Mode;
 	readonly stages: readonly StageSpec[];
 }
-/** A pipe written as JSON: what pipe.toJSON() gives and pipe.fromJSON(spec, registry) reads. */
+/** A pipe written as JSON: what pipe.toJSON() gives and fromJSON(spec, registry) reads. */
 export interface PipeSpec {
 	/** Name of the pipe. */
 	readonly name: string;
@@ -218,7 +218,7 @@ export interface PipeSpec {
 // biome-ignore lint/suspicious/noExplicitAny: registered functions are untyped by design
 export type RegisteredFunction = (value: any, ctx: Context<unknown>) => unknown;
 
-/** What the names in a JSON spec refer to: pipe.fromJSON(spec, registry) and validateSpec resolve them here. */
+/** What the names in a JSON spec refer to: fromJSON(spec, registry) and validateSpec resolve them here. */
 export interface Registry {
 	/** Functions for "use" nodes, by name. */
 	readonly functions?: { readonly [name: string]: RegisteredFunction };

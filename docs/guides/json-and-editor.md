@@ -4,7 +4,7 @@ A pipe can be written as data: a JSON spec whose nodes name functions registered
 
 ## Loading a spec
 
-`pipe.fromJSON(spec, registry)` builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are a path into the state (`"$orders.method"`) or a safe expression written as a JSON tree (no `eval`, no dependencies); see below.
+`fromJSON(spec, registry)`, from `@esteira/core/spec`, builds a pipe from a JSON spec whose nodes reference functions registered by name. The selector of a strategy and the predicate of a `when` are a path into the state (`"$orders.method"`) or a safe expression written as a JSON tree (no `eval`, no dependencies); see below.
 
 ```json
 {
@@ -79,4 +79,4 @@ import { SpecEditor } from "@esteira/editor";
 <SpecEditor spec={spec} manifest={manifest} onChange={setSpec} />;
 ```
 
-An invalid spec stays editable: the issues show on the block they point at. `bun run editor:dev` opens an example app that shows the live JSON and runs it with `pipe.fromJSON` over an in-memory registry. See [packages/editor/README.md](../../packages/editor/README.md) and [packages/ui-model/README.md](../../packages/ui-model/README.md).
+An invalid spec stays editable: the issues show on the block they point at. `bun run editor:dev` opens an example app that shows the live JSON and runs it with `fromJSON` over an in-memory registry. See [packages/editor/README.md](../../packages/editor/README.md) and [packages/ui-model/README.md](../../packages/ui-model/README.md).

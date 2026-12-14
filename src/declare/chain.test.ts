@@ -4,7 +4,7 @@
  * and draws like any other pipe. Layer: declare (tests).
  */
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON, pipe } from "../compose";
 import { EsteiraError, failureOf } from "../domain/errors";
 import type { SnapshotData } from "../domain/snapshot";
 import { versionOf } from "../domain/version";
@@ -192,14 +192,14 @@ describe("pipe.pipe(...stages)", () => {
 		).toBe("sync-timeout");
 	});
 
-	test("a pipe from pipe.fromJSON continues too, keeping its registered names", async () => {
+	test("a pipe from fromJSON continues too, keeping its registered names", async () => {
 		const spec: PipeSpec = {
 			name: "j",
 			version: "9",
 			stages: [{ a: { use: "double", from: "$input" } }],
 		};
 		const registry = { functions: { double: (n: unknown) => Number(n) * 2 } };
-		const built = pipe.fromJSON(spec, registry);
+		const built = fromJSON(spec, registry);
 		const chained = (built as unknown as Loose).pipe({
 			b: (s: { a: number }) => s.a + 1,
 		});

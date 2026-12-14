@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pipe } from "@esteira/core";
-import type { PipeSpec } from "@esteira/core/spec";
+import { fromJSON, type PipeSpec } from "@esteira/core/spec";
 import { removeBranch, setNeeds } from "./block-ops";
 import { manifest, spec } from "./fixtures";
 import { validateSpecWith } from "./manifest";
@@ -97,11 +97,7 @@ describe("renameStep", () => {
 						value: {
 							id: {
 								$expr: {
-									coalesce: [
-										"$input.id",
-										"$user.id",
-										{ $literal: "$user.id" },
-									],
+									coalesce: ["$input.id", "$user.id", { $literal: "$user.id" }],
 								},
 							},
 							seen: { $expr: { exists: "$user.id" } },
@@ -118,11 +114,7 @@ describe("renameStep", () => {
 				value: {
 					id: {
 						$expr: {
-							coalesce: [
-								"$input.id",
-								"$customer.id",
-								{ $literal: "$user.id" },
-							],
+							coalesce: ["$input.id", "$customer.id", { $literal: "$user.id" }],
 						},
 					},
 					seen: { $expr: { exists: "$customer.id" } },
@@ -396,7 +388,7 @@ describe("parallel and map", () => {
 		expect(code(parent, 0, "$input.l")).toEqual(["unknown_path"]);
 	});
 
-	test("the specs made by the operations are specs pipe.fromJSON loads", () => {
+	test("the specs made by the operations are specs fromJSON loads", () => {
 		const registry = {
 			functions: Object.fromEntries(
 				Object.keys(manifest.functions).map((name) => [name, () => 1]),
@@ -411,7 +403,7 @@ describe("parallel and map", () => {
 			0,
 			"$input.users",
 		).spec;
-		expect(() => pipe.fromJSON(next, registry)).not.toThrow();
+		expect(() => fromJSON(next, registry)).not.toThrow();
 	});
 });
 

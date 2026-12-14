@@ -5,7 +5,11 @@
  * helpers import `pipe` from here, so a bundler that drops unused modules cannot leave it unconfigured.
  * Layer: composition (unrestricted).
  */
-import { createPipeFactory, type PipeUseCases } from "./declare/pipe";
+import {
+	createDeclare,
+	createPipeFactory,
+	type PipeUseCases,
+} from "./declare/pipe";
 import { execute } from "./exec/driver-async";
 import { executeSync } from "./exec/driver-sync";
 import { makePrepare } from "./exec/prepare";
@@ -14,8 +18,9 @@ import { createCancel } from "./persist/cancel";
 import { createResume } from "./persist/resume";
 import { createCheckpoint } from "./persist/snapshot";
 import { createSuspend } from "./persist/suspend";
-import { fromJSON } from "./spec/build";
+import { fromJSON as buildFromJSON } from "./spec/build";
 import { toJSON } from "./spec/serialize";
+import type { FromJSON } from "./types";
 
 /** @internal Builds the hooks of a run (sink and checkpoint included): run, runFrom, resume and the test walker use it. */
 export const prepare = makePrepare(createSink, createCheckpoint, createSuspend);
@@ -28,7 +33,6 @@ export const useCases: PipeUseCases = {
 	resume: createResume(prepare),
 	cancel: createCancel(prepare),
 	toJSON,
-	fromJSON,
 };
 
 /**
@@ -36,7 +40,7 @@ export const useCases: PipeUseCases = {
  * record with one key (the step name, also its key in the state) or { parallel: {...}, concurrency }.
  * A node is a function `(state, ctx) => output`, a pipe, { pipe, from }, { run, ...policy },
  * { when, run, ...policy } or { strategy, cases, otherwise }. pipe.sync declares a pipe whose run returns
- * the output directly; pipe.fromJSON builds one from a JSON spec.
+ * the output directly; fromJSON (@esteira/core/spec) builds one from a JSON spec.
  * @throws EsteiraError "declaration" (details.code says why) when the declaration cannot run: a repeated
  * or reserved name, a malformed node or option, an async node in a sync pipe.
  * @example
@@ -49,3 +53,21 @@ export const useCases: PipeUseCases = {
  * const receipt = await checkout.run({ userId: "u1" });
  */
 export const pipe = createPipeFactory(useCases);
+
+const declare = createDeclare(useCases);
+
+/**
+ * Builds a pipe from a JSON spec and a registry: "use", "pipe" and codec names are looked up in the registry;
+ * "from", "when" and "strategy" are paths into the state ("$orders.method") or expressions. The pipe has no
+ * static types; its mode comes from spec.mode ("async" by default). Exported by @esteira/core/spec, not by the
+ * root entry, so a program that declares pipes only in TypeScript does not carry the spec builder.
+ * @throws EsteiraError "invalid-spec" with every issue in details.issues (see validateSpec).
+ * @example
+ * const p = fromJSON(
+ *   { name: "greet", stages: [{ user: { use: "findUser", from: "$input.id" } }, { hello: { use: "greet" } }] },
+ *   { functions: { findUser, greet: (s) => `hi ${s.user.name}` } },
+ * );
+ * await p.run({ id: 1 });
+ */
+export const fromJSON: FromJSON = ((spec: unknown, registry) =>
+	buildFromJSON(spec, registry, declare)) as FromJSON;

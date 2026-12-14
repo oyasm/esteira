@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import type { PipeSpec, Registry } from "../types";
 import { validateSpec } from "./validate";
@@ -15,7 +15,7 @@ const next = { next: { value: { label: "from next", n: 0 } } };
 
 describe("{ $expr } in templates", () => {
 	test("at the top of a from, inside an object and inside an array", async () => {
-		const flow = pipe.fromJSON(
+		const flow = fromJSON(
 			spec([
 				next,
 				{
@@ -53,7 +53,7 @@ describe("{ $expr } in templates", () => {
 	});
 
 	test("is evaluated against the state at the node, $parent included, in a sync pipe too", () => {
-		const flow = pipe.fromJSON(
+		const flow = fromJSON(
 			spec(
 				[
 					next,
@@ -77,7 +77,7 @@ describe("{ $expr } in templates", () => {
 	});
 
 	test("an expression with no defined value passes undefined, and never throws", async () => {
-		const flow = pipe.fromJSON(
+		const flow = fromJSON(
 			spec([
 				{
 					out: {
@@ -96,7 +96,7 @@ describe("{ $expr } in templates", () => {
 	});
 
 	test("works in the data of a wait", async () => {
-		const flow = pipe.fromJSON(
+		const flow = fromJSON(
 			spec([
 				{
 					approval: {
@@ -136,7 +136,7 @@ describe("{ $expr } in templates", () => {
 			},
 			{ b: { value: { $expr: { not: "$a.label" } } } },
 		];
-		const flow = pipe.fromJSON(spec(stages), registry);
+		const flow = fromJSON(spec(stages), registry);
 		expect(flow.toJSON().stages as unknown).toEqual(stages);
 		expect(validateSpec(flow.toJSON(), registry)).toEqual([]);
 	});
@@ -167,7 +167,7 @@ describe("{ $expr } in templates", () => {
 			["unknown_path", "/stages/1/a/from/path/$expr"],
 		]);
 		expect(() =>
-			pipe.fromJSON(
+			fromJSON(
 				spec([{ a: { value: { $expr: { coalesce: ["$nope"] } } } }]),
 				registry,
 			),

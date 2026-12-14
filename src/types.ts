@@ -53,6 +53,7 @@ export type {
 	Chainable,
 	Chained,
 	Declarator,
+	FromJSON,
 	Out,
 	PipeFactory,
 	S0,

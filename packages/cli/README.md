@@ -14,7 +14,7 @@ The `bin` is `dist/main.js` and starts on Node. Node loads `.js` and `.mjs` modu
 Every command takes a **module** or a **JSON spec**:
 
 - a module (`flows.ts`, `flows.js`) is imported, and every export that is a pipe is kept, by export name. **Importing runs its top-level code**: export the pipes from a module without side effects (not from a script that runs them). `--pipe` chooses one by export name or pipe name; it is needed when the module exports several.
-- a spec (`flow.json`) is built with `pipe.fromJSON`. With `--registry registry.ts` (a module that exports `registry`, or a default export) it is the real pipe; without it, functions, codecs and retry conditions are stubs: the spec can be drawn and validated (names not checked) but not run. Registered pipes always need `--registry`.
+- a spec (`flow.json`) is built with `fromJSON`. With `--registry registry.ts` (a module that exports `registry`, or a default export) it is the real pipe; without it, functions, codecs and retry conditions are stubs: the spec can be drawn and validated (names not checked) but not run. Registered pipes always need `--registry`.
 
 ## Commands
 
@@ -67,7 +67,7 @@ The CLI speaks **English** or **Portuguese** (Português): `--lang en|pt`, else 
 
 ## A pipe as a JSON spec
 
-`esteira json flows.ts --pipe checkout` prints `pipe.toJSON({ registry })`. The registry is `--registry <module>` or, without it, the `registry` export of the module itself: every step function, wait `validate`, retry condition, codec and undo it holds is written by its name, so a pipe declared in TypeScript with registered functions becomes a spec that `pipe.fromJSON` (and `esteira run flow.json --registry ...`) loads. What JSON cannot say stays an opaque node, and each one is listed on stderr with the reason (an inline function, a selector or predicate written as a function, ...); `--strict` exits 1 when there is any, and `--out flow.json` writes the file.
+`esteira json flows.ts --pipe checkout` prints `pipe.toJSON({ registry })`. The registry is `--registry <module>` or, without it, the `registry` export of the module itself: every step function, wait `validate`, retry condition, codec and undo it holds is written by its name, so a pipe declared in TypeScript with registered functions becomes a spec that `fromJSON` (and `esteira run flow.json --registry ...`) loads. What JSON cannot say stays an opaque node, and each one is listed on stderr with the reason (an inline function, a selector or predicate written as a function, ...); `--strict` exits 1 when there is any, and `--out flow.json` writes the file.
 
 ```sh
 $ esteira json flows.ts --pipe registered --out flow.json --strict

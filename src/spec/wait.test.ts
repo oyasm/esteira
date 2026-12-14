@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON as load, pipe } from "../compose";
 import { EsteiraError, failureOf } from "../domain/errors";
 import type { PipeSpec, Registry } from "../types";
 import { validateSpec } from "./validate";
 
 const fromJSON = (spec: unknown, registry: Registry) =>
-	pipe.fromJSON(spec as PipeSpec, registry);
+	load(spec as PipeSpec, registry);
 
 const registry: Registry = {
 	functions: {

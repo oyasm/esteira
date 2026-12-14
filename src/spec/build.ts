@@ -215,7 +215,7 @@ function shapeOf(s: Spec): SpecShape {
 }
 
 /**
- * pipe.fromJSON: validates spec against registry (throws EsteiraError "invalid-spec") and builds the pipe
+ * fromJSON: validates spec against registry (throws EsteiraError "invalid-spec") and builds the pipe
  * with declare.
  */
 export function fromJSON(

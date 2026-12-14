@@ -12,6 +12,7 @@ const ENTRY = new URL("./entry.ts", import.meta.url).pathname;
 const SEPARATE_EXPORTS = {
 	monitor: ["monitor: limit must be"],
 	toMermaid: ["flowchart TD"],
+	fromJSON: ["the registry must be an object", "expression nested too deeply"],
 };
 
 async function bundle(): Promise<string> {
@@ -30,11 +31,11 @@ function present(code: string, markers: Record<string, string[]>): string[] {
 	);
 }
 
-test("a bundle that only runs a pipe has no monitor and no toMermaid code", async () => {
+test("a bundle that only runs a pipe has no monitor, toMermaid nor spec-loading code", async () => {
 	const code = await bundle();
 	expect(present(code, SEPARATE_EXPORTS)).toEqual([]);
 });
 
-// Not checked, by decision: resume, toJSON and pipe.fromJSON stay methods of the pipe (a smaller API, one
-// object to learn), so a bundle that uses pipe() keeps their code. Dropping it would need them out of the
-// method API, as separate exports, which the section 2b budget of the root entry does not allow.
+// Not checked, by decision: resume and toJSON stay methods of the pipe (a smaller API, one object to learn),
+// so a bundle that uses pipe() keeps their code. fromJSON left `pipe` in 0.10 for @esteira/core/spec, and the
+// test above checks that its validator and expression parser stay out.

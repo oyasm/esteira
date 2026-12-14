@@ -38,11 +38,15 @@ const ALLOWED_VIOLATIONS: Record<string, string> = {};
 
 const SRC = new URL("./", import.meta.url).pathname;
 
-/** Outermost consumers: they may import anything. */
+/**
+ * Outermost consumers: they may import anything. "spec" is the entry @esteira/core/spec (src/spec/index.ts),
+ * which re-exports fromJSON from the composition root; the modules inside src/spec stay in the spec layer.
+ */
 function isUnrestricted(key: string): boolean {
 	return (
 		key === "index" ||
 		key === "compose" ||
+		key === "spec" ||
 		key === "testing" ||
 		key.startsWith("testing/")
 	);

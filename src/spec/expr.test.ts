@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { pipe } from "../compose";
+import { fromJSON } from "../compose";
 import { EsteiraError } from "../domain/errors";
 import { type Expr, evaluate } from "../domain/expr";
 import { inspectExpr } from "../domain/expr-inspect";
 import type { PipeSpec, Registry } from "../types";
-import { compileSource } from "./paths";
 import { inspectSpecExpr } from "./expr-inspect";
 import { parseExpr } from "./index";
+import { compileSource } from "./paths";
 import { validateSpec } from "./validate";
 
 const state = {
@@ -118,7 +118,7 @@ const spec = (node: unknown): PipeSpec =>
 describe("expressions in a spec", () => {
 	const when = { and: [{ gt: ["$a.total", 100] }, "$a.vip"] };
 	const load = (node: unknown, extra: Partial<PipeSpec> = {}) =>
-		pipe.fromJSON({ ...spec(node), ...extra } as PipeSpec, registry);
+		fromJSON({ ...spec(node), ...extra } as PipeSpec, registry);
 	const stageB = (p: { toJSON(): unknown }) =>
 		(p.toJSON() as { stages: unknown[] }).stages[1];
 
@@ -220,7 +220,7 @@ describe("expressions in a spec", () => {
 		let deep: unknown = "$a.vip";
 		for (let i = 0; i < 40; i++) deep = { not: deep };
 		expect(() =>
-			pipe.fromJSON(spec({ when: deep, run: { use: "f" } }), registry),
+			fromJSON(spec({ when: deep, run: { use: "f" } }), registry),
 		).toThrow(EsteiraError);
 	});
 
@@ -323,7 +323,7 @@ describe("coalesce", () => {
 		throw new Error("did not throw");
 	});
 
-	const load = (node: unknown) => pipe.fromJSON(spec(node), registry);
+	const load = (node: unknown) => fromJSON(spec(node), registry);
 
 	test("a strategy selects the case by the value of a coalesce", async () => {
 		const node = {

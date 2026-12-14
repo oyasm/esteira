@@ -1,16 +1,16 @@
 /**
  * Finds the pipes a target holds. A module (.ts, .js, ...) is imported and every export that is a pipe is
- * kept, by export name; a JSON spec is built with pipe.fromJSON over a registry module (its export
+ * kept, by export name; a JSON spec is built with fromJSON over a registry module (its export
  * `registry`, or its default export) or, to draw it without one, over a stub registry whose functions,
  * codecs and retry conditions accept any name. Importing a module runs its top-level code. Layer: cli
  */
 import { access, readFile } from "node:fs/promises";
 import { extname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { codec, pipe } from "@esteira/core";
+import { codec } from "@esteira/core";
 import type { RunRecord } from "@esteira/core/durable";
 import type { Description } from "@esteira/core/observe";
-import type { PipeSpec, Registry } from "@esteira/core/spec";
+import { fromJSON, type PipeSpec, type Registry } from "@esteira/core/spec";
 import { UsageError } from "./io";
 import { suggest } from "./suggest";
 
@@ -189,10 +189,7 @@ export async function loadTarget(
 		const registry = registryFile
 			? await loadRegistry(cwd, registryFile)
 			: stubRegistry();
-		const built = pipe.fromJSON(
-			spec as PipeSpec,
-			registry,
-		) as unknown as LoadedPipe;
+		const built = fromJSON(spec as PipeSpec, registry) as unknown as LoadedPipe;
 		return {
 			kind: "spec",
 			pipes: new Map([[built.name, built]]),
