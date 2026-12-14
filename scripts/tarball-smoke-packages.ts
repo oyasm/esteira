@@ -82,12 +82,24 @@ assert.equal(typeof childCli, "function");
 console.log("ok " + (typeof Bun === "undefined" ? "node " + process.versions.node : "bun " + Bun.version));
 `;
 
-function exec(cmd: string[], cwd: string): { ok: boolean; out: string } {
+function exec(
+	cmd: string[],
+	cwd: string,
+): { ok: boolean; out: string; stdout: string } {
 	const result = Bun.spawnSync(cmd, { cwd, stderr: "pipe" });
+	const stdout = result.stdout.toString();
 	return {
 		ok: result.exitCode === 0,
-		out: `${result.stdout.toString()}${result.stderr.toString()}`.trim(),
+		out: `${stdout}${result.stderr.toString()}`.trim(),
+		stdout,
 	};
+}
+
+/** The stdout of a command that must succeed: for output that is parsed (npm warns on stderr). */
+function mustStdout(cmd: string[], cwd: string): string {
+	const result = exec(cmd, cwd);
+	if (!result.ok) throw new Error(`${cmd.join(" ")} failed:\n${result.out}`);
+	return result.stdout;
 }
 
 function must(cmd: string[], cwd: string): string {
@@ -98,7 +110,7 @@ function must(cmd: string[], cwd: string): string {
 
 function pack(dir: string, to: string): string {
 	const packed = packedEntry<{ filename: string }>(
-		must(["npm", "pack", "--json", "--pack-destination", to], dir),
+		mustStdout(["npm", "pack", "--json", "--pack-destination", to], dir),
 	);
 	return join(to, packed.filename.replace(/^@/, "").replace("/", "-"));
 }
