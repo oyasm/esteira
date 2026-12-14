@@ -197,11 +197,15 @@ A template is any JSON value whose strings that start with \`$\` are replaced by
 - a path (\`"$total"\`), a number, a boolean, null, any other string, or \`{ "$literal": value }\`;
 - \`{ "eq": [a, b] }\`, \`ne\`, \`lt\`, \`lte\`, \`gt\`, \`gte\` (two operands);
 - \`{ "in": [item, listOrObject] }\`;
-- \`{ "and": [a, b, ...] }\`, \`{ "or": [a, b, ...] }\`, \`{ "not": a }\`, \`{ "exists": "$path" }\`.
+- \`{ "and": [a, b, ...] }\`, \`{ "or": [a, b, ...] }\`, \`{ "not": a }\`, \`{ "exists": "$path" }\`;
+- \`{ "coalesce": [a, b, ...] }\`: the value of the first operand that is neither undefined nor null (a default:
+  \`{ "coalesce": ["$input.label", "$version.label", "untitled"] }\`).
 
 An expression never throws. \`eq\` is strict deep equality; the order operators compare two numbers or two
-strings, and give false otherwise. The tool \`parse_expr\` turns text such as \`$total > 100 && $user.vip\` into
-the tree.
+strings, and give false otherwise. Every operator gives a boolean except \`coalesce\`, which gives a value: in a
+\`when\` it is read as truthy or falsy, in a \`strategy\` it selects the case by that value. The tool
+\`parse_expr\` turns text such as \`$total > 100 && $user.vip\` or \`$order.method ?? $account.defaultMethod\` into
+the tree (\`??\` next to \`&&\` or \`||\` needs parentheses).
 
 ## Policy
 

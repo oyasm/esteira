@@ -19,7 +19,7 @@ export interface ExprReport {
 }
 
 const BINARY = new Set(["eq", "ne", "lt", "lte", "gt", "gte", "in"]);
-const LIST = new Set(["and", "or"]);
+const LIST = new Set(["and", "or", "coalesce"]);
 
 class Inspector {
 	readonly report: ExprReport = { problems: [], paths: [] };
@@ -92,7 +92,7 @@ class Inspector {
 		else if (key !== "$literal")
 			this.problem(
 				where,
-				`unknown operator "${key}" (use $literal, eq, ne, lt, lte, gt, gte, in, and, or, not or exists)`,
+				`unknown operator "${key}" (use $literal, eq, ne, lt, lte, gt, gte, in, and, or, not, exists or coalesce)`,
 			);
 	}
 

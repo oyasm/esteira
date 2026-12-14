@@ -215,6 +215,42 @@ describe("SpecEditor", () => {
 		});
 	});
 
+	test("the builder makes, edits and removes a coalesce", () => {
+		const mounted = mount(spec);
+		const reviewed = () => block(mounted, "/stages/2/reviewed");
+		const when = () =>
+			(mounted.current().stages[2] as { reviewed: { when: unknown } }).reviewed
+				.when;
+		choose(
+			find(reviewed(), '.expr-node select[aria-label="operator"]'),
+			"coalesce",
+		);
+		const gt = { gt: ["$profile.score", 1] };
+		expect(when()).toEqual({ coalesce: [gt, null] });
+		const text = find<HTMLInputElement>(
+			reviewed(),
+			'input[aria-label="expression"]',
+		);
+		expect(text.value).toBe("$profile.score > 1 ?? null");
+		click(
+			[...reviewed().querySelectorAll(".expr-coalesce > button")].find(
+				(button) => button.textContent === "add operand",
+			) as Element,
+		);
+		expect(when()).toEqual({ coalesce: [gt, null, null] });
+		click(
+			find(reviewed(), ".expr-coalesce > .expr-operand:nth-child(2) > button"),
+		);
+		expect(when()).toEqual({ coalesce: [gt, null] });
+		type(text, "$profile.score ?? $user.id ?? 1");
+		expect(when()).toEqual({ coalesce: ["$profile.score", "$user.id", 1] });
+		choose(
+			find(reviewed(), '.expr-node select[aria-label="operator"]'),
+			"path",
+		);
+		expect(when()).toBe("$profile.score");
+	});
+
 	test("renaming a step renames what reads it", () => {
 		const mounted = mount(spec);
 		const name = find<HTMLInputElement>(

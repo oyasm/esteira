@@ -15,8 +15,17 @@ const INFIX: Readonly<Record<string, string>> = {
 	in: "in",
 };
 const POWER = { or: 1, and: 2, compare: 3, not: 4, atom: 5 } as const;
+/** ?? binds as || does; next to && or || parseExpr wants parentheses, so these never mix bare. */
+const COALESCE = 1;
 
-type Printed = { readonly text: string; readonly power: number } | undefined;
+type Printed =
+	| {
+			readonly text: string;
+			readonly power: number;
+			/** Which chain it is, when it is one: a chain of another kind is wrapped. */
+			readonly chain?: "and" | "or" | "coalesce";
+	  }
+	| undefined;
 
 const wrap = (printed: Printed, min: number): string | undefined =>
 	printed === undefined
@@ -37,11 +46,23 @@ function atom(value: unknown): Printed {
 	return { text, power: POWER.atom };
 }
 
-function list(items: unknown, joiner: string, power: number): Printed {
+function list(
+	items: unknown,
+	joiner: string,
+	power: number,
+	chain: "and" | "or" | "coalesce",
+): Printed {
 	if (!Array.isArray(items) || items.length < 2) return undefined;
-	const parts = items.map((item) => wrap(print(item), power + 1));
+	const parts = items.map((item) => {
+		const printed = print(item);
+		const mixes =
+			printed?.chain !== undefined &&
+			printed.chain !== chain &&
+			(chain === "coalesce" || printed.chain === "coalesce");
+		return mixes ? `(${printed.text})` : wrap(printed, power + 1);
+	});
 	if (parts.some((part) => part === undefined)) return undefined;
-	return { text: parts.join(` ${joiner} `), power };
+	return { text: parts.join(` ${joiner} `), power, chain };
 }
 
 function operator(record: Record<string, unknown>): Printed {
@@ -51,8 +72,9 @@ function operator(record: Record<string, unknown>): Printed {
 		return typeof operands === "string"
 			? { text: JSON.stringify(operands), power: POWER.atom }
 			: undefined;
-	if (key === "and") return list(operands, "&&", POWER.and);
-	if (key === "or") return list(operands, "||", POWER.or);
+	if (key === "and") return list(operands, "&&", POWER.and, "and");
+	if (key === "or") return list(operands, "||", POWER.or, "or");
+	if (key === "coalesce") return list(operands, "??", COALESCE, "coalesce");
 	if (key === "not") {
 		const inner = wrap(print(operands), POWER.not);
 		return inner === undefined
@@ -75,7 +97,8 @@ function print(value: unknown): Printed {
 
 /**
  * The text parseExpr reads back as the same expression; undefined when the text syntax cannot say it
- * (exists, a $literal list or object, an and/or of fewer than two items): the builder edits those.
+ * (exists, a $literal list or object, an and, or or coalesce of fewer than two items): the builder edits
+ * those.
  */
 export function exprToText(value: unknown): string | undefined {
 	return print(value)?.text;

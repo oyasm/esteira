@@ -35,6 +35,7 @@ type Token =
 
 /** Longest operators first, so "<=" is not read as "<". */
 const OPERATORS = [
+	"??",
 	"&&",
 	"||",
 	"==",
@@ -134,8 +135,9 @@ function skipString(text: string, at: number): number {
 	return i + 1;
 }
 
-/** Binding power of the infix operators; "in" is a word. */
+/** Binding power of the infix operators; "in" is a word. "??" binds as "||" does, and the two never mix. */
 const INFIX: Readonly<Record<string, number>> = {
+	"??": 1,
 	"||": 1,
 	"&&": 2,
 	"==": 3,
@@ -162,6 +164,8 @@ const PREFIX_POWER = 4;
 class Parser {
 	private index = 0;
 	private depth = 0;
+	/** The nodes written in parentheses: only those may mix ?? with && or ||. */
+	private readonly grouped = new WeakSet<object>();
 
 	constructor(
 		private readonly text: string,
@@ -205,10 +209,31 @@ class Parser {
 					: undefined;
 			if (power === undefined || power <= minPower) break;
 			this.next();
-			left = combine(token.text, left, this.expression(power));
+			const right = this.expression(power);
+			this.checkMix(token, left, right);
+			left = combine(token.text, left, right);
 		}
 		this.depth--;
 		return left;
+	}
+
+	/** As in JavaScript, ?? next to && or || needs parentheses: an operand of the other kind must be grouped. */
+	private checkMix(token: Token, left: Expr, right: Expr): void {
+		const op = token.text;
+		if (op !== "??" && op !== "&&" && op !== "||") return;
+		const clashes = (operand: Expr): boolean => {
+			if (typeof operand !== "object" || operand === null) return false;
+			if (this.grouped.has(operand)) return false;
+			return op === "??"
+				? "and" in operand || "or" in operand
+				: "coalesce" in operand;
+		};
+		if (clashes(left) || clashes(right))
+			fail(
+				this.text,
+				token.at,
+				"?? cannot be mixed with && or || without parentheses",
+			);
 	}
 
 	private prefix(): Expr {
@@ -251,6 +276,7 @@ class Parser {
 			const inner = this.expression(0);
 			const close = this.next();
 			if (close.text !== ")" || close.kind !== "op") this.fail(close, ")");
+			if (typeof inner === "object" && inner !== null) this.grouped.add(inner);
 			return inner;
 		}
 		return this.fail(token, "a value");
@@ -268,9 +294,14 @@ const andItems = (expr: Expr): readonly Expr[] =>
 		: [expr];
 const orItems = (expr: Expr): readonly Expr[] =>
 	typeof expr === "object" && expr !== null && "or" in expr ? expr.or : [expr];
+const coalesceItems = (expr: Expr): readonly Expr[] =>
+	typeof expr === "object" && expr !== null && "coalesce" in expr
+		? expr.coalesce
+		: [expr];
 
-/** An infix node; a chain of && or || becomes one flat list. */
+/** An infix node; a chain of &&, || or ?? becomes one flat list. */
 function combine(op: string, left: Expr, right: Expr): Expr {
+	if (op === "??") return { coalesce: [...coalesceItems(left), right] };
 	if (op === "&&") return { and: [...andItems(left), right] };
 	if (op === "||") return { or: [...orItems(left), right] };
 	const build = COMPARE[op];
@@ -281,13 +312,17 @@ function combine(op: string, left: Expr, right: Expr): Expr {
 
 /**
  * Parses the text of an expression into the JSON AST (`Expr`) that a spec holds. Operators, by
- * precedence: `||`, `&&`, comparisons (`== != < <= > >=` and `in`), `!`; parentheses group; operands are
- * paths (`$a.b`), numbers, strings in single or double quotes, `true`, `false` and `null`.
+ * precedence: `||` and `??`, `&&`, comparisons (`== != < <= > >=` and `in`), `!`; parentheses group;
+ * operands are paths (`$a.b`), numbers, strings in single or double quotes, `true`, `false` and `null`.
+ * A chain `a ?? b ?? c` is one `coalesce`; as in JavaScript, `??` next to `&&` or `||` needs parentheses.
  * @throws EsteiraError "invalid-spec" with an issue `invalid_expr` that names the position, when the text
- * is not an expression or exceeds the limits (32 levels, 1000 nodes).
+ * is not an expression, mixes `??` with `&&` or `||` without parentheses, or exceeds the limits (32
+ * levels, 1000 nodes).
  * @example
  * parseExpr("$total > 100 && $user.vip");
  * // { and: [{ gt: ["$total", 100] }, "$user.vip"] }
+ * parseExpr("$input.label ?? $version.label ?? 'untitled'");
+ * // { coalesce: ["$input.label", "$version.label", "untitled"] }
  */
 export function parseExpr(text: string): Expr {
 	const expr = new Parser(text, tokenize(text)).parse();

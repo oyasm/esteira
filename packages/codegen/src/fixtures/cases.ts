@@ -106,6 +106,8 @@ export const CASES: readonly Case[] = [
 			{ input: { vip: true, total: 99, method: "a" } },
 			{ input: { vip: true } },
 			{ input: {} },
+			{ input: { vip: null, method: "pix", override: "card" } },
+			{ input: { vip: 0, method: "card", override: null } },
 		],
 	},
 	{
