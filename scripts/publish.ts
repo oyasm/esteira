@@ -19,7 +19,12 @@ const dryRun = args.includes("--dry-run");
 const ci = process.env.GITHUB_ACTIONS === "true";
 
 function run(cmd: string[], cwd = ROOT): void {
-	const out = Bun.spawnSync(cmd, { cwd, stdout: "inherit", stderr: "inherit" });
+	const out = Bun.spawnSync(cmd, {
+		cwd,
+		stdin: "inherit",
+		stdout: "inherit",
+		stderr: "inherit",
+	});
 	if (out.exitCode !== 0) throw new Error(`${cmd.join(" ")} failed in ${cwd}`);
 }
 
