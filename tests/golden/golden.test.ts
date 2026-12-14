@@ -363,7 +363,8 @@ describe("specs", () => {
 			.filter((name) => name.endsWith(".json"))
 			.map((name) => name.replace(/\.json$/, ""))
 			.sort();
-		expect(files).toEqual(specs.map((s) => s.file).sort());
+		// sleep suspends, so it has a test of its own below.
+		expect(files).toEqual([...specs.map((s) => s.file), "sleep"].sort());
 	});
 
 	for (const golden of specs) {
@@ -374,6 +375,26 @@ describe("specs", () => {
 			expect(loaded.toJSON()).toEqual(spec as never);
 		});
 	}
+
+	test("sleep suspends until its time, then completes on a resume", async () => {
+		const spec = await read("specs/sleep.json");
+		const loaded = fromJSON(spec as never, specRegistry as never);
+		expect(loaded.toJSON()).toEqual(spec as never);
+		let now = 0;
+		const clock = { now: () => now, sleep: async () => undefined };
+		const first = await loaded.start({ at: 5000 } as never, { clock } as never);
+		if (first.status !== "suspended") throw new Error("expected a suspension");
+		expect(first.waits.map((w) => w.until)).toEqual([1000]);
+		now = 1000;
+		const again = (await Promise.resolve(
+			loaded.resume(first.snapshot as never, { clock } as never),
+		).catch((e: unknown) => e)) as EsteiraError<"suspended">;
+		expect(again.details.waits.map((w) => w.until)).toEqual([5000]);
+		now = 5000;
+		expect(
+			await loaded.resume(again.details.snapshot as never, { clock } as never),
+		).toEqual({ rest: 1000, due: 5000 });
+	});
 
 	test("the checkout spec takes the other case of the strategy", async () => {
 		const spec = await read("specs/checkout.json");

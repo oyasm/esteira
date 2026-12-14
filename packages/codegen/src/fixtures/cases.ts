@@ -18,6 +18,7 @@ import {
 	long,
 	policies,
 	schemas,
+	sleeps,
 } from "./specs";
 
 export interface Run {
@@ -120,6 +121,12 @@ export const CASES: readonly Case[] = [
 			{ input: { n: 1, go: true, list: [1, 2] } },
 			{ input: { n: 2, go: false, list: [] } },
 		],
+	},
+	{
+		name: "sleeps",
+		spec: sleeps,
+		fixture: "examples",
+		runs: [{ input: { at: 5_000 }, signal: null }],
 	},
 	{
 		name: "schemas",

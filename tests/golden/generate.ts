@@ -281,4 +281,16 @@ const collectSpec: PipeSpec = {
 	],
 };
 await save("specs/collect.json", collectSpec);
+
+/** 1.0: a durable sleep, for ms and until a time read from the state. */
+const sleepSpec: PipeSpec = {
+	name: "sleep-json",
+	mode: "async",
+	stages: [
+		{ rest: { sleep: { for: 1000 } } },
+		{ due: { sleep: { until: "$input.at" } } },
+		{ done: { value: { rest: "$rest", due: "$due" } } },
+	],
+};
+await save("specs/sleep.json", sleepSpec);
 console.log("specs written");

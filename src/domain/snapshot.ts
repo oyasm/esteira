@@ -19,6 +19,11 @@ export interface SuspendedWait {
 	readonly data?: unknown;
 	/** When the host should act, in ms of the run clock (the time of the suspension plus the declared deadline). */
 	readonly deadline?: number;
+	/**
+	 * A sleep: the time it wakes up, in ms of the run clock. A resume from then on completes it without a
+	 * signal; before, it suspends again with the same token. A signal wakes it early.
+	 */
+	readonly until?: number;
 }
 
 /** A wait a suspended run is waiting on (EsteiraError "suspended", RunOutcome "suspended"). */

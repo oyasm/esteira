@@ -33,6 +33,56 @@ function newWait(f: Frame, node: WaitNode, data: unknown): SuspendedWait {
 	return wait;
 }
 
+/** The time a sleep wakes up, from its declaration: a time of the run clock (a Date is read as its time). */
+function wakeTime(
+	d: Driver,
+	f: Frame,
+	node: WaitNode,
+	wake: NonNullable<WaitNode["wake"]>,
+	level: Level,
+	scope: Scope,
+	attempt: number,
+): Maybe<number> {
+	if ("for" in wake) return f.clock.now() + wake.for;
+	return chain(
+		invoke(d, f, wake.until, node, level, scope, attempt, "step"),
+		(value) => {
+			const time = value instanceof Date ? value.getTime() : value;
+			if (typeof time !== "number" || !Number.isFinite(time))
+				throw new TypeError(
+					`esteira: the sleep.until of "${node.path}" must give a time (ms or a Date)`,
+				);
+			return time;
+		},
+	);
+}
+
+/**
+ * One attempt of a sleep: woken by a signal, or by a resume once its time has come, it gives the time it woke
+ * up; else it suspends (again with the token and the time the snapshot kept).
+ */
+function runSleep(
+	d: Driver,
+	f: Frame,
+	node: WaitNode,
+	wake: NonNullable<WaitNode["wake"]>,
+	level: Level,
+	scope: Scope,
+	attempt: number,
+): Maybe<unknown> {
+	const path = node.path;
+	const now = f.clock.now();
+	if (f.signals?.has(path)) return now;
+	const kept = f.waiting?.get(path);
+	if (kept) {
+		if (kept.until !== undefined && kept.until <= now) return now;
+		return suspend(f, node, kept);
+	}
+	return chain(wakeTime(d, f, node, wake, level, scope, attempt), (until) =>
+		suspend(f, node, { token: newRunId(), until }),
+	);
+}
+
 /** One attempt of a wait: its signal, or the suspension. */
 export function runWait(
 	_r: Runners,
@@ -43,6 +93,7 @@ export function runWait(
 	scope: Scope,
 	attempt: number,
 ): Maybe<unknown> {
+	if (node.wake) return runSleep(d, f, node, node.wake, level, scope, attempt);
 	const path = node.path;
 	if (f.signals?.has(path)) return f.signals.get(path);
 	const kept = f.waiting?.get(path);

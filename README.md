@@ -306,6 +306,15 @@ const order = pipe("order", { input: z.object({ id: z.string() }) })({
 - `.pipe(...)` keeps both schemas: it continues the same pipe.
 - In JSON, `"input"` and `"output"` at the root of the spec, and `"wait": { "validate": name }`, name schemas in `registry.schemas`; `toJSON` writes the names back.
 
+### Sleep
+
+```ts
+{ cooldown: { sleep: { for: 3 * 86_400_000 } } }
+{ reminder: { sleep: { until: (s) => s.order.dueAt } } } // ms of the run clock, or a Date
+```
+
+A durable sleep: it always suspends, like a wait, and the waits of the suspension carry the time it wakes up (`until`, ms of the run clock). A `resume` from that time on completes it with no signal, and its output is the time it woke up; a `resume` before suspends again with the same token; a signal for its path wakes it early. Nothing sleeps in the process: with the durable engine and a `Scheduler`, a sleep becomes a `"wake"` job and `engine.fire` resumes the run when it is due. In JSON: `{ "sleep": { "for": ms } }` or `{ "sleep": { "until": path or expression } }`.
+
 ### Undo
 
 `{ charge: { run: chargeCard, undo: (c: Charge) => refund(c) } }` compensates a step that completed when the run fails later: see [compensation (saga)](https://github.com/oyasm/esteira/blob/main/docs/guides/saga.md).

@@ -210,6 +210,33 @@ describe("createEngine", () => {
 		expect(effects).toEqual(["hold o1", "release h-o1"]);
 	});
 
+	test("a sleep becomes a wake job; a due job resumes the run past it", async () => {
+		const clock = manualClock(1000);
+		const scheduler = manualScheduler();
+		const nap = pipe<number, number>("nap")(
+			{ rest: { sleep: { for: 300 } } },
+			{ done: (s) => s.input + s.rest },
+		);
+		const engine = createEngine({
+			pipes: { nap },
+			store: memoryStore(),
+			scheduler,
+			clock,
+		});
+		const run = await engine.start("nap", 1);
+		expect(run.status).toBe("suspended");
+		expect(run.waits[0]?.until).toBe(1300);
+		expect(scheduler.due(Infinity)).toEqual([
+			{ at: 1300, runId: run.runId, reason: "wake" },
+		]);
+		const job = scheduler.due(Infinity)[0] as Job;
+		expect((await engine.fire(job))?.status).toBe("suspended"); // not due yet
+		await clock.advance(300);
+		const woke = await engine.fire(job);
+		expect(woke).toMatchObject({ status: "ok", output: 1301 });
+		expect((await engine.fire(job))?.status).toBe("ok"); // a second delivery does nothing
+	});
+
 	test("an idempotency key gives the same run back without running it again", async () => {
 		const { engine, effects } = setup();
 		const first = await engine.start(

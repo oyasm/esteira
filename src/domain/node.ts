@@ -170,6 +170,11 @@ export interface WaitNode extends NodeBase<"wait"> {
 	readonly validate?: (raw: unknown) => unknown;
 	/** Ms after the suspension by which the host should act; data for the host, the run never sleeps. */
 	readonly deadline?: number;
+	/**
+	 * A sleep ({ sleep: { for } | { until } }): the time it wakes up, as ms after the suspension or as a time of
+	 * the run clock computed from the state. Without it the node is a wait for a signal.
+	 */
+	readonly wake?: { readonly for: number } | { readonly until: NodeFn };
 }
 
 /** @internal Each kind and its node type: the table the kind definitions are typed against. */

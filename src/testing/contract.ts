@@ -317,6 +317,11 @@ export function schedulerContract(
 			expect(scheduler.due(10).map((j) => j.runId)).toEqual(["a"]);
 			expect(scheduler.due(20).map((j) => j.runId)).toEqual(["a", "b"]);
 		});
+		test("a job keeps its reason, wake included", async () => {
+			const scheduler = make();
+			await scheduler.schedule({ at: 5, runId: "w", reason: "wake" });
+			expect(scheduler.due(5).map((j) => j.reason)).toEqual(["wake"]);
+		});
 		test("cancel drops a job that has not fired; an unknown id is not an error", async () => {
 			const scheduler = make();
 			const id = await scheduler.schedule({

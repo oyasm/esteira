@@ -223,6 +223,7 @@ function mapOf(node: MapNode, ix: Index): NodeSpec {
  * data or validate is a TypeScript function is opaque.
  */
 function waitOf(node: WaitNode, ix: Index): NodeSpec {
+	if (node.wake) return sleepSpec(node, node.wake);
 	const body: { data?: Template; validate?: string; deadline?: number } = {};
 	if (node.data) {
 		const tag = tags.get(node.data);
@@ -244,6 +245,17 @@ function waitOf(node: WaitNode, ix: Index): NodeSpec {
 	}
 	if (node.deadline !== undefined) body.deadline = node.deadline;
 	return { wait: body };
+}
+
+/** { sleep: { for } } as it is; { sleep: { until } } from its tag, else opaque ("sleep.until"). */
+function sleepSpec(
+	node: WaitNode,
+	wake: NonNullable<WaitNode["wake"]>,
+): NodeSpec {
+	if ("for" in wake) return { sleep: { for: wake.for } };
+	const tag = tags.get(wake.until);
+	if (tag?.kind !== "wake") return opaque(node, "sleep.until");
+	return { sleep: { until: tag.source } };
 }
 
 function whenOf(node: WhenNode, ix: Index): NodeSpec {

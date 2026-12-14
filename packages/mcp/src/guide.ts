@@ -86,6 +86,7 @@ Step names cannot be empty, contain \`/ : + ( )\`, start with \`$\` or \`~\`, or
 | Strategy | \`{ "strategy": path or expression, "cases": { key: node }, "otherwise"?: node }\` | the output of the chosen case |
 | Map | \`{ "map": path or expression, "run": node, "concurrency"?, "settle"? }\` | the list of results |
 | Wait | \`{ "wait": { "data"?: template, "validate"?: name, "deadline"?: ms } }\` | the payload of the signal |
+| Sleep | \`{ "sleep": { "for": ms } }\` or \`{ "sleep": { "until": path or expression } }\` | the time it woke up (ms) |
 
 - **Function.** Without \`from\` the function receives the whole state and the context; with \`from\` it
   receives the resolved value.
@@ -100,6 +101,9 @@ Step names cannot be empty, contain \`/ : + ( )\`, start with \`$\` or \`~\`, or
 - **Wait.** The run stops there (status \`suspended\`) until it is resumed with a signal for that step. The
   function named in \`validate\` receives the payload and returns the output, or throws to refuse it. A name
   that is not a function but a schema in \`registry.schemas\` checks the payload with that schema.
+- **Sleep.** A durable sleep: the run suspends with the time it wakes up (\`until\` in its waits). Resumed from
+  that time on, with no signal, it goes on; resumed before, it suspends again. A signal for that step wakes it
+  early. \`until\` reads the state like a \`when\` and must give ms or a date.
 - **Parallel group.** Every branch reads the state from before the group and adds its own key. With
   \`"settle": true\` each branch adds \`{ "ok", "value" }\` or \`{ "ok": false, "error" }\`.
 - **Needs.** \`"needs": { "test": ["build"] }\` makes a branch wait for sibling branches. Inside it, \`$build\`

@@ -28,7 +28,8 @@ const CEILING: Record<Mode, Record<string, number>> = {
 		// (src/domain/schema.ts and the schema branches); the package case did not move (701).
 		"one stage": 10_900,
 		"twelve stages plain": 22_400,
-		"twelve stages mixed": 31_500,
+		// 2026-12-14 (1.0: the sleep node shape joins NodeV): 29,679 (TS 5.9) / 31,636 (TS 7).
+		"twelve stages mixed": 34_800,
 		checkout: 26_100,
 		// 2026-12-14 (1.0: retry.until, Standard Schema, settle on a node): 60,988 (TS 5.9) / 63,101 (TS 7), from
 		// 61,849 before; still under LIMIT_CHAINED.
@@ -45,7 +46,8 @@ const CEILING: Record<Mode, Record<string, number>> = {
 		"twelve stages plain": 13_400,
 		"twelve stages mixed": 22_800,
 		checkout: 17_400,
-		"twenty-four chained mixed": 54_300,
+		// 2026-12-14 (1.0: retry.until, schemas, settle on a node, the sleep shape): 54,032 / 54,401 (TS 7).
+		"twenty-four chained mixed": 59_800,
 		"thirty-six chained plain": 67_700,
 		"chained checkout types": 24_000,
 		// 2026-12-01 (docs/plans/prova-needs): 2,663 (TS 5.9) / 2,661 (TS 7).

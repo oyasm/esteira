@@ -5,6 +5,7 @@
 
 import { childPointer, isRecord } from "@esteira/ui-model";
 import { useEditor, useSetField } from "./context";
+import { ExprEditor } from "./ExprEditor";
 import { NameSelect, NumberField } from "./fields";
 import { StageList } from "./StageList";
 import { TemplateField } from "./TemplateField";
@@ -89,6 +90,45 @@ export function WaitBody({ pointer, node, scopeId }: BodyProps) {
 				value={wait.deadline}
 				onChange={(next) => setField(childPointer(at, "deadline"), next)}
 			/>
+		</div>
+	);
+}
+
+/** A sleep: ms from the suspension, or until a time read from the state (a path or an expression). */
+export function SleepBody({ pointer, node, scopeId }: BodyProps) {
+	const setField = useSetField();
+	const sleep = isRecord(node.sleep) ? node.sleep : {};
+	const at = childPointer(pointer, "sleep");
+	const byTime = Object.hasOwn(sleep, "until");
+	return (
+		<div className="body sleep">
+			<label className="field">
+				<input
+					type="checkbox"
+					checked={byTime}
+					onChange={(event) =>
+						setField(
+							at,
+							event.target.checked ? { until: "$input" } : { for: 60_000 },
+						)
+					}
+				/>
+				<span>until a time from the state</span>
+			</label>
+			{byTime ? (
+				<ExprEditor
+					label="until"
+					value={sleep.until}
+					scopeId={scopeId}
+					onChange={(next) => setField(childPointer(at, "until"), next)}
+				/>
+			) : (
+				<NumberField
+					label="for (ms)"
+					value={sleep.for}
+					onChange={(next) => setField(childPointer(at, "for"), next)}
+				/>
+			)}
 		</div>
 	);
 }

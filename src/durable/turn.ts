@@ -235,7 +235,10 @@ export async function cancelTurn(
 	return turn.current();
 }
 
-/** Schedules a "deadline" job for each wait with a deadline that the run was not already waiting on. */
+/**
+ * Schedules a "deadline" job for each wait with a deadline, and a "wake" job for each sleep, that the run was not
+ * already waiting on.
+ */
 async function scheduleDeadlines(
 	deps: Deps,
 	record: RunRecord,
@@ -244,11 +247,18 @@ async function scheduleDeadlines(
 	if (!deps.scheduler || record.status !== "suspended") return;
 	const known = new Set(before.map((wait) => wait.token));
 	for (const wait of record.waits) {
-		if (wait.deadline === undefined || known.has(wait.token)) continue;
-		await deps.scheduler.schedule({
-			at: wait.deadline,
-			runId: record.runId,
-			reason: "deadline",
-		});
+		if (known.has(wait.token)) continue;
+		if (wait.deadline !== undefined)
+			await deps.scheduler.schedule({
+				at: wait.deadline,
+				runId: record.runId,
+				reason: "deadline",
+			});
+		if (wait.until !== undefined)
+			await deps.scheduler.schedule({
+				at: wait.until,
+				runId: record.runId,
+				reason: "wake",
+			});
 	}
 }

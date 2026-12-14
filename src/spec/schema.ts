@@ -72,6 +72,17 @@ const nodes: Schema[] = [
 		},
 		["wait"],
 	),
+	only(
+		{
+			sleep: {
+				oneOf: [
+					only({ for: { type: "number", minimum: 0 } }, ["for"]),
+					only({ until: condition }, ["until"]),
+				],
+			},
+		},
+		["sleep"],
+	),
 ];
 
 const pipeProperties: Schema = {

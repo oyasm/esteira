@@ -23,7 +23,7 @@ import type {
 import { functionOf, lookup } from "./build-lookup";
 import { policyKeys, policyOf, withPolicy } from "./build-policy";
 import { listOf, predicateOf, selectorOf } from "./build-sources";
-import { waitOf } from "./build-wait";
+import { sleepOf, waitOf } from "./build-wait";
 import { invalidSpec } from "./errors";
 import { compileTemplate, type State } from "./paths";
 import { NO_CTX, namedSchema, tagged } from "./tags";
@@ -223,6 +223,7 @@ const BUILD: { readonly [S in SpecShape]: BuildFn } = {
 	when: (b, s, path, level) => b.when(s, path, level),
 	map: (b, s, path, level) => b.map(s, path, level),
 	wait: (b, s) => waitOf(b.registry, s),
+	sleep: (_b, s) => sleepOf(s),
 };
 
 /** The shape of a validated spec node, which has exactly one shape key (when, as the last branch was before). */

@@ -101,7 +101,8 @@ export interface Engine {
 	cancel(runId: string): Promise<RunRecord>;
 	/**
 	 * Delivers a due job of the Scheduler. "deadline": cancels the run if it is still suspended at a wait whose
-	 * deadline has passed; "retry": retries a failed run; "resume": takes over a "running" run. A job that no
+	 * deadline has passed; "wake": resumes a run suspended at a sleep whose time has come (with no signal: the
+	 * sleeps that are due complete, the other waits suspend again with their tokens); "retry": retries a failed run; "resume": takes over a "running" run. A job that no
 	 * longer applies does nothing; resolves the run as it is now (undefined when it does not exist). A run
 	 * that another worker took first ("conflict"), or that no version of the pipe can resume
 	 * ("snapshot-mismatch": the cancel or retry is refused before the claim), is left as it is and resolved,
@@ -190,6 +191,20 @@ export function createEngine(options: EngineOptions): Engine {
 		return record;
 	};
 
+	/** A "wake" job: resumes a suspended run with no signal (its due sleeps complete, the rest suspends again). */
+	const wake = async (runId: string): Promise<RunRecord> => {
+		const record = await load(runId, ["suspended"]);
+		const resolved = resolveRun(pipes, record);
+		const { pipe, snapshot } = resolved;
+		const claimed = await claim(deps, record, {
+			status: "running",
+			...claimOf(record, resolved),
+		});
+		return runTurn(deps, claimed, pipe, (o) =>
+			snapshot ? pipe.resume(snapshot, o) : pipe.run(record.input, o),
+		);
+	};
+
 	const engine: Engine = {
 		async start(name, input, start = {}) {
 			const { current: pipe, version } = versionsNamed(pipes, name);
@@ -262,6 +277,7 @@ export function createEngine(options: EngineOptions): Engine {
 			const record = await store.get(job.runId);
 			if (!record || !applies(job, record, deps.clock.now())) return record;
 			try {
+				if (job.reason === "wake") return await wake(job.runId);
 				return job.reason === "deadline"
 					? await engine.cancel(job.runId)
 					: await engine.retry(job.runId);
@@ -310,6 +326,11 @@ function applies(job: Job, record: RunRecord, now: number): boolean {
 			return (
 				record.status === "suspended" &&
 				record.waits.some((w) => w.deadline !== undefined && w.deadline <= now)
+			);
+		case "wake":
+			return (
+				record.status === "suspended" &&
+				record.waits.some((w) => w.until !== undefined && w.until <= now)
 			);
 		case "retry":
 			return record.status === "error";

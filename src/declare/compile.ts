@@ -33,7 +33,7 @@ import {
 	noAsyncInSync,
 	validateName,
 } from "./compile-options";
-import { compileWait } from "./compile-wait";
+import { compileSleep, compileWait } from "./compile-wait";
 import {
 	type NodeShape,
 	type PipeDef,
@@ -166,6 +166,7 @@ const COMPILE: {
 		compileStrategy(literalOf(value, at), at, compileValue),
 	map: (value, at) => compileMap(literalOf(value, at), at, compileValue),
 	wait: (value, at) => compileWait(literalOf(value, at), at),
+	sleep: (value, at) => compileSleep(literalOf(value, at), at),
 };
 
 function compileValue(value: unknown, at: At): CompiledNode {

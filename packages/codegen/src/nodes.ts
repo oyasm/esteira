@@ -250,6 +250,18 @@ function waitCode(gen: Generator, s: Spec, level: Level): Code {
 	return object([["wait", object(entries)]]);
 }
 
+/** { sleep: { for } } as it is; { sleep: { until } } with until as a lambda over the state. */
+function sleepCode(s: Spec, level: Level): Code {
+	const body = specAt(s, "sleep");
+	if (body.until === undefined)
+		return object([["sleep", object([["for", JSON.stringify(body.for)]])]]);
+	const until = lambda(
+		level,
+		`(${sourceCode(body.until, level.scope)}) as number | Date`,
+	);
+	return object([["sleep", object([["until", until]])]]);
+}
+
 type Build = (gen: Generator, s: Spec, path: string, level: Level) => Code;
 
 /** The code of each shape, in the order fromJSON tells them apart (a when has none of the others). */
@@ -260,6 +272,7 @@ const SHAPES: readonly (readonly [string, Build])[] = [
 	["value", (gen, s, _path, level) => valueNode(gen, s, level)],
 	["map", mapCode],
 	["wait", (gen, s, _path, level) => waitCode(gen, s, level)],
+	["sleep", (_gen, s, _path, level) => sleepCode(s, level)],
 	["when", whenCode],
 ];
 

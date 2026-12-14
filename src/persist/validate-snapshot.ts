@@ -62,11 +62,12 @@ const isTrailEntry = (entry: unknown): entry is TrailEntry =>
 	typeof entry.path === "string" &&
 	typeof entry.status === "string";
 
-/** A wait of snapshot.suspended: { token, data?, deadline? }. */
+/** A wait of snapshot.suspended: { token, data?, deadline?, until? }. */
 const isSuspendedWait = (value: unknown): boolean =>
 	isRecord(value) &&
 	typeof value.token === "string" &&
-	(value.deadline === undefined || typeof value.deadline === "number");
+	(value.deadline === undefined || typeof value.deadline === "number") &&
+	(value.until === undefined || typeof value.until === "number");
 
 /**
  * format and suspended: a snapshot without format is of the first format and has no suspended; one of
@@ -114,7 +115,7 @@ function shapeError(snapshot: unknown): EsteiraError<"snapshot-mismatch"> {
 		return shape(`snapshot.suspended needs format "${SNAPSHOT_FORMAT}"`);
 	if (snapshot.suspended !== undefined && !isFormatted(snapshot))
 		return shape(
-			"snapshot.suspended must map paths to { token, data?, deadline? }",
+			"snapshot.suspended must map paths to { token, data?, deadline?, until? }",
 		);
 	return shape("snapshot.trail must be an array of { path, status }");
 }

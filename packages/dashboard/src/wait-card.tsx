@@ -1,6 +1,6 @@
 /**
  * WaitCard: one wait a run is suspended at, with the form (or the JSON textarea) for its answer and the
- * Approve and Reject buttons. Layer: dashboard
+ * Approve and Reject buttons; a sleep shows when it wakes up and a Wake now button (a signal wakes it early). Layer: dashboard
  */
 import { useState } from "react";
 import { show } from "./format";
@@ -120,6 +120,44 @@ function AnswerField({ draft, token }: { draft: Answer; token: string }) {
  * field, bad JSON) or the refusal of the server shows under the field, and the answer is kept for a new try.
  */
 export function WaitCard(props: WaitCardProps) {
+	if (props.wait.until !== undefined)
+		return <SleepCard {...props} until={props.wait.until} />;
+	return <AnswerCard {...props} />;
+}
+
+/** A sleep: when it wakes up (the engine resumes the run then), and a button that wakes it now. */
+function SleepCard(props: WaitCardProps & { until: number }) {
+	const { wait, busy, refusal, answer, until } = props;
+	return (
+		<div className="ed-wait" data-sleep="">
+			<strong>{wait.path}</strong>
+			<p>
+				Sleeps until{" "}
+				<time dateTime={new Date(until).toISOString()}>
+					{new Date(until).toISOString()}
+				</time>
+			</p>
+			{refusal && (
+				<p className="ed-error" role="alert">
+					{refusal}
+				</p>
+			)}
+			<div className="ed-buttons">
+				<button
+					type="button"
+					className="ed-primary"
+					disabled={busy}
+					onClick={() => answer(wait, null)}
+				>
+					Wake now
+				</button>
+			</div>
+		</div>
+	);
+}
+
+/** A wait for a signal: its data, the answer field and Approve and Reject. */
+function AnswerCard(props: WaitCardProps) {
 	const { wait, busy, refusal } = props;
 	const draft = useAnswer(props);
 	const message = draft.problem ?? refusal;

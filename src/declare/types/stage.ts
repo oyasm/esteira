@@ -347,6 +347,31 @@ export type Wait<S, M extends Mode> = {
 	};
 };
 
+// ---------- sleep ----------
+
+/**
+ * { sleep: { for: ms } } or { sleep: { until: (s) => time } }: a durable sleep. It always suspends (like a
+ * wait), with the time it wakes up in the waits (`until`, ms of the run clock). A resume from that time on
+ * completes it without a signal, and its output is the time it woke up; a resume before suspends again with the
+ * same token; a signal for its path wakes it early. Nothing sleeps in the process: the host (or the durable
+ * engine, with its scheduler) resumes the run.
+ * @example { cooldown: { sleep: { for: 3 * 86_400_000 } } }
+ */
+export type Sleep<S, M extends Mode> = {
+	/** How long, or until when. */
+	sleep:
+		| {
+				/** Ms from the suspension. */
+				for: number;
+				until?: never;
+		  }
+		| {
+				/** The time it wakes up, from the state: ms of the run clock, or a Date. */
+				until: (state: S, ctx: Ctx<S>) => Ret<M>;
+				for?: never;
+		  };
+};
+
 /** Anything that can be the value of a step key in a pipe whose state is S. */
 export type NodeV<S, M extends Mode> =
 	| Target<S, M>
@@ -354,7 +379,8 @@ export type NodeV<S, M extends Mode> =
 	| When<S, M>
 	| Strategy<S, M>
 	| MapItems<S, M>
-	| Wait<S, M>;
+	| Wait<S, M>
+	| Sleep<S, M>;
 
 type Forbidden = "/" | ":" | "+" | "(" | ")";
 /** Keys already in the state (including "input"), "parallel" and malformed keys must be never. */
@@ -452,7 +478,9 @@ export type OutOf<V> = V extends { readonly [pipeTypes]: { out: infer O } }
 								? Awaited<P>
 								: V extends { wait: unknown }
 									? unknown
-									: never;
+									: V extends { sleep: unknown }
+										? number
+										: never;
 
 /** The output a Standard Schema declares, or unknown. */
 type SchemaOutput<T> = T extends { readonly output: infer P } ? P : unknown;

@@ -13,6 +13,7 @@ const SHAPES: readonly NodeShape[] = [
 	"value",
 	"map",
 	"wait",
+	"sleep",
 	"opaque",
 ];
 

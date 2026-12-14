@@ -187,6 +187,17 @@ export const expressions = {
 	],
 } as PipeSpec;
 
+/** Sleeps: for ms, and until a time read from the state; both woken by the signal of the case. */
+export const sleeps: PipeSpec = {
+	name: "sleeps",
+	mode: "async",
+	stages: [
+		{ rest: { sleep: { for: 100 } } },
+		{ due: { sleep: { until: "$input.at" } } },
+		{ out: { value: { rest: "$rest", due: "$due" } } },
+	],
+};
+
 /** Standard Schemas: the root input and output, and a wait validated by a schema. */
 export const schemas: PipeSpec = {
 	name: "schemas",

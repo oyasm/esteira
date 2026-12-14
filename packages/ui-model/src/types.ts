@@ -82,6 +82,7 @@ export type NodeShape =
 	| "value"
 	| "map"
 	| "wait"
+	| "sleep"
 	| "opaque";
 
 /** What a JSON Pointer can select: a pipe spec (the root or an inline pipe), a stage, a parallel stage or a node. */

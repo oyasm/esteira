@@ -55,6 +55,7 @@ interface Hashed {
 	snapshot?: false;
 	settle?: true;
 	outcome?: true;
+	sleep?: true;
 }
 
 /**

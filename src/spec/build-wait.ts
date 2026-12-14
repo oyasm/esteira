@@ -3,10 +3,26 @@
  * (both tagged, so toJSON writes them back) or else the registered schema, deadline as it is.
  * Layer: spec.
  */
-import type { Registry, Template } from "../types";
+import type { Expr } from "../domain/expr";
+import type { Registry, SpecPath, Template } from "../types";
 import { functionOf } from "./build-lookup";
-import { compileTemplate, type State } from "./paths";
+import { compileSource, compileTemplate, type State } from "./paths";
 import { NO_CTX, namedSchema, tagged } from "./tags";
+
+/** { sleep: { for } | { until } } from a validated spec node; until reads the state, tagged for toJSON. */
+export function sleepOf(s: Record<string, unknown>): unknown {
+	const body = s.sleep as { for?: number; until?: SpecPath | Expr };
+	if (body.until === undefined) return { sleep: { for: body.for } };
+	const resolve = compileSource(body.until);
+	return {
+		sleep: {
+			until: tagged((state: State, ctx = NO_CTX) => resolve(state, ctx), {
+				kind: "wake",
+				source: body.until,
+			}),
+		},
+	};
+}
 
 /** { wait: { data?, validate?, deadline? } } from a validated spec node. */
 export function waitOf(

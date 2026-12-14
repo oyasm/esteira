@@ -40,7 +40,8 @@ export type NodeShape =
 	| "when"
 	| "strategy"
 	| "map"
-	| "wait";
+	| "wait"
+	| "sleep";
 
 /** @internal A shape written as an object literal, told apart by one key. */
 export type LiteralShape = Exclude<NodeShape, "function" | "pipe">;
@@ -86,6 +87,7 @@ export const LITERAL_SHAPES: { readonly [S in LiteralShape]: LiteralDef } = {
 		],
 	},
 	wait: { key: "wait", accepts: ["wait"] },
+	sleep: { key: "sleep", accepts: ["sleep"] },
 };
 
 const isLiteralShape = (name: string): name is LiteralShape =>

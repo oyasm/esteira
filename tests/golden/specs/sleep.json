@@ -1,0 +1,28 @@
+{
+	"name": "sleep-json",
+	"mode": "async",
+	"stages": [
+		{
+			"rest": {
+				"sleep": {
+					"for": 1000
+				}
+			}
+		},
+		{
+			"due": {
+				"sleep": {
+					"until": "$input.at"
+				}
+			}
+		},
+		{
+			"done": {
+				"value": {
+					"rest": "$rest",
+					"due": "$due"
+				}
+			}
+		}
+	]
+}

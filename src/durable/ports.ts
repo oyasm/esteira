@@ -130,9 +130,10 @@ export interface EventStore {
 }
 
 /**
- * A job of the scheduler: run engine.fire(job) at `at`. "deadline": a wait of the run has reached its deadline
- * (the engine schedules these); "retry" and "resume" are for hosts: retry a failed run later, or resume a
- * "running" run whose worker died.
+ * A job of the scheduler: run engine.fire(job) at `at`. "deadline": a wait of the run has reached its deadline;
+ * "wake": a sleep of the run has reached its time (the engine schedules these two); "retry" and "resume" are for
+ * hosts: retry a failed run later, or resume a "running" run whose worker died.
+ * @remarks open union: `reason` may gain members in a minor version; a switch over it needs a default.
  */
 export interface Job {
 	/** When the job is due, in ms of the engine clock. */
@@ -140,7 +141,7 @@ export interface Job {
 	/** The run the job is for. */
 	runId: string;
 	/** What the engine does when the job fires. */
-	reason: "deadline" | "retry" | "resume";
+	reason: "deadline" | "wake" | "retry" | "resume";
 }
 
 /**

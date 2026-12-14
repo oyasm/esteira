@@ -18,6 +18,7 @@ export type NewKind =
 	| "strategy"
 	| "map"
 	| "wait"
+	| "sleep"
 	| "pipe";
 
 /** The kinds of node, in the order the menus list them. */
@@ -28,6 +29,7 @@ export const NODE_KINDS: readonly NewKind[] = [
 	"strategy",
 	"map",
 	"wait",
+	"sleep",
 	"pipe",
 ];
 
@@ -48,6 +50,8 @@ export function newNode(kind: NewKind, manifest: RegistryManifest): NodeSpec {
 			return { map: "$input", run: leaf };
 		case "wait":
 			return { wait: {} };
+		case "sleep":
+			return { sleep: { for: 60_000 } };
 		case "pipe":
 			return {
 				pipe: Object.keys(manifest.pipes ?? {})[0] ?? {

@@ -76,6 +76,44 @@ function deadlineOf(value: unknown, at: At): { deadline?: number } {
 	return { deadline: value };
 }
 
+/**
+ * { sleep: { for: ms } | { sleep: { until: (state, ctx) => time } } }: a wait that wakes up by itself. It always
+ * suspends; a resume from its time on completes it with the time it woke up, a signal wakes it early.
+ */
+export function compileSleep(value: Record<string, unknown>, at: At): WaitNode {
+	const body = value.sleep;
+	const keys = isPlainObject(body) ? Object.keys(body) : [];
+	if (
+		!isPlainObject(body) ||
+		keys.length !== 1 ||
+		(keys[0] !== "for" && keys[0] !== "until")
+	)
+		throw declarationError(
+			"invalid-node",
+			"sleep must be { for: ms } or { until: (state) => time }",
+			at,
+		);
+	let wake: NonNullable<WaitNode["wake"]>;
+	if (keys[0] === "for") {
+		const ms = body.for;
+		if (!(typeof ms === "number" && Number.isFinite(ms) && ms >= 0))
+			throw declarationError(
+				"invalid-option",
+				"sleep.for must be a number of ms >= 0",
+				at,
+			);
+		wake = { for: ms };
+	} else {
+		needFunction(body.until, at, "sleep.until");
+		noAsyncInSync(body.until, at, "sleep.until");
+		wake = { until: body.until };
+	}
+	return finish(
+		{ kind: "wait", name: at.name, path: at.path, mode: at.mode, wake },
+		value,
+	);
+}
+
 export function compileWait(value: Record<string, unknown>, at: At): WaitNode {
 	const body = bodyOf(value.wait, at);
 	return finish(

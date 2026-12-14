@@ -23,7 +23,7 @@ import {
 	type Walker,
 } from "./validate-shared";
 import { checkCondition, checkTemplate } from "./validate-template";
-import { checkWaitNode } from "./validate-wait";
+import { checkSleepNode, checkWaitNode } from "./validate-wait";
 
 /** Where a node sits: its JSON pointer, its path in the pipe, the steps it can read and its mode. */
 interface Site {
@@ -292,6 +292,7 @@ const CHECK_BODY: {
 	},
 	map: checkMapNode,
 	wait: checkWaitNode,
+	sleep: checkSleepNode,
 };
 
 /** One node of a spec: its kind, its keys, its body and its policy. */

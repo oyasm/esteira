@@ -90,6 +90,7 @@ type Kinds =
 	| "value"
 	| "map"
 	| "wait"
+	| "sleep"
 	| "opaque";
 
 export type UseSpec = SpecPolicy &
@@ -167,6 +168,16 @@ export type WaitSpec = Not<Exclude<Kinds, "wait">> & {
 		readonly deadline?: number;
 	};
 };
+/**
+ * { sleep: { for: ms } } or { sleep: { until: path | Expr } }: a durable sleep. It suspends the run with the time
+ * it wakes up (`until` in the waits, ms of the run clock); a resume from then on completes it, and its output is
+ * the time it woke up. until reads the state, like a when, and must give ms or a Date.
+ */
+export type SleepSpec = Not<Exclude<Kinds, "sleep">> & {
+	readonly sleep:
+		| { readonly for: number; readonly until?: never }
+		| { readonly until: SpecPath | Expr; readonly for?: never };
+};
 /** Produced by toJSON() only; fromJSON() rejects it. */
 export type OpaqueSpec = Not<Exclude<Kinds, "opaque">> & {
 	readonly opaque: NodeKind;
@@ -185,6 +196,7 @@ export type OpaqueReason =
 	| "capture"
 	| "map"
 	| "wait"
+	| "sleep.until"
 	| "undo";
 
 export type NodeSpec =
@@ -195,6 +207,7 @@ export type NodeSpec =
 	| ValueSpec
 	| MapSpec
 	| WaitSpec
+	| SleepSpec
 	| OpaqueSpec;
 
 export interface ParallelSpec {

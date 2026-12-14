@@ -16,6 +16,7 @@ export type Tag =
 	| { kind: "codec"; name: string }
 	| { kind: "retryWhen"; name: string }
 	| { kind: "until"; source: SpecPath | Expr }
+	| { kind: "wake"; source: SpecPath | Expr }
 	| { kind: "undo"; name: string };
 
 // biome-ignore lint/complexity/noBannedTypes: tags are keyed by function identity
