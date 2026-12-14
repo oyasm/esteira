@@ -1,6 +1,6 @@
 {
 	"name": "@esteira/core",
-	"version": "0.9.0",
+	"version": "1.0.0",
 	"description": "Typed pipes of named steps: which steps exist, which ran, where it is, which branch it took and where to resume.",
 	"keywords": [
 		"pipeline",

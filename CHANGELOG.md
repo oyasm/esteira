@@ -2,7 +2,7 @@
 
 The stable packages: `@esteira/core`, `@esteira/http`, `@esteira/otel`, `@esteira/codegen` and `@esteira/cli`. The experimental ones (`ui-model`, `dashboard`, `editor`, `mcp`) have their own in [packages/CHANGELOG.md](packages/CHANGELOG.md) from 0.10 on. Add what changes under `## Unreleased`; the release workflow renames that section to the version it publishes.
 
-## Unreleased
+## 1.0.0 (2026-12-14)
 
 - Releases are automatic. Every push to `main` publishes a prerelease on the npm dist-tag `next` (`npm install @esteira/core@next`), and a release is a manual run of `.github/workflows/publish.yml`, which authenticates by trusted publishing and publishes with provenance (it replaces `release.yml` and its `NPM_TOKEN`). See CONTRIBUTING.md, "Releasing".
 - The packages now have two versions: the stable group (`@esteira/core`, `http`, `otel`, `codegen`, `cli`) heads for 1.0, and the experimental group (`ui-model`, `dashboard`, `editor`, `mcp`) stays in 0.x with its own version and its own changelog, [packages/CHANGELOG.md](packages/CHANGELOG.md).

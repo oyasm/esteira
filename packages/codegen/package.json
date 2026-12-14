@@ -1,6 +1,6 @@
 {
 	"name": "@esteira/codegen",
-	"version": "0.9.0",
+	"version": "1.0.0",
 	"description": "Generates the TypeScript declaration of an esteira pipe from its JSON spec.",
 	"keywords": [
 		"esteira",
@@ -49,7 +49,7 @@
 		"build": "bun ../../scripts/build-package.ts codegen"
 	},
 	"peerDependencies": {
-		"@esteira/core": "^0.9.0"
+		"@esteira/core": "^1.0.0"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

@@ -56,7 +56,7 @@
 		"@esteira/ui-model": "^0.9.0"
 	},
 	"peerDependencies": {
-		"@esteira/core": "^0.9.0",
+		"@esteira/core": "^1.0.0",
 		"react": "^19",
 		"react-dom": "^19"
 	},
