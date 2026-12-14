@@ -108,6 +108,7 @@
 		"example:errors": "bun examples/errors.ts",
 		"example:long": "bun examples/long-flow.ts",
 		"example:ci": "bun examples/ci.ts",
+		"example:sleep": "bun examples/sleep.ts",
 		"example:node": "bun build examples/checkout.ts --target node --outdir .tmp/examples && node .tmp/examples/checkout.js all --plain --fast",
 		"pack:check": "bun scripts/pack-check.ts",
 		"smoke:tarball": "bun scripts/tarball-smoke.ts",

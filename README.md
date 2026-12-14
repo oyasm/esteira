@@ -313,7 +313,7 @@ const order = pipe("order", { input: z.object({ id: z.string() }) })({
 { reminder: { sleep: { until: (s) => s.order.dueAt } } } // ms of the run clock, or a Date
 ```
 
-A durable sleep: it always suspends, like a wait, and the waits of the suspension carry the time it wakes up (`until`, ms of the run clock). A `resume` from that time on completes it with no signal, and its output is the time it woke up; a `resume` before suspends again with the same token; a signal for its path wakes it early. Nothing sleeps in the process: with the durable engine and a `Scheduler`, a sleep becomes a `"wake"` job and `engine.fire` resumes the run when it is due. In JSON: `{ "sleep": { "for": ms } }` or `{ "sleep": { "until": path or expression } }`.
+A durable sleep: it always suspends, like a wait, and the waits of the suspension carry the time it wakes up (`until`, ms of the run clock). A `resume` from that time on completes it with no signal, and its output is the time it woke up; a `resume` before suspends again with the same token; a signal for its path wakes it early. Nothing sleeps in the process: with the durable engine and a `Scheduler`, a sleep becomes a `"wake"` job and `engine.fire` resumes the run when it is due. In JSON: `{ "sleep": { "for": ms } }` or `{ "sleep": { "until": path or expression } }`. `bun run example:sleep` runs a trial of seven days with the manual clock and scheduler of `@esteira/core/testing`.
 
 ### Undo
 
