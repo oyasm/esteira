@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import ts from "typescript-language-service";
 import { buildPackage, PACKAGES } from "./build-package";
+import { packedEntry } from "./npm-pack";
 
 const root = resolve(import.meta.dir, "..");
 const update = process.argv.includes("--update");
@@ -106,10 +107,9 @@ async function check(name: string): Promise<string[]> {
 	const problems: string[] = [];
 	buildPackage(name);
 	const pkg = (await Bun.file(join(dir, "package.json")).json()) as Manifest;
-	const [packed] = JSON.parse(
+	const packed = packedEntry<Packed>(
 		run(["npm", "pack", "--dry-run", "--json"], dir),
-	) as Packed[];
-	if (!packed) throw new Error(`${name}: npm pack gave no result`);
+	);
 	const paths = new Set(packed.files.map((file) => file.path));
 
 	for (const path of paths) {

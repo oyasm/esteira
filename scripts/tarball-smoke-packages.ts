@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildPackage, PACKAGES } from "./build-package";
+import { packedEntry } from "./npm-pack";
 
 const root = resolve(import.meta.dir, "..");
 const base = process.env.ESTEIRA_SMOKE_DIR ?? tmpdir();
@@ -96,10 +97,9 @@ function must(cmd: string[], cwd: string): string {
 }
 
 function pack(dir: string, to: string): string {
-	const [packed] = JSON.parse(
+	const packed = packedEntry<{ filename: string }>(
 		must(["npm", "pack", "--json", "--pack-destination", to], dir),
-	) as { filename: string }[];
-	if (!packed) throw new Error(`npm pack gave no result in ${dir}`);
+	);
 	return join(to, packed.filename.replace(/^@/, "").replace("/", "-"));
 }
 
