@@ -5,7 +5,8 @@
 
 import { childPointer, isRecord } from "@esteira/ui-model";
 import { useEditor, useSetField } from "./context";
-import { NameSelect, NumberField, TemplateField } from "./fields";
+import { NameSelect, NumberField } from "./fields";
+import { TemplateField } from "./TemplateField";
 import { StageList } from "./StageList";
 
 /** What every body gets: where its node is, the node, and the id of the $paths its fields suggest. */
