@@ -3,13 +3,15 @@
  * installs all the .tgz (plus the peers react, react-dom and @opentelemetry/api, from the registry) into an
  * empty project, and runs one .mjs on Node >= 22 and on Bun that imports every package and uses it once. The
  * esteira bin then draws and serializes a pipe of a module of that project, and the esteira-mcp bin answers an
- * initialize over stdio. The scratch directory is
+ * initialize over stdio. The types of every package are compiled with `skipLibCheck: false` (with @types/react,
+ * which a TypeScript project with React has). The scratch directory is
  * ESTEIRA_SMOKE_DIR or the system temporary directory. Layer: tooling (not shipped).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { buildPackage, PACKAGES } from "./build-package";
+import { checkConsumerTypes } from "./consumer-types";
 import { packedEntry } from "./npm-pack";
 
 const root = resolve(import.meta.dir, "..");
@@ -142,6 +144,7 @@ try {
 			...tarballs,
 			"react@^19",
 			"react-dom@^19",
+			"@types/react@^19",
 			"@opentelemetry/api@^1.9.0",
 			"--ignore-scripts",
 			"--no-audit",
@@ -157,6 +160,11 @@ try {
 		throw new Error(`Node >= 22 needed, found ${node}`);
 	console.log(must(["node", "smoke.mjs"], project));
 	console.log(must(["bun", "smoke.mjs"], project));
+
+	checkConsumerTypes(
+		project,
+		PACKAGES.map((name) => `@esteira/${name}`),
+	);
 
 	// the bin, as a user runs it
 	const bin = join(project, "node_modules/.bin/esteira");

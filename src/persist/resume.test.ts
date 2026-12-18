@@ -429,6 +429,8 @@ describe("delicate cases", () => {
 			p.run(1, { onSnapshot: () => {} }),
 		);
 		expect(snapshot.state).toEqual({ x: 9 });
+		// The branch aborted in the first run ignores the signal: it must end before the resume is measured.
+		while (active > 0) await new Promise((r) => setTimeout(r, 1));
 		fail = false;
 		max = 0;
 		expect(await p.resume(snapshot as never)).toEqual({
