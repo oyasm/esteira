@@ -1,18 +1,28 @@
 /**
  * Smoke from the tarball: `npm pack` into a scratch directory, installs the .tgz into an empty project
  * (npm install --ignore-scripts, falling back to bun add) and runs one .mjs on Node >= 22 and on Bun that
- * imports the five entries and runs a pipe, a monitor and a durable engine over memoryStore. The scratch
+ * imports the five entries and runs a pipe, a monitor and a durable engine over memoryStore. The types of the
+ * five entries are then compiled with `skipLibCheck: false`. The scratch
  * directory is ESTEIRA_SMOKE_DIR or the system temporary directory. Layer: tooling (not shipped).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { checkConsumerTypes } from "./consumer-types";
 import { packedEntry } from "./npm-pack";
 
 const root = resolve(import.meta.dir, "..");
 const base = process.env.ESTEIRA_SMOKE_DIR ?? tmpdir();
 mkdirSync(base, { recursive: true });
 const work = mkdtempSync(join(base, "esteira-tarball-"));
+
+const ENTRIES = [
+	"@esteira/core",
+	"@esteira/core/observe",
+	"@esteira/core/spec",
+	"@esteira/core/durable",
+	"@esteira/core/testing",
+];
 
 const SMOKE = `
 import assert from "node:assert/strict";
@@ -102,6 +112,7 @@ try {
 		throw new Error(`Node >= 22 needed, found ${node}`);
 	console.log(must(["node", "smoke.mjs"], project));
 	console.log(must(["bun", "smoke.mjs"], project));
+	checkConsumerTypes(project, ENTRIES);
 	console.log("tarball-smoke: ok");
 } finally {
 	rmSync(work, { recursive: true, force: true });

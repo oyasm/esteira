@@ -92,12 +92,12 @@ export interface PipeSchemas {
 
 const schemas = new WeakMap<CompiledPipe, PipeSchemas>();
 
-/** Keeps the schemas of a pipe with its compiled tree. */
+/** @internal Keeps the schemas of a pipe with its compiled tree. */
 export function setSchemas(pipe: CompiledPipe, value: PipeSchemas): void {
 	if (value.input || value.output) schemas.set(pipe, value);
 }
 
-/** The schemas of a compiled pipe, or undefined when it has none. */
+/** @internal The schemas of a compiled pipe, or undefined when it has none. */
 export function schemasOf(pipe: CompiledPipe): PipeSchemas | undefined {
 	return schemas.get(pipe);
 }
