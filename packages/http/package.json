@@ -1,6 +1,6 @@
 {
 	"name": "@esteira/http",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"description": "HTTP binding of esteira durable engines: a fetch handler (commands and SSE events) and a Transport that talks to it.",
 	"keywords": [
 		"esteira",
@@ -50,7 +50,7 @@
 		"build": "bun ../../scripts/build-package.ts http"
 	},
 	"peerDependencies": {
-		"@esteira/core": "^1.0.0"
+		"@esteira/core": "^1.0.1"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.4.4"

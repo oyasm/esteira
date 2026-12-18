@@ -50,7 +50,7 @@
 		"build": "bun ../../scripts/build-package.ts dashboard"
 	},
 	"peerDependencies": {
-		"@esteira/core": "^1.0.0",
+		"@esteira/core": "^1.0.1",
 		"react": "^19",
 		"react-dom": "^19"
 	},

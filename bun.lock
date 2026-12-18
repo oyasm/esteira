@@ -13,7 +13,7 @@
     },
     "packages/cli": {
       "name": "@esteira/cli",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "bin": {
         "esteira": "dist/main.js",
       },
@@ -27,17 +27,17 @@
         "ink-testing-library": "^4.0.0",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
       },
     },
     "packages/codegen": {
       "name": "@esteira/codegen",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
       },
     },
     "packages/dashboard": {
@@ -52,7 +52,7 @@
         "react-dom": "^19.3.1",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
         "react": "^19",
         "react-dom": "^19",
       },
@@ -74,19 +74,19 @@
         "react-dom": "^19.3.1",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
         "react": "^19",
         "react-dom": "^19",
       },
     },
     "packages/http": {
       "name": "@esteira/http",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "devDependencies": {
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
       },
     },
     "packages/mcp": {
@@ -96,8 +96,8 @@
         "esteira-mcp": "dist/main.js",
       },
       "dependencies": {
-        "@esteira/cli": "^1.0.0",
-        "@esteira/codegen": "^1.0.0",
+        "@esteira/cli": "^1.0.1",
+        "@esteira/codegen": "^1.0.1",
         "@esteira/ui-model": "^0.10.0",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "zod": "^4.0.0",
@@ -106,12 +106,12 @@
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
       },
     },
     "packages/otel": {
       "name": "@esteira/otel",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "devDependencies": {
         "@opentelemetry/api": "^1.9.0",
         "@opentelemetry/context-async-hooks": "^3.1.1",
@@ -119,7 +119,7 @@
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
         "@opentelemetry/api": "^1.9.0",
       },
     },
@@ -130,7 +130,7 @@
         "@types/bun": "^1.4.4",
       },
       "peerDependencies": {
-        "@esteira/core": "^1.0.0",
+        "@esteira/core": "^1.0.1",
       },
     },
   },
